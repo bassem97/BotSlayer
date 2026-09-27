@@ -1,0 +1,104 @@
+# Clash bot: design
+
+Status: agreed in chat 2026-09-27/28, section by section. Implementation starts with milestone M1 (its own plan).
+
+## Goal
+
+A bot that plays Clash Royale by itself in BlueStacks on the user's PC: reads the screen, decides which card to
+play and where, taps, and starts the next match. It learns how to play from recorded matches of good players
+(`data/matches`, ~5,900 clips), not from its own games at first.
+
+Where it plays: the user's private server (a bot-testing community, per the user), Training Camp, and friendly
+battles with people who know. Not built or tuned for the official ladder against strangers.
+
+Success, in order: M1 plays whole matches without help (badly); M3 plays sensibly with the learned brain and beats
+the rule brain's win rate over a batch of matches.
+
+## Decisions (from the user)
+
+| Topic | Decision |
+|---|---|
+| Where the game runs | BlueStacks, instance "BlueStacks App Player" (Pie64), portrait 1440x2560, ADB on port 5555 |
+| Between matches | The bot also starts the next match (result screen -> OK, menu -> Battle) |
+| Deck | The account's starter deck now (Knight, Archers, Minions, Arrows, Fireball, Giant, Mini P.E.K.K.A, Musketeer); any deck later |
+| How the brain learns | Per card, from all matches (not one fixed deck): route 1, straight from the screen |
+| Own matches | Recorded from day one; learning from opponents and from wins/losses are later stages |
+
+## Architecture
+
+New package `bot/`, one job per part, each testable alone:
+
+| Part | Job |
+|---|---|
+| `bot/screen.py` | Live frames from BlueStacks, >= 10 fps. `adb screencap` takes 0.8 s, too slow. Candidates, chosen in M1 by measurement: `adb exec-out screenrecord` H.264 stream decoded by ffmpeg (works with the window covered; restarts every 180 s), or capturing the BlueStacks window (Win32/Windows Graphics Capture; a plain screen grab needs the window uncovered). |
+| `bot/eyes.py` | Frame -> state: hand (4 + next), elixir, arena image, tower health, screen type (battle / result / menu / other). Reuses `src/vision` with a BlueStacks layout (`settings_bluestacks.yaml`, fitted with `recording.fit_layout` from a recorded BlueStacks battle). Screen type: `match_hud_visible` for battle; image templates of the result screen's OK and the menu's Battle button. |
+| `bot/brain.py` | State -> `Play(slot, tile_x, tile_y)` or `Wait`. One interface, two brains: `RuleBrain` (M1) and `LearnedBrain` (M3). |
+| `bot/hands.py` | `adb shell input tap`: the card, then the arena point (tile -> screen pixels through the layout's arena box). |
+| `bot/loop.py` | battle -> eyes -> brain -> hands; result -> tap OK; menu -> tap Battle; other -> wait. Saves every match to `data/bot_matches/`. |
+
+Safety, from the first version: F12 stops the bot at once; `--matches N` limit; `--watch` mode draws what the bot
+would tap on the live frames and never taps. Illegal actions are masked before the brain chooses: cards it can't
+afford, troops on tiles the game forbids (the opponent's half until one of their towers falls). Spells anywhere.
+
+Timing per decision: capture ~100 ms apart, eyes ~50 ms (card model on the GPU), brain ~10 ms, two taps ~200 ms.
+
+## Lessons from videos (M2)
+
+One lesson = what a good player saw + what they did, extracted from each match clip:
+
+- **Card played**: hand-change events (`src/game/event_detector.py`, existing).
+- **Where**: the name tag the game shows at the drop spot ("Knight lvl.3") while the card is dragged and when it
+  lands, for both players and for spells. Search ~1.5 s around the play for a new white text tag over the arena;
+  its position -> one of the arena's 18x32 tiles. Tag-to-tile offset calibrated once.
+- **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
+  multiplier, 6 tower healths, the opponent's recent plays (their tags: where and when; card identity later).
+- **Waits**: moments with elixir to spend where the player didn't play, sampled as "wait" lessons.
+- Per clip under `data/plays/`, resumable like the splitter.
+- **Quality gate before training**: ~50 plays checked by eye on image sheets (tag boxed, tile marked); >= 90%
+  within one tile, else the tag finder is fixed first.
+
+Expected size: ~150,000 plays (+ waits). Per-card coverage of the starter deck in the current clips: Knight 1,412
+matches, Fireball 745, Arrows 734, Archers 416, Minions 264, Mini P.E.K.K.A 204, Musketeer 154, Giant 129.
+
+## Brain (M2-M3)
+
+- Inputs: arena image; hand + next as card identity + elixir cost + type (troop/spell/building, RoyaleAPI
+  `cards.json`); elixir; match time and multiplier; tower healths; opponent's recent plays.
+- Outputs: (1) wait / slot 1-4, (2) a score per arena tile (18x32) for the chosen card.
+- Model: pretrained image backbone for the arena + small network for the rest, joined, two heads. Trained on the
+  GPU (~1-2 h).
+- Offline test on held-out videos before BlueStacks: card-choice agreement with the player, spot within 1 and 2
+  tiles; against a random legal move and the rule brain; reported separately for the starter deck's cards.
+- Known gap: lessons are mostly high-level players, the bot plays low arenas. Arena-1-deck clips (Dan, Ian77,
+  Sweaty Clash, JustAction) narrow it now; the bot's own recordings later.
+
+## Prerequisites and known gaps
+
+- Card model lacks the plain "Mini P.E.K.K.A" (only its Hero form): add the class before M1's rule brain relies
+  on reading it.
+- Layout quality: elixir reads broken on Ancient_Pros, Nicolau_Teixeira, Ian77cut, suspicious on videoplayback
+  (2026-09-28 check). Fix before M2 extracts lessons from them.
+- A BlueStacks battle recording (user plays one; recorded with `adb shell screenrecord`) to fit the layout and
+  capture the OK / Battle templates.
+
+## Milestones
+
+| | Result |
+|---|---|
+| M1 | `bot/` parts; watch mode on the live game; rule brain for the starter deck plays whole matches and starts the next; records matches |
+| M2 | Lesson extraction + quality gate; brain trained; offline test |
+| M3 | Learned brain in watch mode, then live; win rate vs rule brain |
+| Later | Learn from opponents' plays in its own matches; then from wins and losses (needs thousands of matches) |
+
+Each milestone gets its own implementation plan.
+
+## Testing
+
+Small runnable checks per part, like the existing `tests/test_smoke.py`: synthetic frames for screen-type and
+state reading, tile -> tap coordinate maths, the legal-move mask, the loop's screen transitions with fake screen
+and hands. Then watch mode on the live game, then live taps.
+
+## Out of scope
+
+Official ladder or ranked play against strangers; account creation or login (the user does it); anti-detection
+of any kind; decks other than the starter deck until M3 works.
