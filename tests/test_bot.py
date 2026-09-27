@@ -43,6 +43,17 @@ def test_eyes_finds_known_buttons_and_nothing_else():
     assert eyes.read(np.zeros((H, W, 3), np.uint8)).screen == "other"  # blank: minimised or loading
 
 
+def test_eyes_needs_the_elixir_drop_for_a_battle():
+    """A menu with purple icons along the bottom is not a battle: the elixir bar's big drop must be where the layout
+    puts it (BlueStacks' main menu and card-reveal screens fooled the card-panel check alone)."""
+    eyes = Eyes(CFG, FakeDetector(["Knight"]), {})
+    menu = np.full((H, W, 3), 90, np.uint8)
+    menu[:, ::2] = 140
+    for x in range(100, 540, 90):
+        menu[850:900, x:x + 50] = (230, 50, 210)  # magenta icons in the card panel's strip
+    assert eyes.read(menu).screen == "other"
+
+
 CARDS = load_cards()
 STARTER = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
 

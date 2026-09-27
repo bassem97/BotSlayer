@@ -40,6 +40,7 @@ def synth_frame(elixir=5.0, river_y=0.45, index=0, river=(230, 180, 60)):
         cv2.circle(f, (round((x1 + x2) / 2 * W), round(y2 * H) - 12), 12, (230, 50, 210), -1)
     for team, value in (("friendly", elixir), ("enemy", 10 - elixir)):
         x1, y1, x2, y2 = CFG["ui"][team]["elixir"]
+        cv2.circle(f, (round(x1 * W) - 20, round((y1 + y2) / 2 * H)), 16, (230, 50, 210), -1)  # the big elixir drop
         bar = f[round(y1 * H):round(y2 * H), round(x1 * W):round(x2 * W)]
         bar[:] = (40, 20, 40)
         bar[:, :round(bar.shape[1] * value / 10)] = (230, 50, 210)  # magenta fill
