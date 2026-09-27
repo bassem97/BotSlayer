@@ -39,6 +39,8 @@ Sweaty_Clash_: settings_SweatyClash.yaml   # landscape, rebuilt by crop_game
 Dan_: settings_Dan.yaml                     # 394x854: low resolution
 JustAction_: settings_JustAction.yaml       # landscape, rebuilt by crop_game
 Mohamed_Light_: settings_MohamedLight.yaml  # iPad game cropped out by crop_game (both channels)
+bluestacks_: settings_bluestacks.yaml       # recordings of the bot's BlueStacks screen
+bot_: settings_bluestacks.yaml              # battles the bot saved (data/bot_matches)
 Royale_Highlights_Pro_: settings_Royale_Highlights_Pro.yaml   # replay: both hands
 Stoph_: settings_Stoph.yaml   # replay: both hands
 Padaoine_cr_: settings_Padaoine_cr.yaml   # replay: both hands

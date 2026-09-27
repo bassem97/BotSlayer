@@ -1,0 +1,6 @@
+# Buttons the bot may tap, cut from 540x960 frames of the BlueStacks recording (data/bluestacks/).
+# kind: menu = the main menu's Battle button (tapped only while matches are left); button = tapped to move on.
+# Any screen without one of these is never tapped.
+battle: {file: battle.png, kind: menu}
+ok_result: {file: ok_result.png, kind: button}
+ok_road: {file: ok_road.png, kind: button}
