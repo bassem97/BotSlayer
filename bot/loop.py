@@ -1,0 +1,184 @@
+"""The bot: BlueStacks screen -> eyes -> brain -> hands, match after match.
+
+    python -m bot.loop --watch        # shows what it reads and would tap; never taps
+    python -m bot.loop --matches 3    # plays 3 matches, then stops at the menu
+
+F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
+the buttons in bot/templates/screens.yaml; on any other screen it waits, and after 15 s asks you to tap through it,
+saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu or battle.
+"""
+import argparse
+import ctypes
+import time
+from datetime import datetime
+from pathlib import Path
+
+import cv2
+
+from bot.brain import RuleBrain, load_cards
+from bot.eyes import Eyes, State, load_templates
+from bot.hands import ADB, AdbShell, Hands, connect, screen_size
+from bot.screen import WindowCapture
+from src.config import load_settings
+from src.vision.card_detector import CardDetector
+
+STOP_KEY = 0x7B  # F12
+PERIOD = 0.1  # s between frames
+COOLDOWN = 1.0  # s after a play before the next: the hand is still animating
+BATTLE_GAP = 3.0  # s without the card panel before a battle is over (it flickers when every card is greyed)
+STEADY = 1.5  # s a button stays on screen before it is tapped (animations still running)
+UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
+OUT = Path("data/bot_matches")
+
+
+class Recorder:
+    """Battles to MP4, 540x960 at 1/PERIOD fps, one file per battle."""
+
+    def __init__(self, folder=OUT):
+        self.folder, self.writer = Path(folder), None
+
+    def write(self, frame):
+        if self.writer is None:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            path = self.folder / f"bot_{datetime.now():%Y%m%d_%H%M%S}.mp4"
+            self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 1 / PERIOD, (540, 960))
+        self.writer.write(cv2.resize(frame, (540, 960)))
+
+    def close(self):
+        if self.writer is not None:
+            self.writer.release()
+            self.writer = None
+
+
+class Overlay:
+    """--watch window: the frame, what the bot reads, and the last tap it would have made."""
+
+    def __init__(self, hands):
+        self.hands, self.last = hands, None
+
+    def __call__(self, frame, state, play):
+        if frame is None:
+            return
+        self.last = play or self.last
+        img = cv2.resize(frame, (540, 960))
+        text = (f"{state.hand} next {state.next_card} elixir {state.elixir}" if state.screen == "battle"
+                else f"{state.screen} {state.name or ''}")
+        cv2.putText(img, text[:80], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1, cv2.LINE_AA)
+        if self.last and state.screen == "battle":
+            for (x, y), colour in ((self.hands.card_norm(self.last.slot), (0, 255, 0)),
+                                   (self.hands.tile_norm(self.last.tile), (0, 0, 255))):
+                cv2.circle(img, (round(x * 540), round(y * 960)), 14, colour, 3)
+        cv2.imshow("bot - watch mode, no taps", img)
+        cv2.waitKey(1)
+
+
+class Loop:
+    def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
+                 clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep):
+        self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
+        self.matches_left, self.watch, self.recorder = matches, watch, recorder
+        self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
+        self.unknown_dir = Path(unknown_dir)
+        self.in_battle, self.last_battle, self.last_play = False, float("-inf"), float("-inf")
+        self.button, self.button_since, self.pressed_at = None, 0.0, float("-inf")
+        self.other_since, self.warned = None, False
+
+    def step(self):
+        """Handle one frame. False = stop."""
+        if self.stop():
+            self.say("stopped (F12)")
+            return False
+        frame, now = self.screen.grab(), self.clock()
+        state = self.eyes.read(frame) if frame is not None else State("other")
+        play = None
+        if state.screen == "battle":
+            self.button, self.other_since, self.warned = None, None, False
+            if not self.in_battle:
+                self.in_battle = True
+                self.say("battle started")
+            self.last_battle = now
+            if self.recorder:
+                self.recorder.write(frame)
+            if now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now)):
+                self.last_play = now
+                if self.watch:
+                    self.say(f"would play slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
+                else:
+                    self.hands.play(play)
+        else:
+            if self.in_battle and now - self.last_battle >= BATTLE_GAP:
+                self.in_battle = False
+                self.matches_left -= 1
+                if self.recorder:
+                    self.recorder.close()
+                self.say(f"battle over; {max(self.matches_left, 0)} match(es) left")
+            if not self.in_battle:  # a panel flicker inside the gap still belongs to the battle
+                if state.screen == "menu" and self.matches_left <= 0:
+                    self.say("all matches played")
+                    return False
+                if state.screen in ("menu", "button"):
+                    self.other_since, self.warned = None, False
+                    self._press_when_steady(state, now)
+                else:
+                    self._wait_on_unknown(frame, now)
+        if self.show:
+            self.show(frame, state, play)
+        return True
+
+    def _press_when_steady(self, state, now):
+        if state.name != self.button:
+            self.button, self.button_since = state.name, now
+        if now - self.button_since < STEADY or now - self.pressed_at < STEADY:
+            return
+        self.pressed_at = now
+        if self.watch:
+            self.say(f"would press {state.name}")
+        else:
+            self.hands.press(state.button)
+
+    def _wait_on_unknown(self, frame, now):
+        self.button = None
+        if self.other_since is None:
+            self.other_since = now
+        elif now - self.other_since >= UNKNOWN_AFTER and not self.warned:
+            self.warned = True
+            self.say("unknown screen for 15 s: please tap through it; I carry on at the menu or the next battle")
+            if frame is not None:
+                self.unknown_dir.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(self.unknown_dir / f"{datetime.now():%Y%m%d_%H%M%S}.png"), frame)
+
+    def run(self):
+        try:
+            while True:
+                start = self.clock()
+                if not self.step():
+                    break
+                self.sleep(max(0.0, PERIOD - (self.clock() - start)))
+        except ConnectionError as e:
+            self.say(f"stopped: {e}")
+        finally:
+            if self.recorder:
+                self.recorder.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
+    ap.add_argument("--matches", type=int, default=1, help="battles to play before stopping at the menu")
+    ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
+    ap.add_argument("--device", default="127.0.0.1:5555")
+    ap.add_argument("--adb", default=ADB)
+    args = ap.parse_args()
+    cfg = load_settings(args.settings)
+    eyes = Eyes(cfg, CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"]), load_templates())
+    if not args.watch:
+        connect(args.device, args.adb)  # BlueStacks drops adb when it restarts
+    hands = Hands(None if args.watch else AdbShell(args.device, args.adb), cfg,
+                  (1, 1) if args.watch else screen_size(args.device, args.adb))
+    stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
+    Loop(WindowCapture(), eyes, RuleBrain(load_cards()), hands, args.matches, args.watch, Recorder(), stop,
+         show=Overlay(hands) if args.watch else None).run()
+
+
+if __name__ == "__main__":
+    main()

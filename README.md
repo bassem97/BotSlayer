@@ -1,8 +1,24 @@
 # Clash AI
 
-Reconstructs Clash Royale game state from **recorded** gameplay video: hand, next card, elixir, units, towers,
-lane pressure, events, recommendations. It only reads video files. It never touches a live client, sends input or
-connects to an account.
+Reconstructs Clash Royale game state from gameplay video (hand, next card, elixir, units, towers, lane pressure,
+events, recommendations), and a bot (`bot/`) that plays in BlueStacks with it: it reads the emulator window and taps
+through adb. The bot is for a private server, Training Camp and friendly battles, not the official ladder. It never
+logs in: you open the game yourself.
+
+## Bot (BlueStacks)
+
+BlueStacks in portrait (1440x2560), ADB on (Settings > Advanced), the game open on the main menu. Keep the window
+open (it may be behind others, not minimised).
+
+```bash
+.venv/Scripts/python.exe -m bot.screen             # check: captures the game window, prints the frame rate
+.venv/Scripts/python.exe -m bot.loop --watch       # shows what it reads and would tap; never taps
+.venv/Scripts/python.exe -m bot.loop --matches 3   # plays 3 matches; F12 stops it at once
+```
+
+Battles are saved to `data/bot_matches/`. Unknown screens between matches are never tapped: tap through them
+yourself when it asks; their screenshots land in `data/bot_matches/unknown/` to be added to
+`bot/templates/screens.yaml`.
 
 ## Setup
 

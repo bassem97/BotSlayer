@@ -1,10 +1,14 @@
 """Checks for the bot's parts with fakes: no BlueStacks, no adb. Run: python -m tests.test_bot"""
+import tempfile
+from pathlib import Path
+
 import cv2
 import numpy as np
 
 from bot.brain import Play, RuleBrain, base, legal, load_cards
 from bot.eyes import Eyes, State
 from bot.hands import Hands, parse_size
+from bot.loop import Loop
 from tests.test_smoke import CFG, H, W, synth_frame
 
 
@@ -109,6 +113,115 @@ def test_hands_tap_the_card_then_the_tile():
 def test_parse_screen_size():
     assert parse_size("Physical size: 1440x2560\n") == (1440, 2560)
     assert parse_size("Physical size: 1440x2560\nOverride size: 1080x1920\n") == (1080, 1920)
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class Script:
+    """Screen and eyes in one: every grab gives a small frame, every read the next scripted state."""
+
+    def __init__(self, states):
+        self.states, self.i = states, 0
+
+    def grab(self):
+        return np.full((8, 8, 3), 100, np.uint8)
+
+    def read(self, frame):
+        s = self.states[min(self.i, len(self.states) - 1)]
+        self.i += 1
+        return s
+
+
+class FakeHands:
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    def play(self, p):
+        if self.fail:
+            raise ConnectionError("adb shell ended")
+        self.calls.append(("play", p))
+
+    def press(self, point):
+        self.calls.append(("press", point))
+
+
+class AlwaysPlay:
+    def decide(self, state, t):
+        return Play(0, (3, 27))
+
+
+MENU = State("menu", button=(0.5, 0.78), name="battle")
+OK = State("button", button=(0.5, 0.9), name="ok_result")
+FIGHT = State("battle", hand=["Knight"] * 4, elixir=9.0)
+UNKNOWN = State("other")
+
+
+def drive(states, dt=0.1, hands=None, **kw):
+    """Step a loop through `states`, dt seconds apart -> (hands, messages, still running)."""
+    clock, hands, said, script = Clock(), hands or FakeHands(), [], Script(states)
+    loop = Loop(script, script, AlwaysPlay(), hands, clock=clock, say=said.append, **kw)
+    running = True
+    for _ in states:
+        if not (running := loop.step()):
+            break
+        clock.t += dt
+    return hands, said, running
+
+
+def test_loop_plays_with_a_cooldown():
+    hands, _, _ = drive([FIGHT] * 20)  # 2 s of battle
+    assert [c[0] for c in hands.calls] == ["play", "play"], hands.calls
+
+
+def test_watch_mode_never_taps():
+    hands, said, _ = drive([MENU] * 20 + [FIGHT] * 20 + [UNKNOWN] * 40 + [OK] * 30, watch=True)
+    assert hands.calls == [] and any("would press" in m for m in said) and any("would play" in m for m in said)
+
+
+def test_battle_survives_a_panel_flicker():
+    _, said, _ = drive([FIGHT] * 10 + [UNKNOWN] * 20 + [FIGHT] * 10)  # 2 s without the panel < BATTLE_GAP
+    assert sum("battle started" in m for m in said) == 1 and not any("battle over" in m for m in said), said
+
+
+def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
+    hands, said, running = drive([MENU] * 20 + [FIGHT] * 10 + [OK] * 50 + [MENU] * 20, matches=1)
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert presses.count(MENU.button) == 1 and OK.button in presses, hands.calls  # Battle once, then OK
+    assert not running and "all matches played" in said[-1], said
+
+
+def test_unknown_screen_warns_once_saves_it_and_never_taps():
+    with tempfile.TemporaryDirectory() as d:
+        hands, said, _ = drive([UNKNOWN] * 200, unknown_dir=Path(d))  # 20 s
+        assert hands.calls == [] and sum("unknown screen" in m for m in said) == 1, said
+        assert len(list(Path(d).glob("*.png"))) == 1
+
+
+def test_minimised_window_taps_nothing():
+    class Gone:
+        def grab(self):
+            return None
+    said, hands = [], FakeHands()
+    loop = Loop(Gone(), Script([FIGHT]), AlwaysPlay(), hands, clock=Clock(), say=said.append)
+    assert all(loop.step() for _ in range(5)) and hands.calls == []
+
+
+def test_lost_adb_stops_the_run_with_a_message():
+    said, script = [], Script([FIGHT])
+    Loop(script, script, AlwaysPlay(), FakeHands(fail=True), say=said.append, sleep=lambda s: None).run()
+    assert any("stopped: adb shell ended" in m for m in said), said
+
+
+def test_f12_stops_at_once():
+    said, script = [], Script([FIGHT])
+    assert Loop(script, script, AlwaysPlay(), FakeHands(), stop=lambda: True, say=said.append).step() is False
+    assert said == ["stopped (F12)"]
 
 
 if __name__ == "__main__":
