@@ -1,0 +1,82 @@
+# Clash AI settings.
+#
+# Two coordinate systems:
+#   frame-normalized  0..1 of the whole video frame               -> ui.*, arena.box
+#   arena-normalized  0..1 inside arena.box, y=0 enemy king side,
+#                     y=1 our king side                           -> everything else (units, towers, events)
+#
+# Calibrated on 1080x2340 replay recordings (both hands visible, ours at the bottom). For another device or
+# the live-battle layout run
+#   python -m src.main <video> --calibrate
+# and nudge the boxes below until they sit on the UI in out/<video>_calibration.png.
+
+video:
+  process_width: 540   # frames are resized to this width before any processing
+  frame_step: 2        # analyse every Nth frame (60 fps video -> 30 fps)
+
+models:
+  cards: models/cards/best.pt
+  units: models/units/best.pt
+  card_min_conf: 0.6
+  unit_min_conf: 0.35                # detections below this are dropped
+  track_min_conf: 0.5                # only detections above this can start a new track
+
+ui:                                  # boxes are [x1, y1, x2, y2]; elixir boxes start right of the (same magenta) drop
+  friendly:                          # our panel, bottom of the screen
+    hand:                            # slots left to right
+      - [0.134, 0.885, 0.257, 0.959]
+      - [0.266, 0.885, 0.389, 0.959]
+      - [0.396, 0.885, 0.520, 0.959]
+      - [0.529, 0.885, 0.652, 0.959]
+    next_card: [0.031, 0.900, 0.093, 0.938]
+    elixir: [0.093, 0.974, 0.963, 0.985]
+  enemy:                             # opponent's panel, top of the screen. Replays only: delete for live battles
+    hand:
+      - [0.134, 0.064, 0.257, 0.139]
+      - [0.266, 0.064, 0.389, 0.139]
+      - [0.396, 0.064, 0.520, 0.139]
+      - [0.529, 0.064, 0.652, 0.139]
+    next_card: [0.031, 0.097, 0.093, 0.136]
+    elixir: [0.093, 0.052, 0.963, 0.063]
+  # OpenCV HSV (H is 0-179). Covers full segments (H~149) and the segment still filling, which is lighter on our
+  # blue panel (H~122, S~108, V~120) and pinkish-red on the opponent's red one (H~176, S~122, V~116).
+  # The empty bar stays out on value alone (V<95 on both sides).
+  elixir_hsv_low: [115, 80, 105]
+  elixir_hsv_high: [179, 255, 255]
+
+arena:
+  box: [0.02, 0.226, 0.98, 0.874]    # [x1, y1, x2, y2] frame-normalized; re-centred on the detected river at startup
+  river_hsv_low: [70, 60, 80]        # teal water
+  river_hsv_high: [100, 255, 255]
+  bridges_x: [0.2, 0.8]              # lanes split at x = 0.5; the river is always y = 0.5
+  towers:                            # centres of the tower sprites (drawn upward from their base tiles)
+    enemy_left: [0.195, 0.168]
+    enemy_king: [0.500, 0.054]
+    enemy_right: [0.799, 0.168]
+    friendly_left: [0.195, 0.770]
+    friendly_king: [0.500, 0.858]
+    friendly_right: [0.799, 0.770]
+  tower_patch: [0.14, 0.08]          # w, h of the patch compared to decide tower status
+  tower_similarity: 0.4              # patch similarity below this ...
+  tower_destroyed_after: 8.0         # ... for this many seconds = destroyed (outlasts Poison/Earthquake)
+  tower_settle: 30.0                 # seconds after the arena appears when no tower can fall yet: a mismatch
+                                     # then means the reference was bad (replay controls, a troop in front)
+
+units:
+  classes: [tank, mini_tank, swarm, air, building, spell_effect, tower]
+  value: {tank: 3.0, mini_tank: 2.0, swarm: 1.5, air: 1.5, building: 1.0, spell_effect: 0.0}
+
+tracking:
+  lost_seconds: 1.0                  # a track unseen this long is dead
+
+events:
+  stable_frames: 3                   # identical card readings needed before a hand slot changes
+  tower_attack_range: 6.0            # tiles; an opposing unit this close to a tower = tower attacked
+  tower_attack_cooldown: 5.0         # seconds between repeated attack events on one tower
+
+pressure:
+  levels: {low: 0.3, medium: 1.5, high: 3.0}   # lane score thresholds; below low = none
+
+advisor:
+  small_spells: [Zap, The Log, Arrows, Giant Snowball, Barbarian Barrel, Tornado]
+  big_spells: [Fireball, Poison, Rocket, Lightning, Earthquake]

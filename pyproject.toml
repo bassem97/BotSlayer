@@ -1,0 +1,29 @@
+[project]
+name = "clash-ai"
+version = "0.1.0"
+description = "Clash Royale gameplay-recording vision: reconstructs game state from video. Never touches a live client."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "opencv-python>=4.10",
+    "numpy",
+    "pandas",
+    "torch>=2.7",
+    "torchvision",
+    "ultralytics>=8.3",
+    "supervision>=0.25",
+    "trackers",
+    "pyyaml",
+    "matplotlib",
+    "rich",
+    "tqdm",
+]
+
+# RTX 50-series (sm_120) needs CUDA 12.8+ wheels.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128" }]
+torchvision = [{ index = "pytorch-cu128" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
