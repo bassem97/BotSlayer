@@ -14,7 +14,10 @@ import cv2
 import numpy as np
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
-user32.SetProcessDPIAware()  # real pixels, not display-scaled ones
+# Real pixels on every monitor. System-wide awareness is not enough: on a monitor scaled differently (150% beside a
+# 100% one) the window reports its scaled size and PrintWindow fills that with the top-left of the real-size picture.
+if not user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2 (Windows 10 1703+)
+    user32.SetProcessDPIAware()
 PW_CLIENT_FULL = 3  # PW_CLIENTONLY | PW_RENDERFULLCONTENT: includes GPU-drawn content
 
 
