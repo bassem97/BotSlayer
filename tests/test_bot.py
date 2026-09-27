@@ -4,6 +4,7 @@ import numpy as np
 
 from bot.brain import Play, RuleBrain, base, legal, load_cards
 from bot.eyes import Eyes, State
+from bot.hands import Hands, parse_size
 from tests.test_smoke import CFG, H, W, synth_frame
 
 
@@ -81,6 +82,33 @@ def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
             assert card is not None and base(card) in CARDS, (hand, p)
             cost, kind = CARDS[base(card)]
             assert cost <= s.elixir and legal(kind, p.tile), (hand, s.elixir, p)
+
+
+class FakeShell:
+    def __init__(self):
+        self.cmds = []
+
+    def run(self, cmd):
+        self.cmds.append(cmd)
+
+
+def test_hands_tap_the_card_then_the_tile():
+    shell = FakeShell()
+    hands = Hands(shell, CFG, (1440, 2560))
+    x1, y1, x2, y2 = CFG["ui"]["friendly"]["hand"][2]
+    assert hands.card_point(2) == (round((x1 + x2) / 2 * 1440), round((y1 + y2) / 2 * 2560))
+    left, top, right, bottom = CFG["arena"]["box"]
+    assert hands.tile_point((0, 0)) == (round((left + (right - left) * 0.5 / 18) * 1440),
+                                        round((top + (bottom - top) * 0.5 / 32) * 2560))
+    hands.play(Play(2, (0, 0)))
+    assert shell.cmds == [f"input tap {x} {y}" for x, y in (hands.card_point(2), hands.tile_point((0, 0)))]
+    hands.press((0.5, 0.9))
+    assert shell.cmds[-1] == "input tap 720 2304"
+
+
+def test_parse_screen_size():
+    assert parse_size("Physical size: 1440x2560\n") == (1440, 2560)
+    assert parse_size("Physical size: 1440x2560\nOverride size: 1080x1920\n") == (1080, 1920)
 
 
 if __name__ == "__main__":
