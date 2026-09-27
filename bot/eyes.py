@@ -48,8 +48,9 @@ class Eyes:
             return State("other")
         if match_hud_visible(f, self.low, self.high) and self._magenta(f, self.drop) >= 0.3:
             labels = [label for label, _ in self.detector.classify(self.ui.get_card_regions(f))]
-            return State("battle", hand=labels[:4], next_card=labels[4],
-                         elixir=self.elixir.estimate(self.ui.get_elixir_region(f)))
+            if any(labels):  # chest openings have a magenta floor under the drop spot too, but no cards
+                return State("battle", hand=labels[:4], next_card=labels[4],
+                             elixir=self.elixir.estimate(self.ui.get_elixir_region(f)))
         for name, (tpl, kind) in self.templates.items():
             _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(f, tpl, cv2.TM_CCOEFF_NORMED))
             if score >= MATCH:

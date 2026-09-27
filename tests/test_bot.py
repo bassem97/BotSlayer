@@ -52,6 +52,8 @@ def test_eyes_needs_the_elixir_drop_for_a_battle():
     for x in range(100, 540, 90):
         menu[850:900, x:x + 50] = (230, 50, 210)  # magenta icons in the card panel's strip
     assert eyes.read(menu).screen == "other"
+    # A chest opening has a magenta floor everywhere, drop spot included: no card reads there, so no battle.
+    assert Eyes(CFG, FakeDetector([None]), {}).read(synth_frame()).screen == "other"
 
 
 CARDS = load_cards()
@@ -201,10 +203,22 @@ def test_battle_survives_a_panel_flicker():
 
 
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
-    hands, said, running = drive([MENU] * 20 + [FIGHT] * 10 + [OK] * 50 + [MENU] * 20, matches=1)
+    hands, said, running = drive([MENU] * 20 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 20, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]
     assert presses.count(MENU.button) == 1 and OK.button in presses, hands.calls  # Battle once, then OK
     assert not running and "all matches played" in said[-1], said
+
+
+def test_a_short_look_alike_battle_does_not_use_up_a_match():
+    states = [MENU] * 20 + [FIGHT] * 400 + [UNKNOWN] * 40 + [FIGHT] * 20 + [UNKNOWN] * 40 + [MENU] * 20
+    hands, said, running = drive(states, matches=2)  # 40 s battle, then a 2 s one (a screen that looks like it)
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert running and presses.count(MENU.button) == 2, (said, presses)  # still 1 match left: Battle again
+
+
+def test_live_mode_says_what_it_taps():
+    _, said, _ = drive([MENU] * 20 + [FIGHT] * 5)
+    assert any(m.startswith("pressed battle") for m in said) and any(m.startswith("played slot 1") for m in said), said
 
 
 def test_unknown_screen_warns_once_saves_it_and_never_taps():

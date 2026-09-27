@@ -28,6 +28,7 @@ COOLDOWN = 1.0  # s after a play before the next: the hand is still animating
 BATTLE_GAP = 3.0  # s without the card panel before a battle is over (it flickers when every card is greyed)
 STEADY = 1.5  # s a button stays on screen before it is tapped (animations still running)
 UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
+MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
 
 
@@ -80,6 +81,7 @@ class Loop:
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
         self.unknown_dir = Path(unknown_dir)
         self.in_battle, self.last_battle, self.last_play = False, float("-inf"), float("-inf")
+        self.battle_start = 0.0
         self.button, self.button_since, self.pressed_at = None, 0.0, float("-inf")
         self.other_since, self.warned = None, False
 
@@ -94,7 +96,7 @@ class Loop:
         if state.screen == "battle":
             self.button, self.other_since, self.warned = None, None, False
             if not self.in_battle:
-                self.in_battle = True
+                self.in_battle, self.battle_start = True, now
                 self.say("battle started")
             self.last_battle = now
             if self.recorder:
@@ -105,13 +107,17 @@ class Loop:
                     self.say(f"would play slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
                 else:
                     self.hands.play(play)
+                    self.say(f"played slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False
-                self.matches_left -= 1
                 if self.recorder:
                     self.recorder.close()
-                self.say(f"battle over; {max(self.matches_left, 0)} match(es) left")
+                if (length := self.last_battle - self.battle_start) >= MIN_BATTLE:
+                    self.matches_left -= 1
+                    self.say(f"battle over; {max(self.matches_left, 0)} match(es) left")
+                else:
+                    self.say(f"ignored a {length:.0f} s look-alike battle")
             if not self.in_battle:  # a panel flicker inside the gap still belongs to the battle
                 if state.screen == "menu" and self.matches_left <= 0:
                     self.say("all matches played")
@@ -135,6 +141,7 @@ class Loop:
             self.say(f"would press {state.name}")
         else:
             self.hands.press(state.button)
+            self.say(f"pressed {state.name}")
 
     def _wait_on_unknown(self, frame, now):
         self.button = None
