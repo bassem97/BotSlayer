@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.99, 'bottom_nudge': [0.96, 0.0, 0.02], 'bottom_cards_read': 72}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.99, 'drops_fit': 0.02, 'bottom_cards_read': 66, 'river': 0.429}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_Kensis.yaml
 video:
   process_width: 540
@@ -12,32 +12,32 @@ models:
 ui:
   friendly:
     hand:
-    - - 0.24
-      - 0.862
-      - 0.404
-      - 0.958
-    - - 0.42
-      - 0.862
-      - 0.584
-      - 0.958
-    - - 0.601
-      - 0.862
-      - 0.765
-      - 0.958
-    - - 0.781
-      - 0.862
-      - 0.945
-      - 0.958
+    - - 0.226
+      - 0.841
+      - 0.397
+      - 0.941
+    - - 0.414
+      - 0.841
+      - 0.585
+      - 0.941
+    - - 0.602
+      - 0.841
+      - 0.773
+      - 0.941
+    - - 0.79
+      - 0.841
+      - 0.961
+      - 0.941
     next_card:
-    - 0.074
-    - 0.941
-    - 0.151
-    - 0.988
+    - 0.054
+    - 0.923
+    - 0.135
+    - 0.971
     elixir:
-    - 0.281
-    - 0.97
-    - 0.95
-    - 0.984
+    - 0.269
+    - 0.952
+    - 0.966
+    - 0.967
   elixir_number: 0.07
   elixir_hsv_low:
   - 115
@@ -49,10 +49,10 @@ ui:
   - 255
 arena:
   box:
-  - 0.02
+  - 0.022
   - 0.108
-  - 0.98
-  - 0.75
+  - 0.981
+  - 0.751
   bridges_x:
   - 0.2
   - 0.8

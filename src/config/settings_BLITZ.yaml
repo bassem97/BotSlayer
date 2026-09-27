@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'bottom_nudge': [0.96, 0.0, 0.0], 'bottom_cards_read': 69}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'drops_fit': 0.014, 'bottom_cards_read': 70, 'river': 0.412}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_BLITZ.yaml
 video:
   process_width: 540
@@ -12,32 +12,32 @@ models:
 ui:
   friendly:
     hand:
-    - - 0.268
-      - 0.882
-      - 0.413
-      - 0.984
-    - - 0.427
-      - 0.882
-      - 0.571
-      - 0.984
-    - - 0.586
-      - 0.882
-      - 0.731
-      - 0.984
-    - - 0.745
-      - 0.882
-      - 0.889
-      - 0.984
+    - - 0.259
+      - 0.881
+      - 0.409
+      - 0.988
+    - - 0.424
+      - 0.881
+      - 0.575
+      - 0.988
+    - - 0.59
+      - 0.881
+      - 0.741
+      - 0.988
+    - - 0.756
+      - 0.881
+      - 0.906
+      - 0.988
     next_card:
-    - 0.122
-    - 0.966
-    - 0.19
-    - 0.997
+    - 0.106
+    - 0.969
+    - 0.177
+    - 1.0
     elixir:
-    - 0.304
-    - 0.996
-    - 0.894
-    - 0.997
+    - 0.296
+    - 0.998
+    - 0.911
+    - 1.0
   elixir_number: 0.07
   elixir_hsv_low:
   - 115
@@ -49,10 +49,10 @@ ui:
   - 255
 arena:
   box:
-  - 0.075
+  - 0.078
   - 0.067
-  - 0.92
-  - 0.756
+  - 0.924
+  - 0.758
   bridges_x:
   - 0.2
   - 0.8

@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.68, 'bottom_nudge': [0.98, 0.0, 0.0], 'bottom_cards_read': 70}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.68, 'bottom_nudge': [0.98, 0.0, 0.0], 'bottom_cards_read': 70, 'river': 0.445}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_Nicolau_Teixeira.yaml
 video:
   process_width: 540
@@ -52,7 +52,7 @@ arena:
   - 0.021
   - 0.13
   - 0.962
-  - 0.76
+  - 0.761
   bridges_x:
   - 0.2
   - 0.8

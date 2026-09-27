@@ -1,4 +1,5 @@
 """Checks for split_matches on synthetic samples and a synthetic video. Run: python -m recording.test_split_matches"""
+import argparse
 import subprocess
 import tempfile
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from recording.split_matches import banner, clip_bounds, cut, find_matches, keyframes, match_spans
+from recording.split_matches import banner, clip_bounds, cut, find_matches, keyframes, match_spans, split_video
 from src.capture.video_reader import VideoReader
 from src.config import load_settings
 from tests.test_smoke import H, W, synth_frame, write_video
@@ -75,6 +76,9 @@ def test_split_recording():
             writer.write(np.zeros((W, H, 3), np.uint8))
         writer.release()
         assert find_matches(landscape, load_settings()) is None
+        # Not marked done: once crop_game cuts it down to the game, the same file must still get split.
+        args = argparse.Namespace(every=0.5, long_gap=1.25, min_len=45.0, jobs=2, dry_run=True, pad=1.0)
+        assert split_video(landscape, load_settings(), args, Path(d))[2] is False
 
 
 if __name__ == "__main__":

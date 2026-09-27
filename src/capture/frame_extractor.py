@@ -15,7 +15,8 @@ VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
 
 def find_videos(src):
     src = Path(src)
-    return [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in VIDEO_EXTS)
+    return [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in VIDEO_EXTS
+                                              and not p.name.endswith(".part.mp4"))  # crop_game still writing it
 
 
 def extract_frames(video, out_dir, every=1.0, width=None):

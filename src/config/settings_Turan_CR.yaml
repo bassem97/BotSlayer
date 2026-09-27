@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.92, 'bottom_nudge': [1.0, 0.01, -0.02], 'bottom_cards_read': 75}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.92, 'drops_fit': 0.037, 'bottom_cards_read': 72, 'river': 0.426}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_Turan_CR.yaml
 video:
   process_width: 540
@@ -12,32 +12,32 @@ models:
 ui:
   friendly:
     hand:
-    - - 0.235
-      - 0.82
-      - 0.406
-      - 0.92
-    - - 0.423
-      - 0.82
-      - 0.594
-      - 0.92
-    - - 0.611
-      - 0.82
-      - 0.782
-      - 0.92
-    - - 0.799
-      - 0.82
-      - 0.97
-      - 0.92
+    - - 0.226
+      - 0.84
+      - 0.397
+      - 0.94
+    - - 0.414
+      - 0.84
+      - 0.585
+      - 0.94
+    - - 0.602
+      - 0.84
+      - 0.773
+      - 0.94
+    - - 0.79
+      - 0.84
+      - 0.961
+      - 0.94
     next_card:
-    - 0.062
-    - 0.902
-    - 0.143
-    - 0.951
+    - 0.053
+    - 0.922
+    - 0.134
+    - 0.97
     elixir:
-    - 0.278
-    - 0.932
-    - 0.975
-    - 0.947
+    - 0.269
+    - 0.952
+    - 0.966
+    - 0.967
   elixir_number: 0.07
   elixir_hsv_low:
   - 115
@@ -49,9 +49,9 @@ ui:
   - 255
 arena:
   box:
-  - 0.02
+  - 0.021
   - 0.105
-  - 0.98
+  - 0.981
   - 0.748
   bridges_x:
   - 0.2

@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.76, 'bottom_nudge': [0.96, 0.0, 0.04], 'bottom_cards_read': 69}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.76, 'bottom_nudge': [0.96, 0.0, 0.04], 'bottom_cards_read': 69, 'river': 0.443}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_videoplayback.yaml
 video:
   process_width: 540
@@ -50,9 +50,9 @@ ui:
 arena:
   box:
   - 0.02
-  - 0.137
+  - 0.124
   - 0.96
-  - 0.774
+  - 0.761
   bridges_x:
   - 0.2
   - 0.8

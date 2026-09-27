@@ -11,6 +11,7 @@ opponent's panel on its own. Check the result with src.main --calibrate before t
 """
 import argparse
 import glob
+import itertools
 from pathlib import Path
 
 import cv2
@@ -20,14 +21,16 @@ import yaml
 from src.capture.video_reader import VideoReader
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
-from src.vision.ui_regions import ArenaCalibration, crop
+from src.vision.ui_regions import ArenaCalibration, crop, match_hud_visible
 
 W = 540  # every frame is resized to this width, like the pipeline does
 # Reference layouts: a settings file, a clip it was measured on, and the fixed-look blocks (frame-normalized boxes).
 LIVE = {"settings": "src/config/settings_ryley.yaml", "clip": "data/matches/Ryley_-_Clash_Royale_Yufu8gJolkQ_m01.mp4",
-        "bottom": [0.0, 0.835, 0.21, 0.935]}  # chat bubble + "Next:": visible even where a video crops the panel bottom
+        "bottom": [0.0, 0.835, 0.21, 0.935],  # chat bubble + "Next:": visible even where a video crops the panel bottom
+        "anchor_clips": "data/matches/Ryley_-_Clash_Royale_Yufu8gJolkQ_m0[1-4].mp4"}  # drops need cards cycling: 4 clips
 REPLAY = {"settings": "src/config/settings.yaml", "clip": "data/raw_videos/Screen_Recording_20250517_200135_Clash Royale.mp4",
-          "bottom": [0.0, 0.885, 0.13, 0.965], "top": [0.0, 0.055, 0.13, 0.145]}  # next card + "Next:", each panel
+          "bottom": [0.0, 0.885, 0.13, 0.965], "top": [0.0, 0.055, 0.13, 0.145],  # next card + "Next:", each panel
+          "anchor_clips": "data/raw_videos/Screen_Recording_*.mp4"}
 MIN_SCORE = 0.6  # typical good match 0.7-0.85
 
 
@@ -101,28 +104,88 @@ def shifted(boxes, k, dx, dy):
              round(cx + k * (x2 - cx) + dx, 3), round(cy + k * (y2 - cy) + dy, 3)] for x, y, x2, y2 in boxes]
 
 
+def reads(boxes, color_frames, detector):
+    """(cards read with confidence >= 0.6, summed confidence) over the frames' crops of these boxes."""
+    crops = [c for f in color_frames for c in (crop(f, b) for b in boxes) if c.size]
+    preds = detector.predict(crops)
+    return sum(1 for label, conf in preds if label != "empty" and conf >= 0.6), sum(conf for _, conf in preds)
+
+
 def refine(ui, color_frames, detector, steps=((0.02, "dy"), (0.02, "k"), (0.01, "dx"))):
     """Nudge a fitted panel to where the card model reads the most cards confidently.
 
     ponytail: coordinate descent over (dy, scale, dx), 3 rounds, +-4 steps each; a 2-D grid if it ever settles wrong.
     Starts from the template fit, so it can only settle near it."""
-    def reads(p):
-        crops = [c for f in color_frames for c in (crop(f, b) for b in shifted(panel_boxes(ui)[:5], *p)) if c.size]
-        preds = detector.predict(crops)
-        return sum(1 for label, conf in preds if label != "empty" and conf >= 0.6), sum(conf for _, conf in preds)
     p = [1.0, 0.0, 0.0]
-    best = reads(p)
+    best = reads(shifted(panel_boxes(ui)[:5], *p), color_frames, detector)
     for _ in range(3):
         for step, axis in steps:
             i = {"k": 0, "dx": 1, "dy": 2}[axis]
             for d in (-4, -3, -2, -1, 1, 2, 3, 4):
                 q = list(p)
                 q[i] = p[i] + d * step
-                if (r := reads(q)) > best:
+                if (r := reads(shifted(panel_boxes(ui)[:5], *q), color_frames, detector)) > best:
                     best, p = r, q
     new = shifted(panel_boxes(ui), *p)
     ui.update(hand=new[:4], next_card=new[4], elixir=new[5])
     return [round(v, 3) for v in p], best[0]
+
+
+def longest_run(row):
+    d = np.diff(np.concatenate([[0], row.astype(np.int8), [0]]))
+    return int((np.flatnonzero(d == -1) - np.flatnonzero(d == 1)).max()) if row.any() else 0
+
+
+def panel_anchors(frames_, low, high):
+    """Where our card panel sits, from the magenta every channel's panel has: {"drops": x centres of the 4 hand cards'
+    cost drops, "drop_y", "bar": (top, bottom) rows of the elixir bar, "h": frame height, "fit"}, in pixels; None if
+    the frames show no bar or no row of 4 drops. Measured on the share of battle frames each pixel is magenta: the
+    drops and the bar's left end are in nearly all of them, pink card art moves as the cards cycle. "fit" is the spread
+    of the drops' spacing, size and height: a clean row of 4 scores < 0.05 (checked on 5 channels), card art > 0.2."""
+    fs = [f for f in frames_ if match_hud_visible(f, low, high)]
+    if not fs:
+        return None
+    freq = np.mean([cv2.inRange(cv2.cvtColor(f, cv2.COLOR_BGR2HSV), low, high) > 0 for f in fs], 0)
+    h, w = freq.shape
+    y0 = round(0.6 * h)
+    rows = np.flatnonzero([longest_run(r) >= 0.1 * w for r in freq[y0:] > 0.5]) + y0  # a long magenta stretch
+    if not len(rows):
+        return None
+    bar = np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1)[-1]
+    top = max(0, int(bar[0]) - round(0.12 * h))
+    best = None
+    for ring in (0.35, 0.45, 0.55, 0.65):  # the drops' rings merge with card art or break up at some thresholds
+        n, _, stats, centres = cv2.connectedComponentsWithStats((freq[top:bar[0]] > ring).astype(np.uint8))
+        blobs = sorted((centres[i][0], centres[i][1] + top, stats[i][2]) for i in range(1, n)
+                       if 0.02 * w <= stats[i][2] <= 0.08 * w)
+        for four in itertools.combinations(blobs, 4):
+            xs, ys, sizes = (np.array(v) for v in zip(*four))
+            gaps = np.diff(xs)
+            if gaps.min() < 0.1 * w:
+                continue
+            fit = gaps.std() / gaps.mean() + sizes.std() / sizes.mean() + ys.std() / gaps.mean()
+            if best is None or fit < best["fit"]:
+                best = {"drops": xs.tolist(), "drop_y": float(ys.mean()), "fit": float(fit)}
+    return best and {**best, "bar": (int(bar[0]), int(bar[-1]) + 1), "h": h}
+
+
+def anchored(ref, ch):
+    """Frame-normalized box in the reference -> the channel: scaled by the drops' spacing and moved with the drops.
+    bar=True places it within the channel's measured bar rows instead (the gap between cards and bar changed across
+    game versions); clip=False lets the arena box run past the frame edge like the game does."""
+    s = np.diff(ch["drops"]).mean() / np.diff(ref["drops"]).mean()
+    rx, cx = np.mean(ref["drops"]), np.mean(ch["drops"])
+    (r1, r2), (c1, c2) = ref["bar"], ch["bar"]
+
+    def f(box, bar=False, clip=True):
+        x1, y1, x2, y2 = box
+        xs = [(cx + (x * W - rx) * s) / W for x in (x1, x2)]
+        if bar:
+            ys = [(c1 + (y * ref["h"] - r1) * (c2 - c1) / (r2 - r1)) / ch["h"] for y in (y1, y2)]
+        else:
+            ys = [(ch["drop_y"] + (y * ref["h"] - ref["drop_y"]) * s) / ch["h"] for y in (y1, y2)]
+        return [round(float(min(max(v, 0.0), 1.0) if clip else v), 3) for v in (xs[0], ys[0], xs[1], ys[1])]
+    return f
 
 
 def fit_layout(clips, replay=False, detector=None):
@@ -134,6 +197,13 @@ def fit_layout(clips, replay=False, detector=None):
     ref_h, ch_h = ref_fs[0].shape[0], ch_fs[0].shape[0]
     scores, mappers, ref_ui = {}, {}, {team: dict(ui) for team, ui in cfg["ui"].items() if isinstance(ui, dict)}
     refining = detector is not None and detector.model is not None
+    # Our panel's magenta (cost drops, elixir bar) places it more exactly than the text block: the text match put the
+    # elixir box off the bar on 10 of 27 channels. Both sides need a clean row of 4 drops, else the text match is used.
+    low, high = (np.array(cfg["ui"][k], np.uint8) for k in ("elixir_hsv_low", "elixir_hsv_high"))
+    ref_a = panel_anchors(frames(sorted(glob.glob(ref["anchor_clips"])), 12), low, high)
+    ch_a = panel_anchors(frames(clips, 12), low, high)
+    by_drops = ref_a is not None and ch_a is not None and max(ref_a["fit"], ch_a["fit"]) < 0.1
+    ref_arena = list(cfg["arena"]["box"])
 
     def place(team, m, panel):
         ui = cfg["ui"][team]
@@ -148,6 +218,15 @@ def fit_layout(clips, replay=False, detector=None):
         ref_fit, ch_fit = locate(ref_fs, tpl, panel), locate(ch_fs, tpl, panel)
         scores[panel] = round(ch_fit[3], 2)
         mappers[panel] = mapper(ref_fit, ch_fit, ref_h, ch_h)
+        if team == "friendly" and by_drops:
+            m, r = anchored(ref_a, ch_a), ref_ui[team]
+            cfg["ui"][team].update(hand=[m(b) for b in r["hand"]], next_card=m(r["next_card"]),
+                                   elixir=m(r["elixir"], bar=True))
+            cfg["arena"]["box"] = m(ref_arena, clip=False)  # scales with the UI; its height is centred on the river below
+            scores["drops_fit"] = round(ch_a["fit"], 3)
+            if refining:
+                scores[f"{panel}_cards_read"] = reads(panel_boxes(cfg["ui"][team])[:5], ch_color, detector)[0]
+            continue
         place(team, mappers[panel], panel)
         if team == "friendly":  # the arena scales with the whole screen; its height is centred on the river below
             cfg["arena"]["box"] = mappers[panel](cfg["arena"]["box"])
@@ -166,7 +245,7 @@ def fit_layout(clips, replay=False, detector=None):
     if rivers:
         x1, y1, x2, y2 = cfg["arena"]["box"]
         shift = float(np.median(rivers)) - (y1 + y2) / 2
-        cfg["arena"]["box"] = [x1, round(y1 + shift, 3), x2, round(y2 + shift, 3)]
+        cfg["arena"]["box"] = [x1, round(float(y1 + shift), 3), x2, round(float(y2 + shift), 3)]
         scores["river"] = round(float(np.median(rivers)), 3)
     return cfg, scores
 

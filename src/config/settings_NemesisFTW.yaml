@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'bottom_nudge': [1.0, 0.0, 0.02], 'bottom_cards_read': 72}.
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'drops_fit': 0.032, 'bottom_cards_read': 69, 'river': 0.431}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_NemesisFTW.yaml
 video:
   process_width: 540
@@ -12,32 +12,32 @@ models:
 ui:
   friendly:
     hand:
-    - - 0.225
-      - 0.882
-      - 0.396
-      - 0.98
-    - - 0.413
-      - 0.882
-      - 0.584
-      - 0.98
-    - - 0.601
-      - 0.882
-      - 0.772
-      - 0.98
-    - - 0.789
-      - 0.882
-      - 0.96
-      - 0.98
+    - - 0.226
+      - 0.862
+      - 0.397
+      - 0.961
+    - - 0.414
+      - 0.862
+      - 0.585
+      - 0.961
+    - - 0.602
+      - 0.862
+      - 0.773
+      - 0.961
+    - - 0.79
+      - 0.862
+      - 0.961
+      - 0.961
     next_card:
-    - 0.052
-    - 0.963
-    - 0.133
-    - 1.011
-    elixir:
-    - 0.268
+    - 0.053
+    - 0.943
+    - 0.134
     - 0.992
-    - 0.965
-    - 1.007
+    elixir:
+    - 0.269
+    - 0.972
+    - 0.966
+    - 0.988
   elixir_number: 0.07
   elixir_hsv_low:
   - 115
@@ -49,10 +49,10 @@ ui:
   - 255
 arena:
   box:
-  - 0.02
+  - 0.021
   - 0.11
-  - 0.98
-  - 0.752
+  - 0.981
+  - 0.751
   bridges_x:
   - 0.2
   - 0.8

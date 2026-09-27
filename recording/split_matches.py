@@ -160,8 +160,9 @@ def split_video(video, cfg, args, out):
     of raised, so one bad file doesn't stop a long batch, and is left for the next run."""
     try:
         matches = find_matches(video, cfg, args.every, args.long_gap, args.min_len, progress=args.jobs == 1)
-        if matches is None:
-            return video.name, [f"{video.name}: landscape, skipped (the game isn't full-frame)"], True
+        if matches is None:  # not marked done: once recording.crop_game cuts it to the game, it gets split
+            return video.name, [f"{video.name}: landscape, skipped (the game isn't full-frame: crop it with "
+                                "recording.crop_game)"], False
         keys = [] if args.dry_run else keyframes(video)
         lines = [f"{video.name}: {len(matches)} match(es)"]
         for i, (start, end) in enumerate(matches):
