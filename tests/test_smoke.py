@@ -16,6 +16,7 @@ from src.main import run
 from src.tracking.state_tracker import StateTracker
 from src.training.dataset_builder import apply_names
 from src.vision.elixir_detector import ElixirDetector
+from src.vision.tower_detector import TowerDetector
 from src.vision.ui_regions import ArenaCalibration, UIRegions
 
 CFG = load_settings()
@@ -23,14 +24,20 @@ W, H = 540, 960
 BOX = (0.1, 0.1, 0.2, 0.2)
 
 
-def synth_frame(elixir=5.0, river_y=0.45, index=0):
-    """Arena with a river and both elixir bars: ours at `elixir`, the opponent's at 10 - elixir."""
+def synth_frame(elixir=5.0, river_y=0.45, index=0, river=(230, 180, 60)):
+    """Arena mirrored about a river of colour `river`, a card panel and both elixir bars: ours at `elixir`, the
+    opponent's at 10 - elixir."""
     rng = np.random.default_rng(0)  # same texture every frame, like a static arena
-    f = cv2.add(np.full((H, W, 3), (60, 140, 60), np.uint8), np.repeat(rng.integers(0, 40, (H, W, 1), np.uint8), 3, 2))
     y = round(river_y * H)
-    f[y - 10:y + 10] = (230, 180, 60)  # water
+    texture = rng.integers(0, 40, (H, W, 1), np.uint8)
+    n = min(y, H - y)
+    texture[y:y + n] = texture[y - n:y][::-1]  # like a real arena, the two halves mirror across the river
+    f = cv2.add(np.full((H, W, 3), (60, 140, 60), np.uint8), np.repeat(texture, 3, 2))
+    f[y - 10:y + 10] = river
     for bx in CFG["arena"]["bridges_x"]:
         f[y - 12:y + 12, round(bx * W) - 30:round(bx * W) + 30] = (90, 110, 140)  # wooden bridges
+    for x1, _, x2, y2 in CFG["ui"]["friendly"]["hand"]:  # magenta cost drop at the foot of each card
+        cv2.circle(f, (round((x1 + x2) / 2 * W), round(y2 * H) - 12), 12, (230, 50, 210), -1)
     for team, value in (("friendly", elixir), ("enemy", 10 - elixir)):
         x1, y1, x2, y2 = CFG["ui"][team]["elixir"]
         bar = f[round(y1 * H):round(y2 * H), round(x1 * W):round(x2 * W)]
@@ -66,12 +73,27 @@ def test_video_reader():
 
 
 def test_arena_calibration():
-    arena = ArenaCalibration(CFG["arena"])
-    assert arena.calibrate([synth_frame(river_y=0.45)])
-    assert abs((arena.top + arena.bottom) / 2 - 0.45) < 0.01
+    """The river is found from the arena's mirrored shapes, whatever colour the map paints it."""
+    _, top, _, bottom = CFG["arena"]["box"]
+    river_y = (top + bottom) / 2 + 0.04  # the video is cropped a little differently from the settings
+    for river in ((230, 180, 60), (200, 60, 230), (60, 140, 60)):  # teal water, pink river, same colour as the ground
+        arena = ArenaCalibration(CFG["arena"])
+        assert arena.calibrate([synth_frame(river_y=river_y, river=river)]), river
+        assert abs((arena.top + arena.bottom) / 2 - river_y) < 0.01, (river, arena.top, arena.bottom)
     x, y = arena.to_arena(*arena.to_pixels(0.3, 0.7, (H, W)), (H, W))
     assert abs(x - 0.3) < 0.01 and abs(y - 0.7) < 0.01
     assert not ArenaCalibration(CFG["arena"]).calibrate([np.zeros((H, W, 3), np.uint8)])
+    # The river sits at a fixed place per layout: a mirror axis far from it is a tower row, not the river.
+    assert not ArenaCalibration(CFG["arena"]).calibrate([synth_frame(river_y=(top + bottom) / 2 - 0.12)])
+
+
+def test_towers_wait_for_card_panel():
+    """Tower references come from the first frame with the card panel, not a loading or VS screen showing the arena."""
+    towers = TowerDetector(ArenaCalibration(CFG["arena"]), CFG["arena"], CFG["ui"])
+    loading = synth_frame()
+    loading[round(0.8 * H):] = 0
+    assert set(towers.update(loading, 0.0).values()) == {"unknown"}
+    assert set(towers.update(synth_frame(), 0.5).values()) == {"up"}
 
 
 def test_elixir():

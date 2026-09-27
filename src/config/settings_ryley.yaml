@@ -38,9 +38,7 @@ ui:                                  # boxes are [x1, y1, x2, y2]; elixir boxes 
   elixir_hsv_high: [179, 255, 255]
 
 arena:
-  box: [0.02, 0.226, 0.98, 0.874]    # [x1, y1, x2, y2] frame-normalized; re-centred on the detected river at startup
-  river_hsv_low: [70, 60, 80]        # teal water
-  river_hsv_high: [100, 255, 255]
+  box: [0.02, 0.122, 0.98, 0.77]    # [x1, y1, x2, y2] frame-normalized; re-centred on the detected river at startup
   bridges_x: [0.2, 0.8]              # lanes split at x = 0.5; the river is always y = 0.5
   towers:                            # centres of the tower sprites (drawn upward from their base tiles)
     enemy_left: [0.195, 0.168]

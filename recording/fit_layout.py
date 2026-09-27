@@ -5,7 +5,8 @@
 
 Channels crop and scale the same phone screen differently. The block with the chat bubble and "Next:" (live) or the
 next card and "Next:" (replays) looks the same everywhere, so it is found in the channel's frames at several scales.
-Its scale and position map every box of the reference settings, and the arena, onto the channel. Replays fit the
+Its scale and position map every box of the reference settings, and the arena, onto the channel; the arena is then
+centred on the channel's river (found from the arena's shapes, not its colours). Replays fit the
 opponent's panel on its own. Check the result with src.main --calibrate before trusting it.
 """
 import argparse
@@ -19,7 +20,7 @@ import yaml
 from src.capture.video_reader import VideoReader
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
-from src.vision.ui_regions import crop
+from src.vision.ui_regions import ArenaCalibration, crop
 
 W = 540  # every frame is resized to this width, like the pipeline does
 # Reference layouts: a settings file, a clip it was measured on, and the fixed-look blocks (frame-normalized boxes).
@@ -148,7 +149,7 @@ def fit_layout(clips, replay=False, detector=None):
         scores[panel] = round(ch_fit[3], 2)
         mappers[panel] = mapper(ref_fit, ch_fit, ref_h, ch_h)
         place(team, mappers[panel], panel)
-        if team == "friendly":  # the arena scales with the whole screen; its height is re-centred on the river anyway
+        if team == "friendly":  # the arena scales with the whole screen; its height is centred on the river below
             cfg["arena"]["box"] = mappers[panel](cfg["arena"]["box"])
     # Replays: a panel whose text block didn't match (another UI language, an overlay) reads almost no cards. Both
     # panels are the same screen, so place it with the other panel's fit and let refine() fix the leftover offset.
@@ -158,6 +159,15 @@ def fit_layout(clips, replay=False, detector=None):
             if scores[f"{weak}_cards_read"] < 0.25 * scores[f"{strong}_cards_read"]:
                 place(team, mappers[strong], weak)
                 scores[f"{weak}_placed_from"] = strong
+    # The mapped box keeps the reference layout's offset from the river (up to 0.15 of the frame): centre it on this
+    # channel's river, the median over clips so one clip landing on a tower row doesn't count. At run time the river
+    # is only searched near this centre.
+    rivers = [y for clip in clips if (y := ArenaCalibration(cfg["arena"]).find_river(frames([clip], 12), search=0.25))]
+    if rivers:
+        x1, y1, x2, y2 = cfg["arena"]["box"]
+        shift = float(np.median(rivers)) - (y1 + y2) / 2
+        cfg["arena"]["box"] = [x1, round(y1 + shift, 3), x2, round(y2 + shift, 3)]
+        scores["river"] = round(float(np.median(rivers)), 3)
     return cfg, scores
 
 

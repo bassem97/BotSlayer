@@ -19,6 +19,15 @@ def tile_distance(a, b):
     return math.hypot((a[0] - b[0]) * ARENA_TILES[0], (a[1] - b[1]) * ARENA_TILES[1])
 
 
+def match_hud_visible(frame, low, high):
+    """The card panel is on screen: at least 8% of the rows in the bottom 20% are 4%+ elixir magenta. Measured
+    10-100% during matches (elixir bar + card cost drops), under 3% on menus, VS and result screens, purple ones too.
+    UI colours are the same on every map, so this tells a battle apart where the arena can't."""
+    h = frame.shape[0]
+    rows = cv2.inRange(cv2.cvtColor(frame[round(0.8 * h):], cv2.COLOR_BGR2HSV), low, high).mean(axis=1) / 255
+    return (rows >= 0.04).mean() >= 0.08
+
+
 class UIRegions:
     """Hand, next-card and elixir boxes per side. Our panel is always on screen; the opponent's only in replays."""
 
@@ -51,28 +60,41 @@ class ArenaCalibration:
         self.left, self.top, self.right, self.bottom = cfg["box"]
         self.bridges_x = cfg["bridges_x"]
         self.towers = {name: tuple(p) for name, p in cfg["towers"].items()}
-        self.river_low = np.array(cfg["river_hsv_low"], np.uint8)
-        self.river_high = np.array(cfg["river_hsv_high"], np.uint8)
 
-    def detect_river(self, frame):
-        """Frame-normalized y of the river centre, or None if no water band is visible."""
-        h = frame.shape[0]
-        y1, y2 = round(self.top * h), round(self.bottom * h)
-        hsv = cv2.cvtColor(frame[y1:y2], cv2.COLOR_BGR2HSV)
-        rows = cv2.inRange(hsv, self.river_low, self.river_high).mean(axis=1) / 255
-        k = max(1, h // 100)  # river is a few tiles thick; smooth so single blue rows don't win
-        rows = np.convolve(rows, np.ones(k) / k, "same")
-        i = int(rows.argmax())
-        # Water spans the arena width except the two bridges, so a real river row is mostly blue.
-        return (y1 + i) / h if rows[i] > 0.4 else None
+    def find_river(self, frames, search=0.06, span=0.18, min_score=0.1):
+        """Frame-normalized y of the river, or None. Uses shapes, not colour: every map paints the river differently
+        (water, pink, ice), but its lanes, bridges, tower spots and tiles mirror across the river on all of them. The
+        river is the row the edges of the frames' median (troops erased) mirror best about, within `search` of the
+        configured box's centre, comparing `span` of the frame height on each side.
+        The river's place on screen is fixed per layout (maps change colours, not positions), so the box must be
+        centred on it (recording.fit_layout does that) and the search only absorbs small crop differences. A wider
+        search can land on our princess towers' row, 0.18 below the river: seen on an old-UI channel's grass map.
+        Checked on 51 clips from every channel: on the river in all 50 battle clips; the teal finder it replaced
+        found 17 and put 3 of those on teal ice."""
+        # ponytail: lands ~0.008 of the frame height (a third of a tile) from the water's centre; add a fixed
+        # correction if unit positions ever need it.
+        grey = np.median(np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames]), 0).astype(np.float32)
+        grey = cv2.GaussianBlur(grey, (3, 3), 0)
+        edges = np.abs(cv2.Sobel(grey, cv2.CV_32F, 0, 1)) + np.abs(cv2.Sobel(grey, cv2.CV_32F, 1, 0))
+        h, w = edges.shape
+        edges = edges[:, round(0.04 * w):round(0.96 * w)]  # the arena's side walls sit outside the mirror
+        d, mid = round(span * h), (self.top + self.bottom) / 2
+        best, river = min_score, None
+        for y in range(max(d, round((mid - search) * h)), min(h - d, round((mid + search) * h))):
+            above, below = edges[y - d:y][::-1].ravel(), edges[y:y + d].ravel()  # row y-1-k faces row y+k
+            above, below = above - above.mean(), below - below.mean()
+            norm = math.sqrt(float((above * above).sum()) * float((below * below).sum()))
+            if norm and (score := float((above * below).sum()) / norm) > best:  # a blank frame has no edges
+                best, river = score, y / h
+        return river
 
     def calibrate(self, frames):
-        """Re-centre the arena on the median detected river. Returns False (config box kept) if none found."""
-        ys = [y for f in frames if (y := self.detect_river(f)) is not None]
-        if not ys:
+        """Re-centre the arena on the river found in these frames. Returns False (config box kept) if none found."""
+        river = self.find_river(frames)
+        if river is None:
             return False
         # ponytail: only the vertical offset is detected; arena height/width come from config (fixed resolution).
-        shift = float(np.median(ys)) - (self.top + self.bottom) / 2
+        shift = river - (self.top + self.bottom) / 2
         self.top += shift
         self.bottom += shift
         return True

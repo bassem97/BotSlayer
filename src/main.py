@@ -90,7 +90,7 @@ def run(video, cfg, out_dir="out", annotate=True, show=False):
     elixir = ElixirDetector(cfg["ui"])
     lost = cfg["tracking"]["lost_seconds"]
     tracker, tracks = ByteTrackWrapper(reader.fps / step, lost, models["track_min_conf"]), StateTracker(lost)
-    towers = TowerDetector(arena, cfg["arena"])
+    towers = TowerDetector(arena, cfg["arena"], cfg["ui"])
     events = EventDetector(cfg["events"], arena.towers, ui.teams)
     advisor = RuleEngine(cfg["advisor"])
 

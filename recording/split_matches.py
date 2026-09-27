@@ -25,6 +25,7 @@ from tqdm import tqdm
 from src.capture.frame_extractor import find_videos
 from src.capture.video_reader import VideoReader
 from src.config import SETTINGS_PATH, load_settings
+from src.vision.ui_regions import match_hud_visible
 
 # A new opponent changes both the grey levels and the edges (text shapes) of the top band, measured as the mean change
 # between the 5 s before and after a point. Either alone misfires: the red glow at overtime changes the grey levels
@@ -38,14 +39,6 @@ GREY_CHANGE, EDGE_CHANGE = 15.0, 40.0
 # the timer. Real opponent changes scored 30-47 there, overtime starts in a same-opponent series ~15, so such a series
 # stays merged (flagged) rather than cut at overtime. On 18 Ryley videos with merged clips: 23 too-long spans -> 5.
 MAX_MATCH, LONG_EDGE_CHANGE = 320.0, 20.0
-
-
-def match_hud_visible(frame, low, high):
-    """The card panel is on screen: at least 8% of the rows in the bottom 20% are 4%+ elixir magenta. Measured
-    10-100% during matches (elixir bar + card cost drops), under 3% on menus, VS and result screens, purple ones too."""
-    h = frame.shape[0]
-    rows = cv2.inRange(cv2.cvtColor(frame[round(0.8 * h):], cv2.COLOR_BGR2HSV), low, high).mean(axis=1) / 255
-    return (rows >= 0.04).mean() >= 0.08
 
 
 def banner(frame):

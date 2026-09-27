@@ -4,13 +4,15 @@ Each tower patch is compared with how it looked at the start. A destroyed tower 
 dissimilar; troops walking past or a spell landing only dip the similarity for a few seconds.
 """
 import cv2
+import numpy as np
 
-from src.vision.ui_regions import crop
+from src.vision.ui_regions import crop, match_hud_visible
 
 
 class TowerDetector:
-    def __init__(self, arena, cfg):  # settings["arena"]
+    def __init__(self, arena, cfg, ui):  # settings["arena"], settings["ui"]
         self.arena = arena
+        self.hud = (np.array(ui["elixir_hsv_low"], np.uint8), np.array(ui["elixir_hsv_high"], np.uint8))
         self.patch = cfg["tower_patch"]
         self.threshold = cfg["tower_similarity"]
         self.hold = cfg["tower_destroyed_after"]
@@ -30,7 +32,7 @@ class TowerDetector:
         """-> {tower name: "unknown" | "up" | "destroyed"}. References are stored on the first frame showing the arena."""
         # ponytail: a recording that starts with a tower already down reads that rubble as "up".
         if not self.refs:
-            if self.arena.detect_river(frame) is None:  # loading / VS screen: no towers to look at yet
+            if not match_hud_visible(frame, *self.hud):  # loading / VS screen: the battle hasn't started
                 return dict(self.status)
             self.start = t
             self.refs = {name: self._gray(frame, name) for name in self.status}
