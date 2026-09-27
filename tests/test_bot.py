@@ -2,6 +2,7 @@
 import cv2
 import numpy as np
 
+from bot.brain import Play, RuleBrain, base, legal, load_cards
 from bot.eyes import Eyes, State
 from tests.test_smoke import CFG, H, W, synth_frame
 
@@ -35,6 +36,51 @@ def test_eyes_finds_known_buttons_and_nothing_else():
     assert abs(s.button[0] - 255 / W) < 0.01 and abs(s.button[1] - 820 / H) < 0.01, s.button
     assert eyes.read(busy).screen == "other"
     assert eyes.read(np.zeros((H, W, 3), np.uint8)).screen == "other"  # blank: minimised or loading
+
+
+CARDS = load_cards()
+STARTER = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
+
+
+def battle(hand, elixir):
+    return State("battle", hand=hand, elixir=elixir)
+
+
+def test_cards_table_has_the_starter_deck():
+    assert [c for c in STARTER if c not in CARDS] == []
+    assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
+
+
+def test_rule_brain_waits_without_elixir():
+    assert RuleBrain(CARDS).decide(battle(["Giant", "Musketeer", "Fireball", "Knight"], 2.0), 0.0) is None
+
+
+def test_rule_brain_pushes_with_the_giant_then_supports_it():
+    brain = RuleBrain(CARDS)
+    p = brain.decide(battle(["Knight", "Giant", "Arrows", "Musketeer"], 8.0), 10.0)
+    assert p == Play(1, (RuleBrain.LANES[0], RuleBrain.BACK)), p
+    q = brain.decide(battle(["Knight", "Minions", "Arrows", "Musketeer"], 4.0), 13.0)
+    assert q == Play(0, (RuleBrain.LANES[0], RuleBrain.BACK)), q  # support follows the Giant's lane
+
+
+def test_rule_brain_spends_before_elixir_overflows():
+    brain = RuleBrain(CARDS)
+    p = brain.decide(battle(["Musketeer", "Knight", "Fireball", "Arrows"], 9.5), 0.0)
+    assert p is not None and p.slot == 1 and p.tile[1] == RuleBrain.BRIDGE, p  # cheapest troop to the bridge
+    q = brain.decide(battle([None, "Fireball", None, "Arrows"], 9.5), 1.0)
+    assert q is not None and q.slot == 1 and q.tile[1] == RuleBrain.ENEMY_TOWER_ROW, q  # only spells: a tower
+
+
+def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
+    rng, brain = np.random.default_rng(0), RuleBrain(CARDS)
+    for t in range(500):
+        hand = [None if rng.random() < 0.2 else str(rng.choice(STARTER + ["Not A Card"])) for _ in range(4)]
+        s = battle(hand, float(rng.uniform(0, 10)))
+        if p := brain.decide(s, float(t)):
+            card = hand[p.slot]
+            assert card is not None and base(card) in CARDS, (hand, p)
+            cost, kind = CARDS[base(card)]
+            assert cost <= s.elixir and legal(kind, p.tile), (hand, s.elixir, p)
 
 
 if __name__ == "__main__":
