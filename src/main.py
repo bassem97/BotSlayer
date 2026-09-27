@@ -17,7 +17,7 @@ from tqdm import tqdm
 from src.advisor.rule_engine import RuleEngine
 from src.capture.frame_extractor import find_videos
 from src.capture.video_reader import VideoReader
-from src.config import SETTINGS_PATH, load_settings
+from src.config import SETTINGS_PATH, load_settings, settings_for
 from src.game.event_detector import EventDetector
 from src.game.lane_pressure import lane_pressure
 from src.game.state import GameState
@@ -57,7 +57,7 @@ def observe(tracked, names, arena, shape):
     return obs
 
 
-def calibrate(video, cfg, out_dir):
+def calibrate(video, cfg, out_dir, settings_path=SETTINGS_PATH):
     with VideoReader(video, cfg["video"]["process_width"]) as reader:
         frames = sample_frames(reader)
     if not frames:
@@ -70,7 +70,7 @@ def calibrate(video, cfg, out_dir):
     elixir = {team: ElixirDetector(cfg["ui"]).estimate(ui.get_elixir_region(frame, team)) for team in ui.teams}
     print(f"river {'found' if found else '[red]not found[/red] (config box kept)'}, "
           f"arena y {arena.top:.3f}-{arena.bottom:.3f}, elixir on this frame {elixir}")
-    print(f"-> {path}  (edit {SETTINGS_PATH} until the boxes sit on the UI)")
+    print(f"-> {path}  (edit {settings_path} until the boxes sit on the UI)")
 
 
 def run(video, cfg, out_dir="out", annotate=True, show=False):
@@ -146,20 +146,24 @@ def run(video, cfg, out_dir="out", annotate=True, show=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("videos", nargs="+", help="video files and/or folders of videos")
-    ap.add_argument("--config", default=SETTINGS_PATH)
+    ap.add_argument("--config", help="settings file; default: per clip from src/config/layouts.yaml")
     ap.add_argument("--out", default="out")
     ap.add_argument("--calibrate", action="store_true", help="only draw the UI/arena boxes on a sample frame")
     ap.add_argument("--no-video", action="store_true", help="skip writing the annotated MP4")
     ap.add_argument("--show", action="store_true", help="live preview window (q quits)")
     args = ap.parse_args()
-    cfg = load_settings(args.config)
     Path(args.out).mkdir(parents=True, exist_ok=True)
     videos = [v for src in args.videos for v in find_videos(src)]
     if not videos:
         raise SystemExit(f"no videos found in {args.videos}")
     for video in videos:
+        path = args.config or settings_for(video)
+        if path is None:
+            print(f"{video.name}: skipped, its channel never shows the hand (src/config/layouts.yaml)")
+            continue
+        cfg = load_settings(path)
         if args.calibrate:
-            calibrate(video, cfg, args.out)
+            calibrate(video, cfg, args.out, path)
         else:
             log = run(video, cfg, args.out, annotate=not args.no_video, show=args.show)
             print(f"{video.name}: {len(log)} events -> {args.out}/")

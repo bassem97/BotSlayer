@@ -1,0 +1,184 @@
+"""Fit a settings file to a channel whose screen layout differs from a calibrated one.
+
+    python -m recording.fit_layout BLITZ data/matches/BLITZ_*.mp4            # live battle -> src/config/settings_BLITZ.yaml
+    python -m recording.fit_layout Stoph data/matches/Stoph_*.mp4 --replay   # replay: both hands, opponent's panel on top
+
+Channels crop and scale the same phone screen differently. The block with the chat bubble and "Next:" (live) or the
+next card and "Next:" (replays) looks the same everywhere, so it is found in the channel's frames at several scales.
+Its scale and position map every box of the reference settings, and the arena, onto the channel. Replays fit the
+opponent's panel on its own. Check the result with src.main --calibrate before trusting it.
+"""
+import argparse
+import glob
+from pathlib import Path
+
+import cv2
+import numpy as np
+import yaml
+
+from src.capture.video_reader import VideoReader
+from src.config import load_settings
+from src.vision.card_detector import CardDetector
+from src.vision.ui_regions import crop
+
+W = 540  # every frame is resized to this width, like the pipeline does
+# Reference layouts: a settings file, a clip it was measured on, and the fixed-look blocks (frame-normalized boxes).
+LIVE = {"settings": "src/config/settings_ryley.yaml", "clip": "data/matches/Ryley_-_Clash_Royale_Yufu8gJolkQ_m01.mp4",
+        "bottom": [0.0, 0.835, 0.21, 0.935]}  # chat bubble + "Next:": visible even where a video crops the panel bottom
+REPLAY = {"settings": "src/config/settings.yaml", "clip": "data/raw_videos/Screen_Recording_20250517_200135_Clash Royale.mp4",
+          "bottom": [0.0, 0.885, 0.13, 0.965], "top": [0.0, 0.055, 0.13, 0.145]}  # next card + "Next:", each panel
+MIN_SCORE = 0.6  # typical good match 0.7-0.85
+
+
+def frames(clips, per_clip=4):
+    out = []
+    for clip in clips:
+        with VideoReader(clip, W) as r:
+            for t in np.linspace(r.duration * 0.2, r.duration * 0.8, per_clip):
+                r.seek(t=float(t))
+                if (f := r.get_frame()) is not None:
+                    out.append(f)
+    return out
+
+
+def grey(fs):
+    return [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in fs]
+
+
+def block(fs, box):
+    """Median of the box over frames: the fixed UI stays sharp, changing cards blur away."""
+    h = fs[0].shape[0]
+    x1, y1, x2, y2 = box
+    return np.median(np.stack([f[round(y1 * h):round(y2 * h), round(x1 * W):round(x2 * W)] for f in fs
+                               if f.shape[0] == h]), 0).astype(np.uint8)
+
+
+def locate(fs, tpl, half, scales=np.arange(0.5, 1.61, 0.02)):
+    """(scale, x, y, score) of tpl in the frames' bottom (half='bottom') or top half: median over the best frames."""
+    hits = []
+    for f in fs:
+        h = f.shape[0]
+        off = h // 2 if half == "bottom" else 0
+        region = f[off:] if half == "bottom" else f[:h // 2]
+        best = (-1.0, 0.0, 0, 0)
+        for s in scales:
+            t = cv2.resize(tpl, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            if t.shape[0] >= region.shape[0] or t.shape[1] >= region.shape[1]:
+                continue
+            _, v, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(region, t, cv2.TM_CCOEFF_NORMED))
+            if v > best[0]:
+                best = (v, s, x, y + off)
+        hits.append(best)
+    top = max(v for v, *_ in hits)
+    good = np.array([(s, x, y) for v, s, x, y in hits if v >= top - 0.1])
+    s, x, y = np.median(good, 0)
+    return float(s), float(x), float(y), float(np.median([v for v, *_ in hits]))
+
+
+def mapper(ref_fit, ch_fit, ref_h, ch_h):
+    """Frame-normalized box in the reference -> the same box in the channel, clipped to the frame."""
+    rs, rx, ry, _ = ref_fit
+    cs, cx, cy, _ = ch_fit
+    k = cs / rs
+
+    def f(box):
+        x1, y1, x2, y2 = box
+        p = [(cx + k * (x * W - rx)) / W for x in (x1, x2)], [(cy + k * (y * ref_h - ry)) / ch_h for y in (y1, y2)]
+        return [round(min(max(v, 0.0), 1.0), 3) for v in (p[0][0], p[1][0], p[0][1], p[1][1])]
+    return f
+
+
+def panel_boxes(ui):
+    return ui["hand"] + [ui["next_card"], ui["elixir"]]
+
+
+def shifted(boxes, k, dx, dy):
+    """Scale the panel's boxes by k about the hand's centre, then move them by (dx, dy) (frame-normalized)."""
+    hand = boxes[:4]
+    cx, cy = (hand[0][0] + hand[3][2]) / 2, (min(b[1] for b in hand) + max(b[3] for b in hand)) / 2
+    return [[round(cx + k * (x - cx) + dx, 3), round(cy + k * (y - cy) + dy, 3),
+             round(cx + k * (x2 - cx) + dx, 3), round(cy + k * (y2 - cy) + dy, 3)] for x, y, x2, y2 in boxes]
+
+
+def refine(ui, color_frames, detector, steps=((0.02, "dy"), (0.02, "k"), (0.01, "dx"))):
+    """Nudge a fitted panel to where the card model reads the most cards confidently.
+
+    ponytail: coordinate descent over (dy, scale, dx), 3 rounds, +-4 steps each; a 2-D grid if it ever settles wrong.
+    Starts from the template fit, so it can only settle near it."""
+    def reads(p):
+        crops = [c for f in color_frames for c in (crop(f, b) for b in shifted(panel_boxes(ui)[:5], *p)) if c.size]
+        preds = detector.predict(crops)
+        return sum(1 for label, conf in preds if label != "empty" and conf >= 0.6), sum(conf for _, conf in preds)
+    p = [1.0, 0.0, 0.0]
+    best = reads(p)
+    for _ in range(3):
+        for step, axis in steps:
+            i = {"k": 0, "dx": 1, "dy": 2}[axis]
+            for d in (-4, -3, -2, -1, 1, 2, 3, 4):
+                q = list(p)
+                q[i] = p[i] + d * step
+                if (r := reads(q)) > best:
+                    best, p = r, q
+    new = shifted(panel_boxes(ui), *p)
+    ui.update(hand=new[:4], next_card=new[4], elixir=new[5])
+    return [round(v, 3) for v in p], best[0]
+
+
+def fit_layout(clips, replay=False, detector=None):
+    """-> (settings dict for the channel, {panel: match score}). With a card model, fitted panels are refined."""
+    ref = REPLAY if replay else LIVE
+    cfg = load_settings(ref["settings"])
+    ch_color = frames(clips)
+    ref_fs, ch_fs = grey(frames([ref["clip"]], 8)), grey(ch_color)
+    ref_h, ch_h = ref_fs[0].shape[0], ch_fs[0].shape[0]
+    scores, mappers, ref_ui = {}, {}, {team: dict(ui) for team, ui in cfg["ui"].items() if isinstance(ui, dict)}
+    refining = detector is not None and detector.model is not None
+
+    def place(team, m, panel):
+        ui = cfg["ui"][team]
+        ui.update(hand=[m(b) for b in ref_ui[team]["hand"]], next_card=m(ref_ui[team]["next_card"]),
+                  elixir=m(ref_ui[team]["elixir"]))
+        if refining:
+            scores[f"{panel}_nudge"], scores[f"{panel}_cards_read"] = refine(ui, ch_color, detector)
+
+    panels = [(p, t) for p, t in (("bottom", "friendly"), ("top", "enemy")) if p in ref]
+    for panel, team in panels:
+        tpl = block(ref_fs, ref[panel])
+        ref_fit, ch_fit = locate(ref_fs, tpl, panel), locate(ch_fs, tpl, panel)
+        scores[panel] = round(ch_fit[3], 2)
+        mappers[panel] = mapper(ref_fit, ch_fit, ref_h, ch_h)
+        place(team, mappers[panel], panel)
+        if team == "friendly":  # the arena scales with the whole screen; its height is re-centred on the river anyway
+            cfg["arena"]["box"] = mappers[panel](cfg["arena"]["box"])
+    # Replays: a panel whose text block didn't match (another UI language, an overlay) reads almost no cards. Both
+    # panels are the same screen, so place it with the other panel's fit and let refine() fix the leftover offset.
+    if refining and len(panels) == 2:
+        (pa, ta), (pb, tb) = panels
+        for weak, team, strong in ((pa, ta, pb), (pb, tb, pa)):
+            if scores[f"{weak}_cards_read"] < 0.25 * scores[f"{strong}_cards_read"]:
+                place(team, mappers[strong], weak)
+                scores[f"{weak}_placed_from"] = strong
+    return cfg, scores
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("name", help="layout name: writes src/config/settings_<name>.yaml")
+    ap.add_argument("clips", nargs="+", help="a few of the channel's match clips (globs are expanded)")
+    ap.add_argument("--replay", action="store_true", help="replay layout (both hands) instead of live battle")
+    ap.add_argument("--max-clips", type=int, default=4)
+    ap.add_argument("--cards-model", default="models/cards/best.pt", help="refines the fit; '' skips refining")
+    args = ap.parse_args()
+    clips = sorted({c for pattern in args.clips for c in (glob.glob(pattern) or [pattern])})
+    clips = clips[:: max(1, len(clips) // args.max_clips)][:args.max_clips]
+    cfg, scores = fit_layout(clips, args.replay, CardDetector(args.cards_model) if args.cards_model else None)
+    out = Path(f"src/config/settings_{args.name}.yaml")
+    header = (f"# Fitted by recording.fit_layout from {len(clips)} clip(s) ({'replay' if args.replay else 'live'} reference);"
+              f" match scores {scores}.\n# Check: python -m src.main <clip> --calibrate --config {out.as_posix()}\n")
+    out.write_text(header + yaml.safe_dump(cfg, sort_keys=False, width=120), encoding="utf-8")
+    weak = [p for p in ("bottom", "top") if p in scores and scores[p] < MIN_SCORE]
+    print(f"{out}: scores {scores}" + (f"  [weak match on {weak}: check the calibration image]" if weak else ""))
+
+
+if __name__ == "__main__":
+    main()

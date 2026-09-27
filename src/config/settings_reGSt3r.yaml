@@ -1,0 +1,132 @@
+# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'bottom_nudge': [0.98, 0.0, 0.0], 'bottom_cards_read': 78}.
+# Check: python -m src.main <clip> --calibrate --config src/config/settings_reGSt3r.yaml
+video:
+  process_width: 540
+  frame_step: 2
+models:
+  cards: models/cards/best.pt
+  units: models/units/best.pt
+  card_min_conf: 0.6
+  unit_min_conf: 0.35
+  track_min_conf: 0.5
+ui:
+  friendly:
+    hand:
+    - - 0.232
+      - 0.842
+      - 0.4
+      - 0.939
+    - - 0.417
+      - 0.842
+      - 0.584
+      - 0.939
+    - - 0.601
+      - 0.842
+      - 0.768
+      - 0.939
+    - - 0.785
+      - 0.842
+      - 0.953
+      - 0.939
+    next_card:
+    - 0.063
+    - 0.921
+    - 0.142
+    - 0.969
+    elixir:
+    - 0.274
+    - 0.951
+    - 0.958
+    - 0.965
+  elixir_number: 0.07
+  elixir_hsv_low:
+  - 115
+  - 80
+  - 105
+  elixir_hsv_high:
+  - 179
+  - 255
+  - 255
+arena:
+  box:
+  - 0.02
+  - 0.225
+  - 0.98
+  - 0.867
+  river_hsv_low:
+  - 70
+  - 60
+  - 80
+  river_hsv_high:
+  - 100
+  - 255
+  - 255
+  bridges_x:
+  - 0.2
+  - 0.8
+  towers:
+    enemy_left:
+    - 0.195
+    - 0.168
+    enemy_king:
+    - 0.5
+    - 0.054
+    enemy_right:
+    - 0.799
+    - 0.168
+    friendly_left:
+    - 0.195
+    - 0.77
+    friendly_king:
+    - 0.5
+    - 0.858
+    friendly_right:
+    - 0.799
+    - 0.77
+  tower_patch:
+  - 0.14
+  - 0.08
+  tower_similarity: 0.4
+  tower_destroyed_after: 8.0
+  tower_settle: 30.0
+units:
+  classes:
+  - tank
+  - mini_tank
+  - swarm
+  - air
+  - building
+  - spell_effect
+  - tower
+  value:
+    tank: 3.0
+    mini_tank: 2.0
+    swarm: 1.5
+    air: 1.5
+    building: 1.0
+    spell_effect: 0.0
+tracking:
+  lost_seconds: 1.0
+events:
+  stable_frames: 3
+  tower_attack_range: 6.0
+  tower_attack_cooldown: 5.0
+pressure:
+  levels:
+    low: 0.3
+    medium: 1.5
+    high: 3.0
+advisor:
+  small_spells:
+  - Zap
+  - The Log
+  - Arrows
+  - Giant Snowball
+  - Barbarian Barrel
+  - Tornado
+  big_spells:
+  - Fireball
+  - Poison
+  - Rocket
+  - Lightning
+  - Earthquake

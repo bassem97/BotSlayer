@@ -1,0 +1,39 @@
+# Clip-name prefix -> settings file in this folder (the longest matching prefix wins). src.main uses it when
+# --config isn't given; clips matching no prefix use settings.yaml. null = the channel never shows the hand.
+# New channel: python -m recording.fit_layout <name> data/matches/<channel>_*.mp4 [--replay], then add a line.
+
+Screen_Recording_: settings.yaml               # own phone replays (1080x2340)
+Ryley_-_Clash_Royale_: settings_ryley.yaml
+Hero Ice Wizard: settings_ryley.yaml           # Ryley videos downloaded by hand
+Level 17 Goblin Barrel: settings_ryley.yaml
+Nothing BREAKS: settings_ryley.yaml
+This Miner Poison: settings_ryley.yaml
+This Rune Giant: settings_ryley.yaml
+videoplayback: settings_videoplayback.yaml
+___wdvS_JNdT8: settings_kawkab.yaml
+BLITZ_: settings_BLITZ.yaml
+Rolex_-_Clash_Royale_: settings_Rolex.yaml
+SANJOGinGAME_LIVE_: settings_SANJOGinGAME_LIVE.yaml
+Turmfall_: settings_Turmfall.yaml
+Turan_CR_: settings_Turan_CR.yaml
+Ancient_Pros_: settings_Ancient_Pros.yaml
+reGSt3r_: settings_reGSt3r.yaml
+EpicEchoYT_: settings_EpicEchoYT.yaml
+Hush_Airlines_: settings_Hush_Airlines.yaml
+WELCOME_CR_: settings_WELCOME_CR.yaml
+TouristCR_-_Clash_Royale_: settings_TouristCR.yaml
+Kensis_: settings_Kensis.yaml
+Brqko_x_: settings_Brqko_x.yaml
+Eragon_-_Clash_Royale_: settings_Eragon.yaml
+NemesisFTW_-_Clash_Royale_: settings_NemesisFTW.yaml
+Nicolau_Teixeira_: settings_Nicolau_Teixeira.yaml
+LOL_Royale_: settings_LOL_Royale.yaml
+MakiaveloCRoyale_: settings_MakiaveloCRoyale.yaml
+Royale_Highlights_Pro_: settings_Royale_Highlights_Pro.yaml   # replay: both hands
+Stoph_: settings_Stoph.yaml   # replay: both hands
+Padaoine_cr_: settings_Padaoine_cr.yaml   # replay: both hands
+Kamikaze_CR_: settings_Kamikaze_CR.yaml   # replay: both hands
+Triple_Musk_Valor_: settings_Triple_Musk_Valor.yaml   # replay: both hands
+Rage_Clash_: null                             # shows a 'Cards Played' tracker instead of the hand
+Specter_-_Clash_Royale_: null                 # same tracker overlay
+ClashRoyaleYt_: null                          # 2 of its 3 clips were Merge Tactics; 1 clip not worth a layout
