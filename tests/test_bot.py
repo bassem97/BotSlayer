@@ -6,9 +6,9 @@ import cv2
 import numpy as np
 
 from bot.brain import Play, RuleBrain, base, legal, load_cards
-from bot.eyes import Eyes, State
+from bot.eyes import WINNER, Eyes, State, read_winner
 from bot.hands import Hands, parse_size
-from bot.loop import Loop
+from bot.loop import Loop, read_results
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame
 
@@ -285,6 +285,29 @@ def test_watch_mode_never_taps():
 def test_battle_survives_a_panel_flicker():
     _, said, _ = drive([FIGHT] * 10 + [UNKNOWN] * 20 + [FIGHT] * 10)  # 2 s without the panel < BATTLE_GAP
     assert sum("battle started" in m for m in said) == 1 and not any("battle over" in m for m in said), said
+
+
+def test_eyes_reads_who_won_from_where_winner_is():
+    f = np.full((960, 540, 3), 60, np.uint8)
+    th, tw = WINNER.shape
+    ours, theirs = f.copy(), f.copy()
+    ours[371:371 + th, 198:198 + tw] = WINNER[..., None]  # over our banner (bluestacks_rec1, a win)
+    theirs[100:100 + th, 198:198 + tw] = WINNER[..., None]  # over the opponent's, at the top
+    assert (read_winner(ours), read_winner(theirs), read_winner(f)) == ("win", "loss", None)
+
+
+def test_each_result_is_saved_with_the_win_rate():
+    won, lost = (State("button", button=(0.5, 0.9), name="ok_result", winner=w) for w in ("win", "loss"))
+    match = [FIGHT] * 400 + [UNKNOWN] * 40
+    with tempfile.TemporaryDirectory() as d:
+        results = Path(d) / "results.csv"
+        states = [MENU] * 110 + match + [won] * 30 + [MENU] * 110 + match + [lost] * 30 + [MENU] * 110 + match +             [OK] * 30 + [MENU] * 110
+        _, said, _ = drive(states, matches=3, results=results)
+        assert [r["result"] for r in read_results(results)] == ["win", "loss", "unknown"], said
+        assert "result: loss; this run 1-1 (50%), all time 1-1 (50%)" in said, said
+        assert len(list((Path(d) / "results").glob("*.jpg"))) == 3  # result screens, to check by eye
+        _, said, _ = drive([MENU] * 110 + match + [won] * 30 + [MENU] * 110, matches=1, results=results)
+        assert "result: win; this run 1-0 (100%), all time 2-1 (67%)" in said, said  # all time spans runs
 
 
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():

@@ -14,7 +14,13 @@ open (it may be behind others, not minimised).
 .venv/Scripts/python.exe -m bot.screen             # check: captures the game window, prints the frame rate
 .venv/Scripts/python.exe -m bot.loop --watch       # shows what it reads and would tap; never taps
 .venv/Scripts/python.exe -m bot.loop --matches 3   # plays 3 matches; F12 stops it at once
+.venv/Scripts/python.exe -m bot.loop --stats       # win rate per day and all time
 ```
+
+After every match it prints the result and the win rate (this run and all time). Results are kept in
+`data/bot_matches/results.csv`, each with its result screen in `data/bot_matches/results/` to check by eye. The
+winner is read from where "WINNER!" sits (over our banner or the opponent's); `unknown` (a draw, or the screen was
+missed) is left out of the rate.
 
 Battles are saved to `data/bot_matches/`. Unknown screens between matches are never tapped: tap through them
 yourself when it asks; their screenshots land in `data/bot_matches/unknown/` to be added to

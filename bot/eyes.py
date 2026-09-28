@@ -16,6 +16,9 @@ COLOUR_DIFF = 30  # mean |patch - template| of a matched button: 3.6 on the menu
 OUR_HALF_FROM = 0.47  # arena y where enemy troops count as attacking: our half plus the bridges
 TANK_BAR = 30  # px (540-wide frame): a health bar this long is a tank's (enemy Giant 33-40, small troops <= 15)
 BAR_MAX = 60  # px: longer is scenery, not a bar (the river bank's dark line read as 70-240 px bars: false tanks)
+WINNER = cv2.imread(str(TEMPLATES / "winner.png"), cv2.IMREAD_GRAYSCALE)  # "WINNER!" from a result screen
+WINNER_MATCH = 0.8  # grey score: 0.99-1.00 on BlueStacks result screens, <= 0.55 on menus, Trophy Road, battles
+WINNER_WIN_BELOW = 0.3  # frame height: ours sits at 0.40, over our banner; the opponent's banner is above 0.3
 
 
 @dataclass
@@ -27,6 +30,17 @@ class State:
     button: tuple | None = None  # frame-normalized centre of the recognised button
     name: str | None = None  # which template matched
     threats: list = field(default_factory=list)  # enemy troops on our half: (tile x, tile y, troops, tank)
+    winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
+
+
+def read_winner(f, tpl=WINNER):
+    """Result screen (540 wide) -> "win" if "WINNER!" is over our banner (bottom), "loss" if over the opponent's
+    (top), None if it isn't there. Grey match: the text's colour may differ for the opponent."""
+    g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+    _, score, _, (_, y) = cv2.minMaxLoc(cv2.matchTemplate(g, tpl, cv2.TM_CCOEFF_NORMED))
+    if score < WINNER_MATCH:
+        return None
+    return "win" if (y + tpl.shape[0] / 2) / f.shape[0] > WINNER_WIN_BELOW else "loss"
 
 
 def load_templates(folder=TEMPLATES):
@@ -96,5 +110,6 @@ class Eyes:
             th, tw = tpl.shape[:2]
             # The score ignores uniform dimming: a popup over the menu still scores 0.99 for its Battle button.
             if score >= MATCH and np.abs(f[y:y + th, x:x + tw].astype(int) - tpl).mean() < COLOUR_DIFF:
-                return State(kind, button=((x + tw / 2) / f.shape[1], (y + th / 2) / f.shape[0]), name=name)
+                return State(kind, button=((x + tw / 2) / f.shape[1], (y + th / 2) / f.shape[0]), name=name,
+                             winner=read_winner(f) if name == "ok_result" else None)
         return State("other")

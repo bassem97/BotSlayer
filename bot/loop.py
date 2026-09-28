@@ -8,8 +8,14 @@ the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the me
 open over it); on any other screen it waits, and after 15 s (60 s right after Battle: matchmaking) asks you to tap
 through it, saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu
 or battle. Closing BlueStacks stops the run.
+
+Each result ("WINNER!" over our banner or the opponent's) is added to data/bot_matches/results.csv with the result
+screen saved to data/bot_matches/results/, and the win rate is printed after every match:
+
+    python -m bot.loop --stats        # win rate per day and all time
 """
 import argparse
+import csv
 import ctypes
 import time
 from datetime import datetime
@@ -34,18 +40,39 @@ UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
 MATCHMAKING = 60.0  # s instead, right after Battle: the VS screen stays up while it searches for an opponent
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
+RESULTS = OUT / "results.csv"  # time,result,clip,source: result win | loss | unknown (no "WINNER!": a draw or missed)
+
+
+def tally(rows):
+    """-> (wins, losses, 'W-L (P%)'); unknown results are left out."""
+    w, n = sum(r["result"] == "win" for r in rows), sum(r["result"] in ("win", "loss") for r in rows)
+    return w, n - w, f"{w}-{n - w} ({100 * w / n:.0f}%)" if n else "0-0"
+
+
+def read_results(path=RESULTS):
+    if not Path(path).exists():
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def stats(path=RESULTS):
+    rows = read_results(path)
+    for day in sorted({r["time"][:10] for r in rows}):
+        print(day, tally([r for r in rows if r["time"].startswith(day)])[2])
+    print("all time", tally(rows)[2], f"({len(rows)} matches)")
 
 
 class Recorder:
     """Battles to MP4, 540x960 at 1/PERIOD fps, one file per battle."""
 
     def __init__(self, folder=OUT):
-        self.folder, self.writer = Path(folder), None
+        self.folder, self.writer, self.last = Path(folder), None, None
 
     def write(self, frame):
         if self.writer is None:
             self.folder.mkdir(parents=True, exist_ok=True)
-            path = self.folder / f"bot_{datetime.now():%Y%m%d_%H%M%S}.mp4"
+            path = self.last = self.folder / f"bot_{datetime.now():%Y%m%d_%H%M%S}.mp4"
             self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 1 / PERIOD, (540, 960))
         self.writer.write(cv2.resize(frame, (540, 960)))
 
@@ -79,7 +106,8 @@ class Overlay:
 
 class Loop:
     def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
-                 clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep):
+                 clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep,
+                 results=None):
         self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
         self.matches_left, self.watch, self.recorder = matches, watch, recorder
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
@@ -88,6 +116,7 @@ class Loop:
         self.battle_start = 0.0
         self.button, self.button_since, self.pressed_at, self.pressed = None, 0.0, float("-inf"), None
         self.other_since, self.warned = None, False
+        self.results, self.result_due, self.run_results = results and Path(results), False, []
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -100,6 +129,8 @@ class Loop:
         if state.screen == "battle":
             self.button, self.other_since, self.warned = None, None, False
             if not self.in_battle:
+                if self.result_due:  # the result screen was never seen
+                    self._result("unknown", None)
                 self.in_battle, self.battle_start, self.pressed = True, now, None
                 self.say("battle started")
             self.last_battle = now
@@ -120,15 +151,20 @@ class Loop:
                 if (length := self.last_battle - self.battle_start) >= MIN_BATTLE:
                     self.matches_left -= 1
                     self.say(f"battle over; {max(self.matches_left, 0)} match(es) left")
+                    self.result_due = bool(self.results) and not self.watch
                 else:
                     self.say(f"ignored a {length:.0f} s look-alike battle")
             if not self.in_battle:  # a panel flicker inside the gap still belongs to the battle
                 if state.screen in ("menu", "button"):
                     self.other_since, self.warned = None, False
+                    if self.result_due and state.winner:
+                        self._result(state.winner, frame)
                     if self._steady(state, now):
                         if state.screen == "menu" and self.matches_left <= 0:
                             self.say("all matches played")
                             return False
+                        if self.result_due:  # tapping past the result screen without a "WINNER!"
+                            self._result("unknown", frame)
                         self._press(state, now)
                 else:
                     self._wait_on_unknown(frame, now)
@@ -150,6 +186,25 @@ class Loop:
         else:
             self.hands.press(state.button)
             self.say(f"pressed {state.name}")
+
+    def _result(self, result, frame):
+        """Adds the match to the results file, saves its result screen, says the win rate."""
+        self.result_due = False
+        stamp = datetime.now()
+        clip = self.recorder.last.name if self.recorder and self.recorder.last else ""
+        new = not self.results.exists()
+        self.results.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.results, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time", "result", "clip", "source"])
+            w.writerow([f"{stamp:%Y-%m-%d %H:%M:%S}", result, clip, "result screen"])
+        if frame is not None:  # to check the reading by eye
+            shots = self.results.parent / "results"
+            shots.mkdir(exist_ok=True)
+            cv2.imwrite(str(shots / f"{stamp:%Y%m%d_%H%M%S}_{result}.jpg"), cv2.resize(frame, (540, 960)))
+        self.run_results.append({"result": result})
+        self.say(f"result: {result}; this run {tally(self.run_results)[2]}, all time {tally(read_results(self.results))[2]}")
 
     def _wait_on_unknown(self, frame, now):
         self.button = None
@@ -183,7 +238,10 @@ def main():
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
+    ap.add_argument("--stats", action="store_true", help="print the win rate per day and all time, then exit")
     args = ap.parse_args()
+    if args.stats:
+        return stats()
     cfg = load_settings(args.settings)
     eyes = Eyes(cfg, CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"]), load_templates())
     if not args.watch:
@@ -193,7 +251,7 @@ def main():
     stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
     Loop(WindowCapture(), eyes, RuleBrain(load_cards()), hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None).run()
+         show=Overlay(hands) if args.watch else None, results=RESULTS).run()
 
 
 if __name__ == "__main__":
