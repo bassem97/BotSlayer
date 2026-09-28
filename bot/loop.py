@@ -39,6 +39,8 @@ STEADY = 1.5  # s a button stays on screen before it is tapped (animations still
 MENU_SETTLE = 10.0  # s the menu stays before Battle is tapped or the run ends: Trophy Road opens over it ~7 s in
 UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
 MATCHMAKING = 60.0  # s instead, right after Battle: the VS screen stays up while it searches for an opponent
+FLICKER = 1.0  # s: an unreadable frame or two inside a known screen (animations) keeps its wait going
+STUCK = 60.0  # s on known screens without a tap or a battle: something keeps it from settling, ask for help
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
 RESULTS = OUT / "results.csv"  # time,result,clip,source: result win | loss | unknown (no "WINNER!": a draw or missed)
@@ -117,6 +119,7 @@ class Loop:
         self.battle_start = 0.0
         self.button, self.button_since, self.pressed_at, self.pressed = None, 0.0, float("-inf"), None
         self.other_since, self.warned = None, False
+        self.progress, self.stuck_warned = None, False  # last tap or battle frame; the STUCK warning given
         self.results, self.result_due, self.run_results = results and Path(results), False, []
 
     def step(self):
@@ -127,7 +130,9 @@ class Loop:
         frame, now = self.screen.grab(), self.clock()
         state = self.eyes.read(frame) if frame is not None else State("other")
         play = None
+        self.progress = self.progress or now
         if state.screen == "battle":
+            self.progress, self.stuck_warned = now, False
             self.button, self.other_since, self.warned = None, None, False
             if not self.in_battle:
                 if self.result_due:  # the result screen was never seen
@@ -167,6 +172,11 @@ class Loop:
                         if self.result_due:  # tapping past the result screen without a "WINNER!"
                             self._result("unknown", frame)
                         self._press(state, now)
+                    elif now - self.progress >= STUCK and not self.stuck_warned:
+                        self.stuck_warned = True
+                        self.say(f"on {state.name} for {STUCK:.0f} s without tapping: please check the screen; "
+                                 "screenshot saved")
+                        self._snapshot(frame)
                 else:
                     self._wait_on_unknown(frame, now)
         if self.show:
@@ -180,7 +190,8 @@ class Loop:
         return now - self.button_since >= wait and now - self.pressed_at >= STEADY
 
     def _press(self, state, now):
-        self.pressed_at = self.button_since = now  # still there after the tap: wait the whole time again
+        self.pressed_at = self.button_since = self.progress = now  # still there after the tap: wait again
+        self.stuck_warned = False
         self.pressed = state.screen
         name, button = state.name, state.button
         if state.again and self.matches_left > 0:  # Play Again: straight to matchmaking, no menu in between
@@ -211,15 +222,19 @@ class Loop:
         self.say(f"result: {result}; this run {tally(self.run_results)[2]}, all time {tally(read_results(self.results))[2]}")
 
     def _wait_on_unknown(self, frame, now):
-        self.button = None
         if self.other_since is None:
             self.other_since = now
-        elif now - self.other_since >= (MATCHMAKING if self.pressed == "menu" else UNKNOWN_AFTER) and not self.warned:
+        if now - self.other_since >= FLICKER:  # a real change of screen: the next button waits from scratch
+            self.button = None
+        if now - self.other_since >= (MATCHMAKING if self.pressed == "menu" else UNKNOWN_AFTER) and not self.warned:
             self.warned = True
             self.say("unknown screen for 15 s: please tap through it; I carry on at the menu or the next battle")
-            if frame is not None:
-                self.unknown_dir.mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(self.unknown_dir / f"{datetime.now():%Y%m%d_%H%M%S}.png"), frame)
+            self._snapshot(frame)
+
+    def _snapshot(self, frame):
+        if frame is not None:
+            self.unknown_dir.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(self.unknown_dir / f"{datetime.now():%Y%m%d_%H%M%S}.png"), frame)
 
     def run(self):
         try:

@@ -321,6 +321,19 @@ def test_play_again_between_matches_and_ok_after_the_last():
     assert not running and "all matches played" in said[-1], said
 
 
+def test_a_known_screen_that_flickers_still_gets_its_tap():
+    flicker = ([MENU] * 6 + [UNKNOWN]) * 30  # 21 s of menu, unreadable one frame in 7 (an animation)
+    hands, said, _ = drive(flicker + [FIGHT] * 20, matches=1)
+    assert ("press", MENU.button) in hands.calls, said
+
+
+def test_known_screens_that_never_settle_ask_for_help_once():
+    with tempfile.TemporaryDirectory() as d:
+        hands, said, _ = drive([OK, ROAD] * 400, unknown_dir=Path(d))  # 80 s, the button name changing every frame
+        assert sum("without tapping" in m for m in said) == 1 and hands.calls == [], said
+        assert len(list(Path(d).glob("*.png"))) == 1
+
+
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
     hands, said, running = drive([MENU] * 110 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 110, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]
