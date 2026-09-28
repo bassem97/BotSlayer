@@ -203,8 +203,17 @@ def test_log_bait_sends_the_goblin_barrel_behind_a_knight():
     assert p == Play(0, (3, 18)), p  # Knight to the bridge first: it draws the tower's fire
     q = brain.decide(battle(["Ice Spirit", "Goblin Barrel", "Princess", "The Log"], 5.0), 2.0)
     assert q == Play(1, (3, 5)), q  # then the Goblin Barrel on that lane's princess tower
-    r = LogBaitBrain(CARDS).decide(battle(["Rocket", "The Log", "Inferno Tower", "Ice Spirit"], 9.5), 0.0)
-    assert r == Play(0, (3, 5)), r  # elixir about to overflow: Rocket the tower
+    r = LogBaitBrain(CARDS).decide(battle(["Rocket", "The Log", "Inferno Tower", "Ice Spirit"], 8.0), 0.0)
+    assert r == Play(0, (3, 5)), r  # Rocket the tower once there's elixir to spare: never let it clog the hand
+
+
+def test_log_bait_never_sits_on_the_goblin_barrel():
+    p = LogBaitBrain(CARDS).decide(battle(["Goblin Barrel", "The Log", "Inferno Tower", "Rocket"], 4.0), 0.0)
+    assert p == Play(0, (3, 5)), p  # no Knight or Gang to send first: throw it anyway
+    brain = LogBaitBrain(CARDS)
+    brain.decide(battle(["Knight", "The Log", "Inferno Tower", "Princess"], 5.0, [(4, 22, 1, False)]), 0.0)  # defends
+    q = brain.decide(battle(["Goblin Barrel", "The Log", "Inferno Tower", "Princess"], 8.0, [(4, 22, 1, False)]), 1.0)
+    assert q == Play(0, (14, 5)), q  # still under attack, defender just placed, elixir piling up: counter on the other lane
 
 
 def test_log_bait_plays_only_known_affordable_cards_on_legal_tiles():

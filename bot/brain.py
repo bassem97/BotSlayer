@@ -129,9 +129,11 @@ class RuleBrain:
 
 class LogBaitBrain(RuleBrain):
     """Log Bait, the version played most in the clips (Ryley, 75 matches). Defence: Inferno Tower in the middle for a
-    tank, The Log through a swarm, else Knight, Goblin Gang, Ice Spirit, Princess in front of the attacker. Attack: Knight
-    or Goblin Gang to the bridge, then the Goblin Barrel on that lane's princess tower while they draw its fire; the
-    Princess at the bridge with elixir to spare; Rocket on the tower when elixir would overflow."""
+    tank, The Log through a swarm, else Knight, Goblin Gang, Ice Spirit, Princess in front of the attacker. Attack: the
+    Goblin Barrel on a princess tower whenever there's elixir for it (behind a Knight or Goblin Gang at the bridge when
+    both are in hand), Rocket on the tower with elixir to spare, the Princess at the bridge; while defending, elixir
+    piling up goes into a Barrel or Rocket on the other lane. A Barrel or Rocket kept back clogs the 4-card hand: the
+    first Log Bait batch never threw one and lost 0-3 with 2 cards to play."""
     DECK = ("Goblin Barrel", "Princess", "Goblin Gang", "Knight", "Inferno Tower", "Rocket", "The Log", "Ice Spirit")
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
@@ -139,9 +141,22 @@ class LogBaitBrain(RuleBrain):
     # ponytail: threats don't tell air from ground, so a Minions swarm can get a Log that can't hit it.
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower
-    BAIT = ("Knight", "Goblin Gang")  # go first, the Goblin Barrel follows within BARREL_AFTER
+    BAIT = ("Knight", "Goblin Gang")  # go first when there's elixir for both, the Goblin Barrel follows
     BARREL_AFTER = 5.0
-    PRINCESS_FROM = 8.0  # elixir
+    BARREL_FROM = 4.0  # elixir: the Barrel (3) and one left for an Ice Spirit
+    ROCKET_FROM = 8.0
+    PRINCESS_FROM = 7.0
+    COUNTER_FROM = 8.0  # elixir while under attack, the last defender still working: attack the other lane
+
+    def decide(self, state, t):
+        play = super().decide(state, t)
+        if play is None and state.threats and state.elixir is not None and state.elixir >= self.COUNTER_FROM:
+            options = [(i, base(c)) for i, c in enumerate(state.hand)
+                       if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
+            self.lane = 1 - int(state.threats[0][0] >= COLS / 2)  # away from the attack
+            if spell := next(((i, c) for i, c in options if c in ("Goblin Barrel", "Rocket")), None):
+                return Play(spell[0], (self.LANES[self.lane], self.ENEMY_TOWER_ROW))
+        return play
 
     def _tank_tile(self, x, y):
         return self.INFERNO[int(x >= COLS / 2)]
@@ -151,17 +166,22 @@ class LogBaitBrain(RuleBrain):
         for i, c in options:
             slot.setdefault(c, i)
         x = self.LANES[self.lane]
+        tower = (x, self.ENEMY_TOWER_ROW)
         if t < self.push_until and "Goblin Barrel" in slot:
             self.push_until = float("-inf")
-            return Play(slot["Goblin Barrel"], (x, self.ENEMY_TOWER_ROW))
-        if state.elixir >= 7 and "Goblin Barrel" in {c for c in map(base, filter(None, state.hand))}:
+            self.lane = 1 - self.lane  # the next push goes to the other lane
+            return Play(slot["Goblin Barrel"], tower)
+        if state.elixir >= 7 and "Goblin Barrel" in slot:
             if bait := next((c for c in self.BAIT if c in slot), None):
                 self.push_until = t + self.BARREL_AFTER
                 return Play(slot[bait], (x, self.BRIDGE))
+        if state.elixir >= self.BARREL_FROM and "Goblin Barrel" in slot:
+            self.lane = 1 - self.lane
+            return Play(slot["Goblin Barrel"], tower)
+        if state.elixir >= self.ROCKET_FROM and "Rocket" in slot:
+            return Play(slot["Rocket"], tower)
         if state.elixir >= self.PRINCESS_FROM and "Princess" in slot:
             return Play(slot["Princess"], (x, self.BRIDGE))
-        if state.elixir >= self.OVERFLOW and "Rocket" in slot:
-            return Play(slot["Rocket"], (x, self.ENEMY_TOWER_ROW))
         troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop"]
         return self._overflow(state, options, troops, x)
 
