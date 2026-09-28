@@ -18,6 +18,7 @@ TANK_BAR = 30  # px (540-wide frame): a health bar this long is a tank's (enemy 
 BAR_MAX = 60  # px: longer is scenery, not a bar (the river bank's dark line read as 70-240 px bars: false tanks)
 WINNER = cv2.imread(str(TEMPLATES / "winner.png"), cv2.IMREAD_GRAYSCALE)  # "WINNER!" from a result screen
 WINNER_MATCH = 0.8  # grey score: 0.99-1.00 on BlueStacks result screens, <= 0.55 on menus, Trophy Road, battles
+AGAIN = cv2.imread(str(TEMPLATES / "play_again.png"))  # result screen's Play Again, left of OK (Sept 2026)
 WINNER_WIN_BELOW = 0.3  # frame height: ours sits at 0.40, over our banner; the opponent's banner is above 0.3
 
 
@@ -31,6 +32,7 @@ class State:
     name: str | None = None  # which template matched
     threats: list = field(default_factory=list)  # enemy troops on our half: (tile x, tile y, troops, tank)
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
+    again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
 
 def read_winner(f, tpl=WINNER):
@@ -106,10 +108,18 @@ class Eyes:
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)), threats=self._threats(f))
         for name, (tpl, kind) in self.templates.items():
-            _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(f, tpl, cv2.TM_CCOEFF_NORMED))
-            th, tw = tpl.shape[:2]
-            # The score ignores uniform dimming: a popup over the menu still scores 0.99 for its Battle button.
-            if score >= MATCH and np.abs(f[y:y + th, x:x + tw].astype(int) - tpl).mean() < COLOUR_DIFF:
-                return State(kind, button=((x + tw / 2) / f.shape[1], (y + th / 2) / f.shape[0]), name=name,
-                             winner=read_winner(f) if name == "ok_result" else None)
+            if button := find(f, tpl):
+                result = name == "ok_result"
+                return State(kind, button=button, name=name, winner=read_winner(f) if result else None,
+                             again=find(f, AGAIN) if result else None)
         return State("other")
+
+
+def find(f, tpl):
+    """Frame-normalized centre of the button `tpl` on f, or None."""
+    _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(f, tpl, cv2.TM_CCOEFF_NORMED))
+    th, tw = tpl.shape[:2]
+    # The score ignores uniform dimming: a popup over the menu still scores 0.99 for its Battle button.
+    if score >= MATCH and np.abs(f[y:y + th, x:x + tw].astype(int) - tpl).mean() < COLOUR_DIFF:
+        return (x + tw / 2) / f.shape[1], (y + th / 2) / f.shape[0]
+    return None

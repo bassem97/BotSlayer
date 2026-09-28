@@ -7,7 +7,8 @@ F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time
 the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the menu has stayed 10 s: Trophy Road can
 open over it); on any other screen it waits, and after 15 s (60 s right after Battle: matchmaking) asks you to tap
 through it, saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu
-or battle. Closing BlueStacks stops the run.
+or battle. While matches are left, the result screen's Play Again goes straight to the next one. Closing BlueStacks
+stops the run.
 
 Each result ("WINNER!" over our banner or the opponent's) is added to data/bot_matches/results.csv with the result
 screen saved to data/bot_matches/results/, and the win rate is printed after every match:
@@ -181,11 +182,14 @@ class Loop:
     def _press(self, state, now):
         self.pressed_at = self.button_since = now  # still there after the tap: wait the whole time again
         self.pressed = state.screen
+        name, button = state.name, state.button
+        if state.again and self.matches_left > 0:  # Play Again: straight to matchmaking, no menu in between
+            name, button, self.pressed = "play_again", state.again, "menu"
         if self.watch:
-            self.say(f"would press {state.name}")
+            self.say(f"would press {name}")
         else:
-            self.hands.press(state.button)
-            self.say(f"pressed {state.name}")
+            self.hands.press(button)
+            self.say(f"pressed {name}")
 
     def _result(self, result, frame):
         """Adds the match to the results file, saves its result screen, says the win rate."""

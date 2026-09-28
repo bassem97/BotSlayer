@@ -310,6 +310,17 @@ def test_each_result_is_saved_with_the_win_rate():
         assert "result: win; this run 1-0 (100%), all time 2-1 (67%)" in said, said  # all time spans runs
 
 
+def test_play_again_between_matches_and_ok_after_the_last():
+    result = State("button", button=(0.6, 0.9), name="ok_result", winner="win", again=(0.35, 0.9))
+    match = [FIGHT] * 400 + [UNKNOWN] * 40
+    hands, said, running = drive([MENU] * 110 + match + [result] * 20 + [UNKNOWN] * 100 + match + [result] * 20 +
+                                 [MENU] * 110, matches=2)
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert presses == [MENU.button, result.again, result.button], presses  # Battle, Play Again, then OK
+    assert not any("unknown screen" in m for m in said), said  # matchmaking after Play Again gets its 60 s
+    assert not running and "all matches played" in said[-1], said
+
+
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
     hands, said, running = drive([MENU] * 110 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 110, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]
