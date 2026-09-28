@@ -2,6 +2,7 @@
 
     python -m bot.loop --watch        # shows what it reads and would tap; never taps
     python -m bot.loop --matches 3    # plays 3 matches, then stops at the menu
+    python -m bot.loop --matches 3 --deck logbait   # the deck set in the game: giant (starter, default) or logbait
 
 F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
 the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the menu has stayed 10 s: Trophy Road can
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import cv2
 
-from bot.brain import RuleBrain, load_cards
+from bot.brain import BRAINS, load_cards
 from bot.eyes import Eyes, State, load_templates
 from bot.hands import ADB, AdbShell, Hands, connect, screen_size
 from bot.screen import WindowCapture
@@ -43,7 +44,7 @@ FLICKER = 1.0  # s: an unreadable frame or two inside a known screen (animations
 STUCK = 60.0  # s on known screens without a tap or a battle: something keeps it from settling, ask for help
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
-RESULTS = OUT / "results.csv"  # time,result,clip,source: result win | loss | unknown (no "WINNER!": a draw or missed)
+RESULTS = OUT / "results.csv"  # time,result,clip,source,deck; result win | loss | unknown (no "WINNER!": draw/missed)
 
 
 def tally(rows):
@@ -63,6 +64,8 @@ def stats(path=RESULTS):
     rows = read_results(path)
     for day in sorted({r["time"][:10] for r in rows}):
         print(day, tally([r for r in rows if r["time"].startswith(day)])[2])
+    for deck in sorted({r["deck"] for r in rows}):
+        print("deck", deck, tally([r for r in rows if r["deck"] == deck])[2])
     print("all time", tally(rows)[2], f"({len(rows)} matches)")
 
 
@@ -110,7 +113,7 @@ class Overlay:
 class Loop:
     def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
                  clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep,
-                 results=None):
+                 results=None, deck="giant"):
         self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
         self.matches_left, self.watch, self.recorder = matches, watch, recorder
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
@@ -120,7 +123,7 @@ class Loop:
         self.button, self.button_since, self.pressed_at, self.pressed = None, 0.0, float("-inf"), None
         self.other_since, self.warned = None, False
         self.progress, self.stuck_warned = None, False  # last tap or battle frame; the STUCK warning given
-        self.results, self.result_due, self.run_results = results and Path(results), False, []
+        self.results, self.result_due, self.run_results, self.deck = results and Path(results), False, [], deck
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -212,14 +215,15 @@ class Loop:
         with open(self.results, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             if new:
-                w.writerow(["time", "result", "clip", "source"])
-            w.writerow([f"{stamp:%Y-%m-%d %H:%M:%S}", result, clip, "result screen"])
+                w.writerow(["time", "result", "clip", "source", "deck"])
+            w.writerow([f"{stamp:%Y-%m-%d %H:%M:%S}", result, clip, "result screen", self.deck])
         if frame is not None:  # to check the reading by eye
             shots = self.results.parent / "results"
             shots.mkdir(exist_ok=True)
             cv2.imwrite(str(shots / f"{stamp:%Y%m%d_%H%M%S}_{result}.jpg"), cv2.resize(frame, (540, 960)))
         self.run_results.append({"result": result})
-        self.say(f"result: {result}; this run {tally(self.run_results)[2]}, all time {tally(read_results(self.results))[2]}")
+        deck = [r for r in read_results(self.results) if r["deck"] == self.deck]
+        self.say(f"result: {result}; this run {tally(self.run_results)[2]}, {self.deck} all time {tally(deck)[2]}")
 
     def _wait_on_unknown(self, frame, now):
         if self.other_since is None:
@@ -254,6 +258,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
     ap.add_argument("--matches", type=int, default=1, help="battles to play before stopping at the menu")
+    ap.add_argument("--deck", choices=BRAINS, default="giant", help="the deck set in the game (giant: the starter deck)")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
@@ -269,8 +274,8 @@ def main():
                   (1, 1) if args.watch else screen_size(args.device, args.adb))
     stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
-    Loop(WindowCapture(), eyes, RuleBrain(load_cards()), hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None, results=RESULTS).run()
+    Loop(WindowCapture(), eyes, BRAINS[args.deck](load_cards()), hands, args.matches, args.watch, Recorder(), stop, say=say,
+         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=args.deck).run()
 
 
 if __name__ == "__main__":

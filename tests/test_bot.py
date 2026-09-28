@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bot.brain import Play, RuleBrain, base, legal, load_cards
+from bot.brain import LogBaitBrain, Play, RuleBrain, base, legal, load_cards
 from bot.eyes import WINNER, Eyes, State, read_winner
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, read_results
@@ -185,6 +185,42 @@ def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
             assert cost <= s.elixir and legal(kind, p.tile), (hand, s.elixir, p)
 
 
+
+def test_log_bait_infernos_a_tank_and_logs_a_swarm():
+    hand = ["Knight", "Inferno Tower", "The Log", "Princess"]
+    p = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [(4, 22, 1, True)]), 0.0)
+    assert p == Play(1, (7, 22)), p  # Inferno Tower in the middle, on the tank's side
+    q = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [(14, 22, 1, True)]), 0.0)
+    assert q == Play(1, (10, 22)), q
+    assert LogBaitBrain(CARDS).decide(battle(hand, 4.0, [(4, 22, 1, True)]), 0.0) is None  # save up for the Inferno
+    r = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [(13, 20, 4, False)]), 0.0)
+    assert r == Play(2, (13, 20)), r  # a swarm: The Log through it
+
+
+def test_log_bait_sends_the_goblin_barrel_behind_a_knight():
+    brain = LogBaitBrain(CARDS)
+    p = brain.decide(battle(["Knight", "Goblin Barrel", "Princess", "The Log"], 8.0), 0.0)
+    assert p == Play(0, (3, 18)), p  # Knight to the bridge first: it draws the tower's fire
+    q = brain.decide(battle(["Ice Spirit", "Goblin Barrel", "Princess", "The Log"], 5.0), 2.0)
+    assert q == Play(1, (3, 5)), q  # then the Goblin Barrel on that lane's princess tower
+    r = LogBaitBrain(CARDS).decide(battle(["Rocket", "The Log", "Inferno Tower", "Ice Spirit"], 9.5), 0.0)
+    assert r == Play(0, (3, 5)), r  # elixir about to overflow: Rocket the tower
+
+
+def test_log_bait_plays_only_known_affordable_cards_on_legal_tiles():
+    deck = LogBaitBrain.DECK
+    assert [c for c in deck if c not in CARDS] == []
+    rng, brain = np.random.default_rng(1), LogBaitBrain(CARDS)
+    for t in range(500):
+        hand = [None if rng.random() < 0.2 else str(rng.choice(deck)) for _ in range(4)]
+        threats = [(int(rng.integers(0, 19)), int(rng.integers(14, 32)), int(rng.integers(1, 8)), bool(rng.random() < 0.3))
+                   for _ in range(rng.integers(0, 3))]
+        s = battle(hand, float(rng.uniform(0, 10)), threats)
+        if p := brain.decide(s, float(t)):
+            cost, kind = CARDS[base(hand[p.slot])]
+            assert cost <= s.elixir and legal(kind, p.tile), (hand, s.elixir, p)
+
+
 class FakeShell:
     def __init__(self):
         self.cmds = []
@@ -304,10 +340,10 @@ def test_each_result_is_saved_with_the_win_rate():
         states = [MENU] * 110 + match + [won] * 30 + [MENU] * 110 + match + [lost] * 30 + [MENU] * 110 + match +             [OK] * 30 + [MENU] * 110
         _, said, _ = drive(states, matches=3, results=results)
         assert [r["result"] for r in read_results(results)] == ["win", "loss", "unknown"], said
-        assert "result: loss; this run 1-1 (50%), all time 1-1 (50%)" in said, said
+        assert "result: loss; this run 1-1 (50%), giant all time 1-1 (50%)" in said, said
         assert len(list((Path(d) / "results").glob("*.jpg"))) == 3  # result screens, to check by eye
         _, said, _ = drive([MENU] * 110 + match + [won] * 30 + [MENU] * 110, matches=1, results=results)
-        assert "result: win; this run 1-0 (100%), all time 2-1 (67%)" in said, said  # all time spans runs
+        assert "result: win; this run 1-0 (100%), giant all time 2-1 (67%)" in said, said  # all time spans runs
 
 
 def test_play_again_between_matches_and_ok_after_the_last():

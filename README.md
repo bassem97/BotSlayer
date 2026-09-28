@@ -14,6 +14,7 @@ open (it may be behind others, not minimised).
 .venv/Scripts/python.exe -m bot.screen             # check: captures the game window, prints the frame rate
 .venv/Scripts/python.exe -m bot.loop --watch       # shows what it reads and would tap; never taps
 .venv/Scripts/python.exe -m bot.loop --matches 3   # plays 3 matches; F12 stops it at once
+.venv/Scripts/python.exe -m bot.loop --matches 3 --deck logbait   # Log Bait set in the game (default: giant)
 .venv/Scripts/python.exe -m bot.loop --stats       # win rate per day and all time
 ```
 

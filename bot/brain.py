@@ -62,6 +62,9 @@ class RuleBrain:
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
             return self._defend(state.threats, options, t, {base(c) for c in state.hand if c})
+        return self._attack(state, options, t)
+
+    def _attack(self, state, options, t):
         troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop" and c not in self.TANKS]
         x = self.LANES[self.lane]
         for i, c in options:
@@ -70,6 +73,9 @@ class RuleBrain:
                 return Play(i, (x, self.BACK))
         if t < self.push_until and troops:
             return Play(troops[0][0], (x, self.BACK))
+        return self._overflow(state, options, troops, x)
+
+    def _overflow(self, state, options, troops, x):
         if state.elixir >= self.OVERFLOW:
             if troops:
                 i, _ = min(troops, key=lambda o: self.cards[o[1]][0])
@@ -79,6 +85,9 @@ class RuleBrain:
             if spells:
                 return Play(spells[0][0], (x, self.ENEMY_TOWER_ROW))
         return None
+
+    def _tank_tile(self, x, y):
+        return x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))  # right at it
 
     def _defend(self, threats, options, t, in_hand):
         """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
@@ -106,7 +115,7 @@ class RuleBrain:
         if tanks and self.TANK_KILLER in in_hand and self.TANK_KILLER not in slot:
             return None  # the Mini P.E.K.K.A is coming: save the elixir for it
         if tanks and self.TANK_KILLER in slot:
-            play = Play(slot[self.TANK_KILLER], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))))
+            play = Play(slot[self.TANK_KILLER], self._tank_tile(x, y))
         elif spell:
             play = Play(slot[spell], (min(max(group[0], 0), COLS - 1), min(max(group[1], 0), ROWS - 1)))
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
@@ -116,3 +125,45 @@ class RuleBrain:
         if play:
             self.defended_at = t
         return play
+
+
+class LogBaitBrain(RuleBrain):
+    """Log Bait, the version played most in the clips (Ryley, 75 matches). Defence: Inferno Tower in the middle for a
+    tank, The Log through a swarm, else Knight, Goblin Gang, Ice Spirit, Princess in front of the attacker. Attack: Knight
+    or Goblin Gang to the bridge, then the Goblin Barrel on that lane's princess tower while they draw its fire; the
+    Princess at the bridge with elixir to spare; Rocket on the tower when elixir would overflow."""
+    DECK = ("Goblin Barrel", "Princess", "Goblin Gang", "Knight", "Inferno Tower", "Rocket", "The Log", "Ice Spirit")
+    TANKS = frozenset()
+    DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
+    TANK_KILLER = "Inferno Tower"
+    # ponytail: threats don't tell air from ground, so a Minions swarm can get a Log that can't hit it.
+    SPELLS = (("The Log", 3),)
+    INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower
+    BAIT = ("Knight", "Goblin Gang")  # go first, the Goblin Barrel follows within BARREL_AFTER
+    BARREL_AFTER = 5.0
+    PRINCESS_FROM = 8.0  # elixir
+
+    def _tank_tile(self, x, y):
+        return self.INFERNO[int(x >= COLS / 2)]
+
+    def _attack(self, state, options, t):
+        slot = {}
+        for i, c in options:
+            slot.setdefault(c, i)
+        x = self.LANES[self.lane]
+        if t < self.push_until and "Goblin Barrel" in slot:
+            self.push_until = float("-inf")
+            return Play(slot["Goblin Barrel"], (x, self.ENEMY_TOWER_ROW))
+        if state.elixir >= 7 and "Goblin Barrel" in {c for c in map(base, filter(None, state.hand))}:
+            if bait := next((c for c in self.BAIT if c in slot), None):
+                self.push_until = t + self.BARREL_AFTER
+                return Play(slot[bait], (x, self.BRIDGE))
+        if state.elixir >= self.PRINCESS_FROM and "Princess" in slot:
+            return Play(slot["Princess"], (x, self.BRIDGE))
+        if state.elixir >= self.OVERFLOW and "Rocket" in slot:
+            return Play(slot["Rocket"], (x, self.ENEMY_TOWER_ROW))
+        troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop"]
+        return self._overflow(state, options, troops, x)
+
+
+BRAINS = {"giant": RuleBrain, "logbait": LogBaitBrain}  # --deck: the deck set in the game
