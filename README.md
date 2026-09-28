@@ -70,13 +70,15 @@ uv run python -m tests.test_smoke
 4. **Run**: `uv run python -m src.main data/raw_videos/game.mp4` writes
    `out/game.jsonl` (one state per analysed frame), `out/game_events.json` and `out/game_annotated.mp4`.
    Step through the annotated video with `uv run python -m src.visualization.replay_viewer out/game_annotated.mp4`.
-5. **Units**, once cards work:
+5. **Units** (troops, buildings, spells, towers on the arena) and whose they are, from wty-yy's
+   [Clash-Royale-Detection-Dataset](https://github.com/wty-yy/Clash-Royale-Detection-Dataset) (MIT, 6,939
+   hand-labelled frames, 201 classes, each box flagged ours/theirs). Clone it to `data/detection/` (~640 MB), then:
    ```bash
-   uv run python -m src.capture.frame_extractor data/raw_videos --every 1.0
-   uv run python -m src.training.dataset_builder label-units
-   uv run python -m src.training.dataset_builder units
-   uv run python -m src.training.train_units
+   .venv/Scripts/python.exe -m src.training.units_dataset      # -> data/datasets/units (YOLO layout), data/datasets/sides (crops)
+   .venv/Scripts/python.exe -m src.training.train_units        # -> models/units/best.pt (hours; resumable)
+   .venv/Scripts/python.exe -m src.training.train_cards --data data/datasets/sides --out models/sides/best.pt --imgsz 48 --project runs/sides
    ```
+   To label your own frames instead: `dataset_builder label-units` then `dataset_builder units`.
 
 ## What needs data
 
