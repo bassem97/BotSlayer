@@ -1,4 +1,4 @@
-# Fitted by recording.fit_layout from 4 clip(s) (live reference); match scores {'bottom': 0.98, 'bottom_nudge': [1.04, 0.0, 0.02], 'bottom_cards_read': 57, 'river': 0.438}.
+# Fitted by recording.fit_layout from 21 clip(s) (live reference); match scores {'bottom': 0.98, 'drops_fit': 0.099, 'bottom_cards_read': 369, 'river': 0.438}.
 # Check: python -m src.main <clip> --calibrate --config src/config/settings_Ancient_Pros.yaml
 video:
   process_width: 540
@@ -12,32 +12,32 @@ models:
 ui:
   friendly:
     hand:
-    - - 0.263
+    - - 0.274
+      - 0.861
+      - 0.414
+      - 0.96
+    - - 0.428
+      - 0.861
+      - 0.569
+      - 0.96
+    - - 0.583
+      - 0.861
+      - 0.724
+      - 0.96
+    - - 0.738
+      - 0.861
       - 0.879
-      - 0.409
-      - 0.983
-    - - 0.423
-      - 0.879
-      - 0.57
-      - 0.983
-    - - 0.584
-      - 0.879
-      - 0.73
-      - 0.983
-    - - 0.744
-      - 0.879
-      - 0.89
-      - 0.983
+      - 0.96
     next_card:
-    - 0.115
-    - 0.964
-    - 0.185
-    - 1.014
+    - 0.131
+    - 0.942
+    - 0.198
+    - 0.991
     elixir:
-    - 0.3
-    - 0.994
-    - 0.894
-    - 1.01
+    - 0.309
+    - 0.973
+    - 0.883
+    - 0.988
   elixir_number: 0.07
   elixir_hsv_low:
   - 115
@@ -49,10 +49,10 @@ ui:
   - 255
 arena:
   box:
-  - 0.107
-  - 0.116
-  - 0.894
-  - 0.758
+  - 0.105
+  - 0.115
+  - 0.895
+  - 0.76
   bridges_x:
   - 0.2
   - 0.8

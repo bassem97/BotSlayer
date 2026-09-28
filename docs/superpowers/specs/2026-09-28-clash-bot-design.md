@@ -83,8 +83,9 @@ matches, Fireball 745, Arrows 734, Archers 416, Minions 264, Mini P.E.K.K.A 204,
 
 - Card model lacks the plain "Mini P.E.K.K.A" (only its Hero form): add the class before M1's rule brain relies
   on reading it.
-- Layout quality: elixir reads broken on Ancient_Pros, Nicolau_Teixeira, Ian77cut, suspicious on videoplayback
-  (2026-09-28 check). Fix before M2 extracts lessons from them.
+- Layout quality: Ancient_Pros and the four Ian77 cut videos (one layout each: crop_game placed their panels
+  differently) re-fitted by their magenta on all clips, elixir reads fine. Still broken: videoplayback (panel a third
+  of a card off) and Nicolau_Teixeira (no bar found): 22 of 6,288 clips, left out of M2's lessons.
 - A BlueStacks battle recording (user plays one; recorded with `adb shell screenrecord`) to fit the layout and
   capture the OK / Battle templates.
 
