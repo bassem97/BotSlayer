@@ -67,9 +67,10 @@ the player saw, which card, which tile), then a model trains on them.
   a screenshot to `data/bot_matches/unknown/`. F12 stops it; closing BlueStacks stops it.
 - **Results:** each match's winner is read from the result screen ("WINNER!" over our banner or the opponent's) and
   appended to `data/bot_matches/results.csv` (time, result, clip, source, deck), with the result screen saved in
-  `data/bot_matches/results/`. Every battle is recorded to `data/bot_matches/bot_*.mp4`, each run logged to
-  `data/bot_matches/run_*.log`.
-- **Win rate so far:** Giant deck 30-41 (42%) over 71 matches. Log Bait 0-3, all before the fix below.
+  `data/bot_matches/results/`. Every battle is recorded to `data/bot_matches/bot_*.mp4`. The loop prints to the
+  terminal only; `data/bot_matches/run_*.log` exist only for runs Claude started with the output redirected.
+- **Win rate so far:** Giant deck 32-42 (43%) over 74 matches (2026-09-29: 2-1 with the detector's tank flag, the
+  old card model; a 4th match stopped by the user). Log Bait 0-3, all before the fix below.
 - **Log Bait** (`LogBaitBrain`): the most played version in the clips (Goblin Barrel, Princess, Goblin Gang, Knight,
   Inferno Tower, Rocket, The Log, Ice Spirit; evos Goblin Barrel + Knight). The first batch (Classic Challenge) went
   0-3 because the rules never threw the Goblin Barrel and kept Rocket for 9 elixir: both clogged the hand. Fixed in
