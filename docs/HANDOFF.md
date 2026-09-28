@@ -38,7 +38,7 @@ the player saw, which card, which tile), then a model trains on them.
   is blocked by Windows App Control: `py install 3.12` + `py -V:3.12 -m venv .venv`, then `uv sync`).
 - GPU: RTX 5070 Ti laptop (CUDA 12.8 torch). ffmpeg with NVENC.
 - BlueStacks portrait 1440x2560, adb on at `127.0.0.1:5555`, game account "BotSlayer" (~550 trophies, level 52).
-- Tests are plain scripts, all pass (38 + 13 + 6 + 5 + 3 + 2 + 1):
+- Tests are plain scripts, all pass (42 + 13 + 6 + 5 + 3 + 2 + 1):
   `python -m tests.test_bot`, `tests.test_smoke`, `tests.test_tags`, `recording.test_lessons`,
   `recording.test_split_matches`, `recording.test_crop_game`, `recording.test_fit_layout`.
 - Claude's memory for this project (same PC): `C:\Users\basse\.claude\projects\C--Users-basse-Desktop-SyntaxEror-CRbot\memory\`.
@@ -75,7 +75,7 @@ the player saw, which card, which tile), then a model trains on them.
   0-3 because the rules never threw the Goblin Barrel and kept Rocket for 9 elixir: both clogged the hand. Fixed in
   `d9b6478` (Barrel from 4 elixir, Rocket from 8, counter on the other lane while defending), **not yet tested
   live**. The challenge ended at 3 losses; its Restart costs 10 gems (the bot never taps it; the user's call).
-  Known gap: threats don't tell air from ground, so a Minions swarm can get a Log that can't hit it.
+  The air/ground gap (a Log on a Minions swarm) is closed by the unit detector below once its weights exist.
 - The Giant deck's typical loss (read off 55 recordings): it drops one princess tower and never takes one back.
 
 ## M2 (lessons) status
