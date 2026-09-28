@@ -1,0 +1,126 @@
+# CRbot handoff (2026-09-28, evening)
+
+Read this first when picking the project up in a new Claude session or account. It says what exists, what is
+running, what is next and the user's standing rules. Details live in the files it points to.
+
+## What the project is
+
+A Clash Royale bot that plays in BlueStacks on the user's PC: **eyes** read the emulator window (`bot/screen.py`,
+`bot/eyes.py`), a **brain** picks a card and a tile (`bot/brain.py`), **hands** tap through adb (`bot/hands.py`), and
+`bot/loop.py` runs match after match. Today's brain is hand-written rules (M1). The goal (M2) is a brain that learns
+card play by imitation from ~6,700 YouTube match clips: `recording/lessons.py` turns each clip into "lessons" (what
+the player saw, which card, which tile), then a model trains on them.
+
+- Design spec: `docs/superpowers/specs/2026-09-28-clash-bot-design.md`
+- Plans: `docs/superpowers/plans/2026-09-28-bot-m1.md` (done, reviewed), `docs/superpowers/plans/2026-09-28-m2-lessons.md` (Tasks 1-3 done, 4 gate failed on cards, 5 not started)
+- Commands for everything: `README.md` (bot, lessons, card training, footage in `recording/README.md`)
+
+## The user's standing rules (keep them)
+
+- **Scope:** the user said "just focus on the play itself" and handles where it plays. It was agreed early on that
+  it plays on the user's private server, Training Camp and friendly battles.
+- **Commits:** never add `Co-Authored-By: Claude` or any AI attribution to commits or PRs (user's global CLAUDE.md).
+- **After every commit:** check the output for `[graphify hook] launching background rebuild`. If missing, run
+  `graphify hook install` and the graphify skill. For doc or image changes, run `/graphify --update` by hand.
+- **Never delete footage** (`data/matches`, `data/youtube`, `data/bot_matches`) or offer to. Move things aside
+  instead (`data/matches_excluded/`, `data/plays_pilot_v*`). The user deletes by hand when they choose.
+- **Downloads** need the user's explicit yes, stating file, source and size.
+- **Never log in** or create accounts. **Never spend** gems, gold or other in-game resources (no card upgrades, no
+  paid challenge restarts) unless the user does it.
+- **No anti-detection work.** Catalyst (another project's tool) is read-only.
+- The user often runs long commands (downloads, crops, full runs) in their own PowerShell terminal: give them the
+  command. They have also asked Claude to run the bot itself ("run the command automatically").
+- The user talks casually and wants results, short answers, and the win rate tracked every time.
+
+## Environment
+
+- Windows 11, repo at `C:\Users\basse\Desktop\SyntaxEror\CRbot`, Python 3.12 venv in `.venv` (uv's own venv launcher
+  is blocked by Windows App Control: `py install 3.12` + `py -V:3.12 -m venv .venv`, then `uv sync`).
+- GPU: RTX 5070 Ti laptop (CUDA 12.8 torch). ffmpeg with NVENC.
+- BlueStacks portrait 1440x2560, adb on at `127.0.0.1:5555`, game account "BotSlayer" (~550 trophies, level 52).
+- Tests are plain scripts, all pass (38 + 13 + 6 + 5 + 3 + 2 + 1):
+  `python -m tests.test_bot`, `tests.test_smoke`, `tests.test_tags`, `recording.test_lessons`,
+  `recording.test_split_matches`, `recording.test_crop_game`, `recording.test_fit_layout`.
+- Claude's memory for this project (same PC): `C:\Users\basse\.claude\projects\C--Users-basse-Desktop-SyntaxEror-CRbot\memory\`.
+  Some of it is older than this file; where they disagree, this file is newer.
+
+## Git
+
+- Current branch **`m2-lessons`** (39 commits ahead of `main`), working tree clean at handoff.
+- `bot-m1`: M1, reviewed and re-reviewed clean, **not merged** (the user hasn't chosen: merge locally / PR / keep).
+  `m2-lessons` sits on top of it.
+- `main` is 5 commits ahead of `origin/main` (https://github.com/bassem97/CRbot.git): **not pushed**. Push only when
+  the user asks.
+
+## The bot today
+
+```bash
+.venv/Scripts/python.exe -m bot.loop --matches 10                  # Giant starter deck (default --deck giant)
+.venv/Scripts/python.exe -m bot.loop --matches 10 --deck logbait   # Log Bait set in the game
+.venv/Scripts/python.exe -m bot.loop --stats                       # win rate per day, per deck, all time
+```
+
+- Between matches it taps only known buttons (`bot/templates/screens.yaml`): Battle, the result screen's OK, Trophy
+  Road's OK, and **Play Again** (while matches are left; OK after the last). No Play Again (Classic Challenge):
+  it presses OK and then Battle.
+- Unknown screen for 15 s (60 s right after Battle), or a known screen for 60 s without a tap: it says so and saves
+  a screenshot to `data/bot_matches/unknown/`. F12 stops it; closing BlueStacks stops it.
+- **Results:** each match's winner is read from the result screen ("WINNER!" over our banner or the opponent's) and
+  appended to `data/bot_matches/results.csv` (time, result, clip, source, deck), with the result screen saved in
+  `data/bot_matches/results/`. Every battle is recorded to `data/bot_matches/bot_*.mp4`, each run logged to
+  `data/bot_matches/run_*.log`.
+- **Win rate so far:** Giant deck 30-41 (42%) over 71 matches. Log Bait 0-3, all before the fix below.
+- **Log Bait** (`LogBaitBrain`): the most played version in the clips (Goblin Barrel, Princess, Goblin Gang, Knight,
+  Inferno Tower, Rocket, The Log, Ice Spirit; evos Goblin Barrel + Knight). The first batch (Classic Challenge) went
+  0-3 because the rules never threw the Goblin Barrel and kept Rocket for 9 elixir: both clogged the hand. Fixed in
+  `d9b6478` (Barrel from 4 elixir, Rocket from 8, counter on the other lane while defending), **not yet tested
+  live**. The challenge ended at 3 losses; its Restart costs 10 gems (the bot never taps it; the user's call).
+  Known gap: threats don't tell air from ground, so a Minions swarm can get a Log that can't hit it.
+- The Giant deck's typical loss (read off 55 recordings): it drops one princess tower and never takes one back.
+
+## M2 (lessons) status
+
+1. **Footage:** `data/matches` holds 6,674 match clips, one per match, cut from `data/youtube` (mostly Ryley). Today:
+   82 new Mohamed Light videos were cropped and split (`data/youtube_uncropped` originals were deleted by the user
+   after checking every one had its cropped copy). 99 clips that aren't full-screen battles (tournament broadcast,
+   spectating, drafts, menus) were moved to `data/matches_excluded/` (see its README.txt).
+2. **Deck index:** `data/matches_decks.csv`: cards read in each clip (10 points per clip; 6,640 clips, 4,862 with
+   all 8 cards). Answer "which deck is played most" from it instead of re-reading clips.
+3. **Card model fix (the gate blocker):** the pilot gate needs >= 90% of 100 plays with the right card and was at 86%
+   because 25 of 120 cards had no class. Today 45 of 57 unnamed crop groups in `data/cards/_unsorted_m2` were named
+   by matching them to RoyaleAPI's card art (`data/cards/_reference/cards-150`, zoom-aware match, >= 0.75 with a
+   clear gap, the rest checked by eye); 11 unsure groups stay unsorted (`names.txt` there). 11,462 crops were moved
+   into `data/cards/<card>/`; the dataset was rebuilt (155 classes).
+4. **Training is running at handoff:** card model training resumed from epoch 22/50 (val top-1 ~0.992), started
+   19:25, ~2 min an epoch. When it ends it copies the best weights to `models/cards/best.pt`. The previous model is
+   kept as `models/cards/best_round4.pt`. If it was interrupted, resume it (it saves every epoch):
+   ```bash
+   .venv/Scripts/python.exe -c "from ultralytics import YOLO; import shutil; m = YOLO('runs/cards/train/weights/last.pt'); m.train(resume=True); shutil.copy(m.trainer.best, 'models/cards/best.pt')"
+   ```
+   If `runs/cards/train/results.csv` already shows epoch 50, just copy `runs/cards/train/weights/best.pt` to
+   `models/cards/best.pt`.
+
+### Next steps, in order
+
+1. When training has finished: redo the 68-clip pilot with the new model. Keep the old pilot, don't delete it:
+   ```bash
+   mv data/plays data/plays_pilot_v5
+   for d in data/plays_pilot_v5/*/; do n=$(basename "$d"); [ "$n" = _gate ] || .venv/Scripts/python.exe -m recording.lessons "data/matches/$n.mp4"; done
+   .venv/Scripts/python.exe -m recording.lesson_sheet --n 50 --seed 0
+   .venv/Scripts/python.exe -m recording.lesson_sheet --n 50 --seed 1
+   ```
+   Count by eye on `data/plays/_gate/sheet_0.png` and `sheet_1.png`: the red box under the yellow tag (tile) and the
+   name matching the tag's text (card). Gate: >= 90% of the 100 for each. Record the result in the spec's M2
+   section and in the plan's Task 4.
+2. Gate passes: the full run in the user's terminal, `.venv/Scripts/python.exe -m recording.lessons --jobs 4`
+   (~17 h, resumable, Ctrl+C any time), then `--summary`, record the numbers, and write the M2 part 2 plan (the
+   learned brain: model, training, offline test). Gate fails: look at the wrong cells, fix, and redo step 1.
+3. Test the Log Bait fix live when the user wants: normal battles (Play Again, no gems) or a Classic Challenge the
+   user restarts.
+
+### Open decisions for the user
+
+- Merge `bot-m1` (and later `m2-lessons`): locally, as a PR, or keep. Use superpowers:finishing-a-development-branch.
+- The 11 unsure card groups in `data/cards/_unsorted_m2/names.txt` (can wait; the gate shows if they matter).
+- Push to GitHub (5 local commits on `main`, plus the branches).
+- OCR of the tag text to label crops automatically (a new dependency; only if the gate keeps failing on cards).
