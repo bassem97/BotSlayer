@@ -240,6 +240,7 @@ class AlwaysPlay:
 
 MENU = State("menu", button=(0.5, 0.78), name="battle")
 OK = State("button", button=(0.5, 0.9), name="ok_result")
+ROAD = State("button", button=(0.5, 0.96), name="ok_road")
 FIGHT = State("battle", hand=["Knight"] * 4, elixir=9.0)
 UNKNOWN = State("other")
 
@@ -262,7 +263,7 @@ def test_loop_plays_with_a_cooldown():
 
 
 def test_watch_mode_never_taps():
-    hands, said, _ = drive([MENU] * 20 + [FIGHT] * 20 + [UNKNOWN] * 40 + [OK] * 30, watch=True)
+    hands, said, _ = drive([MENU] * 110 + [FIGHT] * 20 + [UNKNOWN] * 40 + [OK] * 30, watch=True)
     assert hands.calls == [] and any("would press" in m for m in said) and any("would play" in m for m in said)
 
 
@@ -272,21 +273,28 @@ def test_battle_survives_a_panel_flicker():
 
 
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
-    hands, said, running = drive([MENU] * 20 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 20, matches=1)
+    hands, said, running = drive([MENU] * 110 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 110, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]
     assert presses.count(MENU.button) == 1 and OK.button in presses, hands.calls  # Battle once, then OK
     assert not running and "all matches played" in said[-1], said
 
 
+def test_after_the_last_match_it_waits_for_trophy_road_and_taps_its_ok():
+    states = [MENU] * 110 + [FIGHT] * 400 + [OK] * 30 + [MENU] * 70 + [ROAD] * 30 + [MENU] * 110
+    hands, said, running = drive(states, matches=1)  # Trophy Road opens over the menu 7 s in (bluestacks_rec1)
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert ROAD.button in presses and not running and "all matches played" in said[-1], (said, presses)
+
+
 def test_a_short_look_alike_battle_does_not_use_up_a_match():
-    states = [MENU] * 20 + [FIGHT] * 400 + [UNKNOWN] * 40 + [FIGHT] * 20 + [UNKNOWN] * 40 + [MENU] * 20
+    states = [MENU] * 110 + [FIGHT] * 400 + [UNKNOWN] * 40 + [FIGHT] * 20 + [UNKNOWN] * 40 + [MENU] * 110
     hands, said, running = drive(states, matches=2)  # 40 s battle, then a 2 s one (a screen that looks like it)
     presses = [c[1] for c in hands.calls if c[0] == "press"]
     assert running and presses.count(MENU.button) == 2, (said, presses)  # still 1 match left: Battle again
 
 
 def test_live_mode_says_what_it_taps():
-    _, said, _ = drive([MENU] * 20 + [FIGHT] * 5)
+    _, said, _ = drive([MENU] * 110 + [FIGHT] * 5)
     assert any(m.startswith("pressed battle") for m in said) and any(m.startswith("played slot 1") for m in said), said
 
 

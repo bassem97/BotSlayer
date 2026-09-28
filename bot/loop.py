@@ -4,8 +4,9 @@
     python -m bot.loop --matches 3    # plays 3 matches, then stops at the menu
 
 F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
-the buttons in bot/templates/screens.yaml; on any other screen it waits, and after 15 s asks you to tap through it,
-saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu or battle.
+the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the menu has stayed 10 s: Trophy Road can
+open over it); on any other screen it waits, and after 15 s asks you to tap through it, saves a screenshot to
+data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu or battle.
 """
 import argparse
 import ctypes
@@ -27,6 +28,7 @@ PERIOD = 0.1  # s between frames
 COOLDOWN = 1.0  # s after a play before the next: the hand is still animating
 BATTLE_GAP = 3.0  # s without the card panel before a battle is over (it flickers when every card is greyed)
 STEADY = 1.5  # s a button stays on screen before it is tapped (animations still running)
+MENU_SETTLE = 10.0  # s the menu stays before Battle is tapped or the run ends: Trophy Road opens over it ~7 s in
 UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
@@ -119,24 +121,27 @@ class Loop:
                 else:
                     self.say(f"ignored a {length:.0f} s look-alike battle")
             if not self.in_battle:  # a panel flicker inside the gap still belongs to the battle
-                if state.screen == "menu" and self.matches_left <= 0:
-                    self.say("all matches played")
-                    return False
                 if state.screen in ("menu", "button"):
                     self.other_since, self.warned = None, False
-                    self._press_when_steady(state, now)
+                    if self._steady(state, now):
+                        if state.screen == "menu" and self.matches_left <= 0:
+                            self.say("all matches played")
+                            return False
+                        self._press(state, now)
                 else:
                     self._wait_on_unknown(frame, now)
         if self.show:
             self.show(frame, state, play)
         return True
 
-    def _press_when_steady(self, state, now):
+    def _steady(self, state, now):
         if state.name != self.button:
             self.button, self.button_since = state.name, now
-        if now - self.button_since < STEADY or now - self.pressed_at < STEADY:
-            return
-        self.pressed_at = now
+        wait = MENU_SETTLE if state.screen == "menu" else STEADY
+        return now - self.button_since >= wait and now - self.pressed_at >= STEADY
+
+    def _press(self, state, now):
+        self.pressed_at = self.button_since = now  # still there after the tap: wait the whole time again
         if self.watch:
             self.say(f"would press {state.name}")
         else:
