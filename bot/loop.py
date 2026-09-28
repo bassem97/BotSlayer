@@ -91,7 +91,10 @@ class Recorder:
 
 
 class Overlay:
-    """--watch window: the frame, what the bot reads, and the last tap it would have made."""
+    """--watch window: the frame, what the bot reads (hand, elixir, every unit with its name, blue = ours, orange =
+    theirs; threats ringed in orange, tagged air / tank), and the last tap it would have made."""
+
+    OURS, THEIRS = (255, 120, 0), (0, 140, 255)  # BGR
 
     def __init__(self, hands):
         self.hands, self.last = hands, None
@@ -99,17 +102,35 @@ class Overlay:
     def __call__(self, frame, state, play):
         if frame is None:
             return
+        cv2.imshow("bot - watch mode, no taps", self.draw(frame, state, play))
+        cv2.waitKey(1)
+
+    def draw(self, frame, state, play):
+        """-> the 540x960 image shown."""
         self.last = play or self.last
         img = cv2.resize(frame, (540, 960))
         text = (f"{state.hand} next {state.next_card} elixir {state.elixir}" if state.screen == "battle"
                 else f"{state.screen} {state.name or ''}")
         cv2.putText(img, text[:80], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1, cv2.LINE_AA)
+        if state.screen == "battle":
+            for u in state.units:
+                x, y = self.hands.tile_norm((u.x, u.y))
+                p = (round(x * 540), round(y * 960))
+                cv2.circle(img, p, 5, self.OURS if u.ours else self.THEIRS, -1)
+                cv2.putText(img, u.name[:12], (p[0] + 6, p[1] + 4), cv2.FONT_HERSHEY_SIMPLEX, 0.35,
+                            self.OURS if u.ours else self.THEIRS, 1, cv2.LINE_AA)
+            for th in state.threats:
+                x, y = self.hands.tile_norm((th.x, th.y))
+                p = (round(x * 540), round(y * 960))
+                cv2.circle(img, p, 22, self.THEIRS, 2)
+                tag = " ".join(t for t, on in (("tank", th.tank), ("air", th.air)) if on) or str(th.n)
+                cv2.putText(img, tag, (p[0] - 20, p[1] - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.4, self.THEIRS, 1,
+                            cv2.LINE_AA)
         if self.last and state.screen == "battle":
             for (x, y), colour in ((self.hands.card_norm(self.last.slot), (0, 255, 0)),
                                    (self.hands.tile_norm(self.last.tile), (0, 0, 255))):
                 cv2.circle(img, (round(x * 540), round(y * 960)), 14, colour, 3)
-        cv2.imshow("bot - watch mode, no taps", img)
-        cv2.waitKey(1)
+        return img
 
 
 class Loop:

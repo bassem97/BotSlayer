@@ -9,7 +9,7 @@ from bot.brain import COLS, ROWS, LogBaitBrain, Play, RuleBrain, Threat, base, l
 from bot.eyes import WINNER, Eyes, State, read_winner
 from bot.units import Unit, UnitEyes, card_name, threats as unit_threats
 from bot.hands import Hands, parse_size
-from bot.loop import Loop, read_results
+from bot.loop import Loop, Overlay, read_results
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame
 
@@ -196,6 +196,26 @@ def test_log_bait_infernos_a_tank_and_logs_a_swarm():
     assert LogBaitBrain(CARDS).decide(battle(hand, 4.0, [(4, 22, 1, True)]), 0.0) is None  # save up for the Inferno
     r = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [(13, 20, 4, False)]), 0.0)
     assert r == Play(2, (13, 20)), r  # a swarm: The Log through it
+
+
+def test_watch_overlay_draws_units_and_threats():
+    class Grid:
+        def tile_norm(self, tile):
+            return (tile[0] + 0.5) / COLS, (tile[1] + 0.5) / ROWS
+
+        def card_norm(self, slot):
+            return 0.5, 0.9
+
+    state = State("battle", hand=["Knight"], elixir=5.0, units=[Unit("Knight", 4, 25, True, False, False),
+                                                                Unit("Minions", 13, 20, False, True, False)],
+                  threats=[Threat(13, 20, 1, False, True)])
+    img = Overlay(Grid()).draw(synth_frame(), state, None)
+    ours = (img[..., 0] == 255) & (img[..., 1] == 120) & (img[..., 2] == 0)
+    theirs = (img[..., 0] == 0) & (img[..., 1] == 140) & (img[..., 2] == 255)
+    ky, kx = round((25 + 0.5) / ROWS * 960), round((4 + 0.5) / COLS * 540)
+    assert ours[ky - 6:ky + 6, kx - 6:kx + 6].any() and not ours[:ky - 40].any()  # our Knight's dot, only there
+    my, mx = round((20 + 0.5) / ROWS * 960), round((13 + 0.5) / COLS * 540)
+    assert theirs[my - 24:my + 24, mx - 24:mx + 24].sum() > 60, "the Minions dot and the threat ring"
 
 
 def test_log_bait_never_logs_an_air_swarm():

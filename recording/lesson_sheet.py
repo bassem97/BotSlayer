@@ -1,6 +1,7 @@
 """Quality gate for the lessons: an image sheet of random plays. Each cell is the clip's frame where the play's tag
-rested, the tag circled (yellow), the lesson's tile boxed (red) and the card the model read written under it. Check by
-eye: the box should sit where the card landed, under its tag, and the name should match the tag's text.
+rested, the tag circled (yellow), the lesson's tile boxed (red), the units the detector saw dotted (blue = the
+player's, orange = the opponent's, name beside) and the card the model read written under it. Check by eye: the
+box should sit where the card landed, under its tag, the name should match the tag's text, the dots the troops.
 
     python -m recording.lesson_sheet                  # 50 plays from data/plays -> data/plays/_gate/sheet.png
     python -m recording.lesson_sheet --n 100 --seed 2
@@ -20,6 +21,7 @@ from src.vision.ui_regions import ArenaCalibration
 
 CLIP_DIRS = ("data/matches", "data/bot_matches")
 CELL = 200  # px, square
+OURS, THEIRS = (255, 120, 0), (0, 140, 255)  # BGR, as in the bot's watch overlay
 
 
 def cell(clip, lesson):
@@ -37,6 +39,11 @@ def cell(clip, lesson):
     x2, y2 = arena.to_pixels((x + 1) / COLS, (y + 1) / ROWS, f.shape)
     cv2.rectangle(f, (x1, y1), (x2, y2), (0, 0, 255), 2)
     cv2.circle(f, tuple(lesson["tag"][2:4]), 6, (0, 255, 255), 2)
+    for name, ux, uy, ours in lesson.get("units", []):
+        p = arena.to_pixels((ux + 0.5) / COLS, (uy + 0.5) / ROWS, f.shape)
+        cv2.circle(f, p, 4, OURS if ours else THEIRS, -1)
+        cv2.putText(f, name[:10], (p[0] + 5, p[1] + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.3, OURS if ours else THEIRS, 1,
+                    cv2.LINE_AA)
     cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 - CELL // 4  # the tag sits ~2.7 tiles above: keep both in view
     pad = cv2.copyMakeBorder(f, CELL, CELL, CELL, CELL, cv2.BORDER_CONSTANT)
     out = pad[cy + CELL // 2:cy + CELL // 2 + CELL, cx + CELL // 2:cx + CELL // 2 + CELL]

@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from bot.brain import load_cards
-from recording.lesson_sheet import CELL, sheet
+from recording.lesson_sheet import CELL, cell, sheet
 from recording.lessons import extract, match_tags, placeable
 from src.game.tags import COLS, OFFSET, ROWS, Tag
 from src.vision.ui_regions import ArenaCalibration
@@ -93,6 +93,11 @@ def test_the_gate_sheet_draws_each_play_on_its_clip():
         red = (img[..., 2] > 200) & (img[..., 1] < 60) & (img[..., 0] < 60)
         assert red[:, :CELL].sum() > 20 and not red[:, CELL:].any()  # the tile's box, in the first cell only
         assert sheet(Path(d) / "nothing", clip_dirs=(d,)) is None
+        lesson = next(x for x in map(json.loads, (out / clip.stem / "lessons.jsonl").read_text().splitlines())
+                      if x["tile"] is not None)
+        lesson["units"] = [["Knight", lesson["tile"][0], lesson["tile"][1] + 1, True]]  # a unit seen: a blue dot
+        c = cell(clip, lesson)
+        assert ((c[..., 0] == 255) & (c[..., 1] == 120) & (c[..., 2] == 0)).sum() > 10
 
 
 def test_a_clip_whose_hand_never_reads_gives_no_lessons():
