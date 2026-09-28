@@ -5,8 +5,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bot.brain import LogBaitBrain, Play, RuleBrain, base, legal, load_cards
+from bot.brain import COLS, ROWS, LogBaitBrain, Play, RuleBrain, Threat, base, legal, load_cards
 from bot.eyes import WINNER, Eyes, State, read_winner
+from bot.units import Unit, UnitEyes, card_name, threats as unit_threats
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, read_results
 from src.vision.ui_regions import ArenaCalibration
@@ -73,18 +74,18 @@ def enemy_badge(frame, ax, ay, bar=0):
 def test_eyes_sees_enemy_troops_on_our_half():
     eyes = Eyes(CFG, FakeDetector(["Knight"]), {})
     s = eyes.read(enemy_badge(synth_frame(), 4.5 / 18, 22.5 / 32))  # centre of tile (4, 22)
-    assert s.threats == [(4, 23, 1, False)], s.threats  # the troop stands a tile below its badge
+    assert s.threats == [Threat(4, 23, 1, False)], s.threats  # the troop stands a tile below its badge
     f = synth_frame()
     for dx in (0, 0.04, 0.08):
         enemy_badge(f, 0.7 + dx, 0.6)  # three troops together: one group of 3
     enemy_badge(f, 0.3, 0.2)  # on their half: not attacking yet
     s = eyes.read(f)
-    assert len(s.threats) == 1 and s.threats[0][2:] == (3, False), s.threats
+    assert len(s.threats) == 1 and s.threats[0][2:] == (3, False, False), s.threats
     assert eyes.read(enemy_badge(synth_frame(), 0.25, 0.7, bar=40)).threats[0][3]  # a long health bar: a tank
     f = enemy_badge(synth_frame(), 0.25, 0.7, bar=10)
     x, y = ArenaCalibration(CFG["arena"]).to_pixels(0.25, 0.7, f.shape)
     f[y - 1:y + 1, x + 16:x + 200] = 30  # the river bank's dark line behind a small troop's bar (live: 2 false tanks)
-    assert eyes.read(f).threats == [(4, 23, 1, False)], eyes.read(f).threats
+    assert eyes.read(f).threats == [Threat(4, 23, 1, False)], eyes.read(f).threats
     assert eyes.read(synth_frame()).threats == []
 
 
@@ -195,6 +196,46 @@ def test_log_bait_infernos_a_tank_and_logs_a_swarm():
     assert LogBaitBrain(CARDS).decide(battle(hand, 4.0, [(4, 22, 1, True)]), 0.0) is None  # save up for the Inferno
     r = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [(13, 20, 4, False)]), 0.0)
     assert r == Play(2, (13, 20)), r  # a swarm: The Log through it
+
+
+def test_log_bait_never_logs_an_air_swarm():
+    hand = ["Knight", "Inferno Tower", "The Log", "Princess"]
+    p = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [Threat(13, 20, 4, False, air=True)]), 0.0)
+    assert p == Play(0, (13, 22)), p  # Minions: the Knight in front of them, never a Log they fly over
+
+
+def test_units_become_threats_with_air_and_tanks_known():
+    us = [Unit("Minions", 4, 20, False, True, False), Unit("Minions", 5, 21, False, True, False),
+          Unit("Giant", 13, 18, False, False, True), Unit("Knight", 13, 19, False, False, False),
+          Unit("Knight", 4, 25, True, False, False), Unit("Musketeer", 4, 8, False, False, False)]  # ours; theirs, far
+    assert unit_threats(us) == [Threat(4, 20, 2, False, True), Threat(13, 18, 2, True, False)], unit_threats(us)
+
+
+def test_detector_classes_map_to_card_names():
+    cards = load_cards()
+    classes = ("hog-rider", "mini-pekka", "skeleton", "knight-evolution", "x-bow", "lava-pup", "dirt")
+    got = [card_name(c, cards) for c in classes]
+    assert got == ["Hog Rider", "Mini P.E.K.K.A", "Skeletons", "Knight", "X-Bow", "Lava Hound", "dirt"], got
+
+
+def test_unit_eyes_put_a_troop_at_its_feet_and_ask_the_side_model():
+    import supervision as sv
+
+    class Det:
+        model, names = object(), {0: "hog-rider", 1: "text"}
+
+        def detect(self, f):
+            return sv.Detections(xyxy=np.array([[100, 300, 140, 380], [10, 10, 50, 30]], float),
+                                 class_id=np.array([0, 1]), confidence=np.array([0.9, 0.9]))
+
+    class Sides:
+        def classify(self, crops):
+            return [("theirs", 0.9)] * len(crops)
+
+    f, arena = synth_frame(), ArenaCalibration(CFG["arena"])
+    [u] = UnitEyes(Det(), Sides(), load_cards()).units(f, arena)  # the "text" box is HUD, not a unit
+    ax, ay = arena.to_arena(120, 380, f.shape)
+    assert u == Unit("Hog Rider", int(ax * COLS), int(ay * ROWS), False, False, False), u
 
 
 def test_log_bait_sends_the_goblin_barrel_behind_a_knight():

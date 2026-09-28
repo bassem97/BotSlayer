@@ -26,11 +26,13 @@ from pathlib import Path
 import cv2
 
 from bot.brain import BRAINS, load_cards
+from bot.units import SIDES_MIN_CONF, UnitEyes
 from bot.eyes import Eyes, State, load_templates
 from bot.hands import ADB, AdbShell, Hands, connect, screen_size
 from bot.screen import WindowCapture
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
+from src.vision.unit_detector import UnitDetector
 
 STOP_KEY = 0x7B  # F12
 PERIOD = 0.1  # s between frames
@@ -267,7 +269,10 @@ def main():
     if args.stats:
         return stats()
     cfg = load_settings(args.settings)
-    eyes = Eyes(cfg, CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"]), load_templates())
+    units = UnitEyes(UnitDetector(cfg["models"]["units"], cfg["models"]["unit_min_conf"]),
+                     CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF), load_cards())
+    cards_model = CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"])
+    eyes = Eyes(cfg, cards_model, load_templates(), units=units)
     if not args.watch:
         connect(args.device, args.adb)  # BlueStacks drops adb when it restarts
     hands = Hands(None if args.watch else AdbShell(args.device, args.adb), cfg,

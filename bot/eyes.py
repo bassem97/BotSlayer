@@ -1,4 +1,4 @@
-"""What the bot sees: one frame -> State (which screen; in a battle: hand, next card, elixir)."""
+"""What the bot sees: one frame -> State (which screen; in a battle: hand, next card, elixir, units, threats)."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -6,7 +6,8 @@ import cv2
 import numpy as np
 import yaml
 
-from bot.brain import COLS, ROWS
+from bot.brain import COLS, ROWS, Threat
+from bot.units import threats as unit_threats
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_visible
 
@@ -30,7 +31,8 @@ class State:
     elixir: float | None = None
     button: tuple | None = None  # frame-normalized centre of the recognised button
     name: str | None = None  # which template matched
-    threats: list = field(default_factory=list)  # enemy troops on our half: (tile x, tile y, troops, tank)
+    threats: list = field(default_factory=list)  # enemy groups on our half: [Threat]
+    units: list = field(default_factory=list)  # every troop and building seen: [Unit]; empty without the detector
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
@@ -52,8 +54,9 @@ def load_templates(folder=TEMPLATES):
 
 
 class Eyes:
-    def __init__(self, cfg, detector, templates, width=540):
+    def __init__(self, cfg, detector, templates, width=540, units=None):
         self.ui, self.elixir = UIRegions(cfg["ui"]), ElixirDetector(cfg["ui"])
+        self.units = units if units is not None and units.ready else None  # a UnitEyes with weights, else badges
         self.low, self.high = (np.array(cfg["ui"][k], np.uint8) for k in ("elixir_hsv_low", "elixir_hsv_high"))
         self.detector, self.templates, self.width = detector, templates, width
         # The big elixir drop left of the bar: magenta in every battle frame (0.60 of the box on BlueStacks), absent
@@ -95,7 +98,8 @@ class Eyes:
                     break
             else:
                 groups.append([tx, ty, 1, bar >= TANK_BAR])
-        threats = [(min(COLS - 1, int(sx / k)), min(ROWS - 1, int(sy / k) + 1), k, tank) for sx, sy, k, tank in groups]
+        threats = [Threat(min(COLS - 1, int(sx / k)), min(ROWS - 1, int(sy / k) + 1), k, tank)
+                   for sx, sy, k, tank in groups]
         return sorted(threats, key=lambda th: -th[1])
 
     def read(self, frame):
@@ -105,8 +109,10 @@ class Eyes:
         if match_hud_visible(f, self.low, self.high) and self._magenta(f, self.drop) >= 0.3:
             labels = [label for label, _ in self.detector.classify(self.ui.get_card_regions(f))]
             if any(labels):  # chest openings have a magenta floor under the drop spot too, but no cards
+                units = self.units.units(f, self.arena) if self.units else []
                 return State("battle", hand=labels[:4], next_card=labels[4],
-                             elixir=self.elixir.estimate(self.ui.get_elixir_region(f)), threats=self._threats(f))
+                             elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
+                             threats=unit_threats(units) if self.units else self._threats(f), units=units)
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"

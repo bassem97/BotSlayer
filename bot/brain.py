@@ -4,6 +4,7 @@ Tiles are the arena's 18 x 32 grid: x from the left, y from the opponent's king 
 rows 15-16. Troops go on our half only (pockets after a tower falls: later); spells anywhere.
 """
 import json
+from collections import namedtuple
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,11 @@ from src.vision.ui_regions import ARENA_TILES
 CARDS_JSON = Path("data/cards/_reference/cards.json")
 COLS, ROWS = ARENA_TILES
 OWN_FIRST_ROW = 17
+GROUND_ONLY = {"The Log", "Barbarian Barrel", "Earthquake"}  # spells that can't touch an air group
+
+# A group of enemy troops on our half: tile of its centre, how many, a tank among them, all of them flying. The
+# level-badge finder never knows `air` (False); the unit detector does.
+Threat = namedtuple("Threat", "x y n tank air", defaults=(False,))
 
 
 @dataclass(frozen=True)
@@ -61,7 +67,8 @@ class RuleBrain:
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
-            return self._defend(state.threats, options, t, {base(c) for c in state.hand if c})
+            return self._defend([Threat(*th) for th in state.threats], options, t,
+                                {base(c) for c in state.hand if c})
         return self._attack(state, options, t)
 
     def _attack(self, state, options, t):
@@ -96,20 +103,21 @@ class RuleBrain:
         tank coming and the Mini P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending
         it on something else."""
         lane = lambda x: int(x >= COLS / 2)  # noqa: E731
-        for x, _, _, tank in threats:
-            if tank:
-                self.tank_seen[lane(x)] = t
-        threats = [(x, y, n, tank or 0 <= t - self.tank_seen.get(lane(x), float("-inf")) <= self.TANK_MEMORY)
-                   for x, y, n, tank in threats]
+        for th in threats:
+            if th.tank:
+                self.tank_seen[lane(th.x)] = t
+        threats = [th._replace(tank=th.tank or 0 <= t - self.tank_seen.get(lane(th.x), float("-inf"))
+                               <= self.TANK_MEMORY) for th in threats]
         if t - self.defended_at < self.DEFEND_GAP:
             return None
         slot = {}
         for i, c in options:
             slot.setdefault(c, i)
-        tanks = [th for th in threats if th[3]]
-        group = max((th for th in threats if not th[3]), key=lambda th: th[2], default=None)
-        spell = group and next((s for s, n in self.SPELLS if s in slot and group[2] >= n), None)
-        x, y, _, _ = max(tanks or threats, key=lambda th: th[1])
+        tanks = [th for th in threats if th.tank]
+        group = max((th for th in threats if not th.tank), key=lambda th: th.n, default=None)
+        spell = group and next((s for s, n in self.SPELLS if s in slot and group.n >= n
+                                and not (group.air and s in GROUND_ONLY)), None)
+        x, y = max(tanks or threats, key=lambda th: th.y)[:2]
         x = min(max(x, 0), COLS - 1)
         play = None
         if tanks and self.TANK_KILLER in in_hand and self.TANK_KILLER not in slot:
@@ -117,7 +125,7 @@ class RuleBrain:
         if tanks and self.TANK_KILLER in slot:
             play = Play(slot[self.TANK_KILLER], self._tank_tile(x, y))
         elif spell:
-            play = Play(slot[spell], (min(max(group[0], 0), COLS - 1), min(max(group[1], 0), ROWS - 1)))
+            play = Play(slot[spell], (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1)))
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
             play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
@@ -138,7 +146,6 @@ class LogBaitBrain(RuleBrain):
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
     TANK_KILLER = "Inferno Tower"
-    # ponytail: threats don't tell air from ground, so a Minions swarm can get a Log that can't hit it.
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower
     BAIT = ("Knight", "Goblin Gang")  # go first when there's elixir for both, the Goblin Barrel follows

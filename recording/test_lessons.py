@@ -66,6 +66,7 @@ def test_a_clip_gives_its_play_with_the_tile_and_waits_around_it():
             report = extract(clip, Script(switch=200), out, CARDS)  # frame 200 read = 20.0 s
             assert "1 plays (1 with a tile)" in report, report
             lessons = [json.loads(line) for line in (out / clip.stem / "lessons.jsonl").read_text().splitlines()]
+            assert all(lesson["units"] == [] for lesson in lessons)  # no unit detector given: the field is there, empty
             plays = [x for x in lessons if x["kind"] == "play"]
             assert len(plays) == 1, plays
             p = plays[0]
