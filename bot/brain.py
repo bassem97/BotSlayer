@@ -87,10 +87,12 @@ class RuleBrain:
         play = None
         if swarms and (spell := next((s for s in ("Arrows", "Fireball") if s in slot), None)):
             x, y, _ = max(swarms, key=lambda th: th[2])
-            play = Play(slot[spell], (x, y))
+            play = Play(slot[spell], (min(max(x, 0), COLS - 1), min(max(y, 0), ROWS - 1)))
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
             x, y, _ = max(threats, key=lambda th: th[1])
-            play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
+            play = Play(slot[defender], (min(max(x, 0), COLS - 1), max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
+        if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
+            play = None  # a threat reading gone wrong must never become an illegal tap
         if play:
             self.defended_at = t
         return play

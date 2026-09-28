@@ -13,7 +13,7 @@ from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_v
 TEMPLATES = Path(__file__).with_name("templates")
 MATCH = 0.8  # template score for "this button is on screen" (own screen >= 0.9, others < 0.8, Task 1)
 OUR_HALF_FROM = 0.47  # arena y where enemy troops count as attacking: our half plus the bridges
-MIN_MARK = 15  # px (540-wide frame): a red blob this big is a health bar or level badge, not a speck
+MIN_MARK = 18  # px (540-wide frame): smaller red specks are effects, and our own deploy stopwatch is 15-16
 
 
 @dataclass
@@ -54,7 +54,9 @@ class Eyes:
         h = f.shape[0]
         top, bottom = (min(h, max(0, round(self.arena.to_frame(0, a)[1] * h))) for a in (OUR_HALF_FROM, 1.0))
         hsv = cv2.cvtColor(f[top:bottom], cv2.COLOR_BGR2HSV)
-        red = cv2.inRange(hsv, (0, 150, 120), (8, 255, 255)) | cv2.inRange(hsv, (172, 150, 120), (179, 255, 255))
+        # Deep red only: enemy markers measured at hue 172-177 and 3-5; our deploy stopwatch and the Sudden Death
+        # letters are orange-red (6-8).
+        red = cv2.inRange(hsv, (0, 150, 120), (4, 255, 255)) | cv2.inRange(hsv, (170, 150, 120), (179, 255, 255))
         _, _, stats, centres = cv2.connectedComponentsWithStats(red)
         groups = []  # [sum x, sum y, count] in tiles
         for (cx, cy), area in zip(centres[1:], stats[1:, cv2.CC_STAT_AREA]):
@@ -62,13 +64,15 @@ class Eyes:
                 continue
             ax, ay = self.arena.to_arena(cx, cy + top, f.shape)
             tx, ty = ax * COLS, ay * ROWS
+            if not 0.5 <= tx <= COLS - 0.5:  # the arena walls: red flashes at Sudden Death, never a troop
+                continue
             for g in groups:
                 if abs(g[0] / g[2] - tx) <= 2 and abs(g[1] / g[2] - ty) <= 2:
                     g[0], g[1], g[2] = g[0] + tx, g[1] + ty, g[2] + 1
                     break
             else:
                 groups.append([tx, ty, 1])
-        threats = [(int(sx / k), min(ROWS - 1, int(sy / k) + 1), k) for sx, sy, k in groups]
+        threats = [(min(COLS - 1, int(sx / k)), min(ROWS - 1, int(sy / k) + 1), k) for sx, sy, k in groups]
         return sorted(threats, key=lambda th: -th[1])
 
     def read(self, frame):

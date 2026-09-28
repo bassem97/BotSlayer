@@ -76,6 +76,18 @@ def test_eyes_sees_enemy_troops_on_our_half():
     assert eyes.read(synth_frame()).threats == []
 
 
+def test_eyes_ignores_red_that_is_not_an_enemy():
+    """Our own deploy stopwatch (small, orange-red), the Sudden Death overlay (orange-red letters) and red flashes on
+    the arena walls fooled the first live defence run."""
+    eyes, arena = Eyes(CFG, FakeDetector(["Knight"]), {}), ArenaCalibration(CFG["arena"])
+    f = synth_frame()
+    x, y = arena.to_pixels(0.25, 0.75, f.shape)
+    cv2.circle(f, (x, y), 6, (20, 70, 235), -1)  # orange-red stopwatch, hue ~7
+    x, y = arena.to_pixels(0.005, 0.7, f.shape)
+    f[y - 10:y + 10, x - 2:x + 3] = (40, 30, 230)  # a red flash on the wall
+    assert eyes.read(f).threats == [], eyes.read(f).threats
+
+
 CARDS = load_cards()
 STARTER = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
 
@@ -130,7 +142,7 @@ def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
     rng, brain = np.random.default_rng(0), RuleBrain(CARDS)
     for t in range(500):
         hand = [None if rng.random() < 0.2 else str(rng.choice(STARTER + ["Not A Card"])) for _ in range(4)]
-        threats = [(int(rng.integers(0, 18)), int(rng.integers(14, 32)), int(rng.integers(1, 8)))
+        threats = [(int(rng.integers(0, 19)), int(rng.integers(14, 32)), int(rng.integers(1, 8)))  # 18: an edge case
                    for _ in range(rng.integers(0, 3))]
         s = battle(hand, float(rng.uniform(0, 10)), threats)
         if p := brain.decide(s, float(t)):
