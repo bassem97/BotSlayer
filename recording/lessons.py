@@ -43,8 +43,7 @@ MIN_CLIP = 30.0  # s: shorter clips are look-alike screens the bot saved, not ma
 
 
 def arena_image(frame, arena):
-    box = [min(max(v, 0.0), 1.0) for v in (*arena.to_frame(0, 0), *arena.to_frame(1, 1))]  # boxes may run off-frame
-    return cv2.resize(crop(frame, box), IMG, interpolation=cv2.INTER_AREA)
+    return cv2.resize(crop(frame, (*arena.to_frame(0, 0), *arena.to_frame(1, 1))), IMG, interpolation=cv2.INTER_AREA)
 
 
 def match_tags(plays, tags):

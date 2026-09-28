@@ -8,9 +8,10 @@ ARENA_TILES = (18, 32)  # the arena grid is 18 tiles wide, 32 tall
 
 
 def crop(frame, box):
-    """Crop a frame-normalized [x1, y1, x2, y2] box."""
+    """Crop a frame-normalized [x1, y1, x2, y2] box; the part of it inside the frame (fitted arena boxes may run off
+    the frame's edge, and a negative index would wrap around)."""
     h, w = frame.shape[:2]
-    x1, y1, x2, y2 = box
+    x1, y1, x2, y2 = (min(max(v, 0.0), 1.0) for v in box)
     return frame[round(y1 * h):round(y2 * h), round(x1 * w):round(x2 * w)]
 
 

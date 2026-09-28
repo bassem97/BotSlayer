@@ -17,7 +17,7 @@ from src.tracking.state_tracker import StateTracker
 from src.training.dataset_builder import apply_names
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.tower_detector import TowerDetector
-from src.vision.ui_regions import ArenaCalibration, UIRegions
+from src.vision.ui_regions import ArenaCalibration, UIRegions, crop
 
 CFG = load_settings()
 W, H = 540, 960
@@ -86,6 +86,12 @@ def test_arena_calibration():
     assert not ArenaCalibration(CFG["arena"]).calibrate([np.zeros((H, W, 3), np.uint8)])
     # The river sits at a fixed place per layout: a mirror axis far from it is a tower row, not the river.
     assert not ArenaCalibration(CFG["arena"]).calibrate([synth_frame(river_y=(top + bottom) / 2 - 0.12)])
+
+
+def test_crop_keeps_to_the_frame():
+    f = np.arange(100 * 50 * 3, dtype=np.uint8).reshape(100, 50, 3)
+    assert crop(f, (-0.2, -0.1, 0.5, 0.5)).shape == (50, 25, 3)  # a box above/left of the frame: its visible part
+    assert (crop(f, (-0.2, -0.1, 0.5, 0.5)) == f[:50, :25]).all()
 
 
 def test_towers_wait_for_card_panel():
