@@ -65,8 +65,12 @@ One lesson = what a good player saw + what they did, extracted from each match c
   the pilot (68 clips, 2 per layout; 100 random plays checked by eye, 2026-09-28): the tile is right for 99 (the tag
   circled is the play's), the card name matches the tag for 86: the card model misreads some hand cards on some
   channels (Barbarian Barrel read as Goblins (Hero), Electro Wizard as Boss Bandit, Golden Knight as Royal Ghost,
-  seen on the crops). Before the full run: check the card model on labelled crops and fix those cards; the tags
-  themselves name the card, so reading their text could label hand crops for it.
+  seen on the crops). Cause: 25 of cards.json's 120 base cards have no class in data/cards, so the model maps them
+  to the nearest class it knows (Golem, Lava Hound, Electro Wizard, Golden Knight, Minion Horde, Barbarians, Giant
+  Skeleton, Sparky, Electro Giant, Goblin Hut, Barbarian Hut, Mirror, Clone, Terry and the event "Super" cards),
+  and some classes are thin (Elite Barbarians 5 crops, Night Witch 7, Skeleton Army 9, Witch 12, Giant 41).
+  Before the full run: add those classes and retrain; the tags name the card played, so reading their text could
+  label hand crops for it.
 - **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
   multiplier, 6 tower healths, the opponent's recent plays: where and when from the red deploy stopwatch and the
   red level badges (the game shows no name tag for the opponent's plays, checked on the bot's own matches);
