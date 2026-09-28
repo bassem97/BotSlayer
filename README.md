@@ -18,7 +18,16 @@ open (it may be behind others, not minimised).
 
 Battles are saved to `data/bot_matches/`. Unknown screens between matches are never tapped: tap through them
 yourself when it asks; their screenshots land in `data/bot_matches/unknown/` to be added to
-`bot/templates/screens.yaml`.
+`bot/templates/screens.yaml`. Closing BlueStacks stops the run.
+
+Lessons for its learned brain (M2), from the match clips: every play the recording player made (card, tile) with
+what they saw just before it.
+
+```bash
+.venv/Scripts/python.exe -m recording.lessons --jobs 4    # data/matches -> data/plays/<clip>/ (hours; resumable)
+.venv/Scripts/python.exe -m recording.lessons --summary   # plays, share with a tile, per starter card
+.venv/Scripts/python.exe -m recording.lesson_sheet        # quality gate: 50 random plays drawn on their clips
+```
 
 ## Setup
 
