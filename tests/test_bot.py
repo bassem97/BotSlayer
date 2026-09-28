@@ -57,32 +57,40 @@ def test_eyes_needs_the_elixir_drop_for_a_battle():
     assert Eyes(CFG, FakeDetector([None]), {}).read(synth_frame()).screen == "other"
 
 
-def enemy_markers(frame, arena_points):
-    """Draw an enemy troop's red health bar at each arena-normalized point."""
-    arena = ArenaCalibration(CFG["arena"])
-    for ax, ay in arena_points:
-        x, y = arena.to_pixels(ax, ay, frame.shape)
-        frame[y - 2:y + 2, x - 5:x + 5] = (40, 30, 230)  # red (BGR)
+def enemy_badge(frame, ax, ay, bar=0):
+    """An enemy troop's level badge (red square, white number) at an arena-normalized point, with a health bar `bar`
+    px long to its right."""
+    x, y = ArenaCalibration(CFG["arena"]).to_pixels(ax, ay, frame.shape)
+    frame[y - 6:y + 6, x - 6:x + 6] = (40, 30, 230)  # red (BGR)
+    frame[y - 3:y + 3, x - 2:x + 1] = (255, 255, 255)  # its number
+    if bar:
+        frame[y - 2:y + 2, x + 6:x + 6 + bar] = (40, 30, 230)
     return frame
 
 
 def test_eyes_sees_enemy_troops_on_our_half():
     eyes = Eyes(CFG, FakeDetector(["Knight"]), {})
-    s = eyes.read(enemy_markers(synth_frame(), [(4.5 / 18, 22.5 / 32)]))  # centre of tile (4, 22)
-    assert s.threats == [(4, 23, 1)], s.threats  # the troop stands a tile below its bar
-    swarm = [(0.7 + dx, 0.6 + dy) for dx in (0, 0.03, 0.06) for dy in (0, 0.03)]
-    s = eyes.read(enemy_markers(synth_frame(), swarm + [(0.3, 0.2)]))  # (0.3, 0.2) is on their half: ignored
-    assert len(s.threats) == 1 and s.threats[0][2] == 6, s.threats
+    s = eyes.read(enemy_badge(synth_frame(), 4.5 / 18, 22.5 / 32))  # centre of tile (4, 22)
+    assert s.threats == [(4, 23, 1, False)], s.threats  # the troop stands a tile below its badge
+    f = synth_frame()
+    for dx in (0, 0.04, 0.08):
+        enemy_badge(f, 0.7 + dx, 0.6)  # three troops together: one group of 3
+    enemy_badge(f, 0.3, 0.2)  # on their half: not attacking yet
+    s = eyes.read(f)
+    assert len(s.threats) == 1 and s.threats[0][2:] == (3, False), s.threats
+    assert eyes.read(enemy_badge(synth_frame(), 0.25, 0.7, bar=40)).threats[0][3]  # a long health bar: a tank
     assert eyes.read(synth_frame()).threats == []
 
 
 def test_eyes_ignores_red_that_is_not_an_enemy():
-    """Our own deploy stopwatch (small, orange-red), the Sudden Death overlay (orange-red letters) and red flashes on
-    the arena walls fooled the first live defence run."""
+    """Our Giant's red belt, our deploy stopwatch, the Sudden Death overlay and red flashes on the arena walls all
+    fooled the first live defence runs: an enemy troop is a red badge with a white number."""
     eyes, arena = Eyes(CFG, FakeDetector(["Knight"]), {}), ArenaCalibration(CFG["arena"])
     f = synth_frame()
     x, y = arena.to_pixels(0.25, 0.75, f.shape)
-    cv2.circle(f, (x, y), 6, (20, 70, 235), -1)  # orange-red stopwatch, hue ~7
+    f[y - 5:y + 5, x - 11:x + 11] = (40, 30, 230)  # a Giant's red belt: red, but no number
+    x, y = arena.to_pixels(0.6, 0.7, f.shape)
+    cv2.circle(f, (x, y), 6, (20, 70, 235), -1)  # orange-red stopwatch
     x, y = arena.to_pixels(0.005, 0.7, f.shape)
     f[y - 10:y + 10, x - 2:x + 3] = (40, 30, 230)  # a red flash on the wall
     assert eyes.read(f).threats == [], eyes.read(f).threats
@@ -98,18 +106,28 @@ def battle(hand, elixir, threats=()):
 
 def test_rule_brain_defends_before_anything_else():
     brain = RuleBrain(CARDS)
-    p = brain.decide(battle(["Giant", "Knight", "Mini P.E.K.K.A", "Arrows"], 8.0, [(4, 22, 1)]), 0.0)
-    assert p == Play(2, (4, 24)), p  # Mini P.E.K.K.A in front of the attacker, not a Giant push
-    assert brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1)]), 1.0) is None  # 4 s gap
-    q = brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1)]), 5.0)
-    assert q == Play(1, (4, 24)), q  # still there after the gap: next defender
+    p = brain.decide(battle(["Giant", "Knight", "Mini P.E.K.K.A", "Arrows"], 8.0, [(4, 22, 1, False)]), 0.0)
+    assert p == Play(1, (4, 24)), p  # Knight in front of it, not a Giant push; Mini P.E.K.K.A kept for tanks
+    assert brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1, False)]), 1.0) is None
+    q = brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1, False)]), 5.0)
+    assert q == Play(1, (4, 24)), q  # still there after the 4 s gap: next defender
+
+
+def test_rule_brain_answers_a_giant_with_mini_pekka_never_arrows():
+    brain = RuleBrain(CARDS)
+    p = brain.decide(battle(["Knight", "Arrows", "Mini P.E.K.K.A", "Musketeer"], 5.0, [(4, 22, 1, True)]), 0.0)
+    assert p == Play(2, (4, 23)), p  # Mini P.E.K.K.A right at the tank
+    q = RuleBrain(CARDS).decide(battle(["Arrows", "Knight", None, None], 5.0, [(4, 22, 4, True)]), 0.0)
+    assert q == Play(1, (4, 24)), q  # no Mini P.E.K.K.A in hand: a troop, never Arrows on a tank
+    wait = RuleBrain(CARDS).decide(battle(["Minions", "Mini P.E.K.K.A", "Arrows", None], 3.1, [(4, 22, 1, True)]), 0.0)
+    assert wait is None, wait  # Mini P.E.K.K.A in hand but 3.1 elixir: wait for it, don't spend the elixir elsewhere
 
 
 def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
     brain = RuleBrain(CARDS)
-    p = brain.decide(battle(["Knight", "Arrows", "Musketeer", "Giant"], 5.0, [(13, 20, 5), (4, 25, 1)]), 0.0)
+    p = brain.decide(battle(["Knight", "Arrows", "Musketeer", "Giant"], 5.0, [(13, 20, 5, False), (4, 25, 1, False)]), 0.0)
     assert p == Play(1, (13, 20)), p  # swarm: Arrows right on it (the other threat is nearer our king but single)
-    q = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(9, 15, 1)]), 0.0)
+    q = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(9, 15, 1, False)]), 0.0)
     assert q == Play(0, (9, 17)), q  # an attacker on the bridge: meet it on our first row, never on the river
 
 
@@ -142,7 +160,7 @@ def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
     rng, brain = np.random.default_rng(0), RuleBrain(CARDS)
     for t in range(500):
         hand = [None if rng.random() < 0.2 else str(rng.choice(STARTER + ["Not A Card"])) for _ in range(4)]
-        threats = [(int(rng.integers(0, 19)), int(rng.integers(14, 32)), int(rng.integers(1, 8)))  # 18: an edge case
+        threats = [(int(rng.integers(0, 19)), int(rng.integers(14, 32)), int(rng.integers(1, 8)), bool(rng.random() < 0.3))
                    for _ in range(rng.integers(0, 3))]
         s = battle(hand, float(rng.uniform(0, 10)), threats)
         if p := brain.decide(s, float(t)):

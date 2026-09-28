@@ -42,13 +42,16 @@ class RuleBrain:
     ENEMY_TOWER_ROW = 5
     TANKS = {"Giant"}
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
-    DEFENDERS = ("Mini P.E.K.K.A", "Knight", "Musketeer", "Archers", "Minions")  # best first
-    SWARM = 4  # enemy markers in one group worth a spell
+    DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
+    TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
+    SWARM = 3  # enemy troops in one group worth a spell
+    TANK_MEMORY = 6.0  # s a tank seen in a lane stays a tank: its bar shows only once it is hit, and flickers
     DEFEND_GAP = 4.0  # s between defensive plays: let the last defender work
     OVERFLOW = 9.0  # elixir at which waiting wastes it
 
     def __init__(self, cards):
         self.cards, self.lane, self.push_until, self.defended_at = cards, 0, float("-inf"), float("-inf")
+        self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
 
     def decide(self, state, t):
         if state.elixir is None:
@@ -56,7 +59,7 @@ class RuleBrain:
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
-            return self._defend(state.threats, options, t)
+            return self._defend(state.threats, options, t, {base(c) for c in state.hand if c})
         troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop" and c not in self.TANKS]
         x = self.LANES[self.lane]
         for i, c in options:
@@ -75,22 +78,36 @@ class RuleBrain:
                 return Play(spells[0][0], (x, self.ENEMY_TOWER_ROW))
         return None
 
-    def _defend(self, threats, options, t):
-        """Arrows (else Fireball) on the biggest swarm; otherwise the best defender 2 tiles in front of the attacker
-        nearest our king, never on the river. One play per DEFEND_GAP."""
+    def _defend(self, threats, options, t, in_hand):
+        """A tank gets the Mini P.E.K.K.A right at it; a group of SWARM+ small troops gets Arrows (else Fireball), never
+        a tank's group; otherwise the first defender in DEFENDERS goes 2 tiles in front of the attacker nearest our
+        king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a tank coming and the Mini
+        P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending it on something else."""
+        lane = lambda x: int(x >= COLS / 2)  # noqa: E731
+        for x, _, _, tank in threats:
+            if tank:
+                self.tank_seen[lane(x)] = t
+        threats = [(x, y, n, tank or 0 <= t - self.tank_seen.get(lane(x), float("-inf")) <= self.TANK_MEMORY)
+                   for x, y, n, tank in threats]
         if t - self.defended_at < self.DEFEND_GAP:
             return None
         slot = {}
         for i, c in options:
             slot.setdefault(c, i)
-        swarms = [th for th in threats if th[2] >= self.SWARM]
+        tanks = [th for th in threats if th[3]]
+        swarms = [th for th in threats if th[2] >= self.SWARM and not th[3]]
+        x, y, _, _ = max(tanks or threats, key=lambda th: th[1])
+        x = min(max(x, 0), COLS - 1)
         play = None
-        if swarms and (spell := next((s for s in ("Arrows", "Fireball") if s in slot), None)):
-            x, y, _ = max(swarms, key=lambda th: th[2])
-            play = Play(slot[spell], (min(max(x, 0), COLS - 1), min(max(y, 0), ROWS - 1)))
+        if tanks and self.TANK_KILLER in in_hand and self.TANK_KILLER not in slot:
+            return None  # the Mini P.E.K.K.A is coming: save the elixir for it
+        if tanks and self.TANK_KILLER in slot:
+            play = Play(slot[self.TANK_KILLER], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))))
+        elif swarms and (spell := next((s for s in ("Arrows", "Fireball") if s in slot), None)):
+            sx, sy, _, _ = max(swarms, key=lambda th: th[2])
+            play = Play(slot[spell], (min(max(sx, 0), COLS - 1), min(max(sy, 0), ROWS - 1)))
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
-            x, y, _ = max(threats, key=lambda th: th[1])
-            play = Play(slot[defender], (min(max(x, 0), COLS - 1), max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
+            play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
         if play:

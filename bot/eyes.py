@@ -13,7 +13,7 @@ from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_v
 TEMPLATES = Path(__file__).with_name("templates")
 MATCH = 0.8  # template score for "this button is on screen" (own screen >= 0.9, others < 0.8, Task 1)
 OUR_HALF_FROM = 0.47  # arena y where enemy troops count as attacking: our half plus the bridges
-MIN_MARK = 18  # px (540-wide frame): smaller red specks are effects, and our own deploy stopwatch is 15-16
+TANK_BAR = 30  # px (540-wide frame): a health bar this long is a tank's (enemy Giant 33-40, small troops <= 15)
 
 
 @dataclass
@@ -24,7 +24,7 @@ class State:
     elixir: float | None = None
     button: tuple | None = None  # frame-normalized centre of the recognised button
     name: str | None = None  # which template matched
-    threats: list = field(default_factory=list)  # enemy troops on our half: (tile x, tile y, units)
+    threats: list = field(default_factory=list)  # enemy troops on our half: (tile x, tile y, troops, tank)
 
 
 def load_templates(folder=TEMPLATES):
@@ -48,31 +48,35 @@ class Eyes:
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
 
     def _threats(self, f):
-        """Enemy troops on our half from their red health bars and level badges (ours are blue): [(tile x, tile y,
-        units)], nearest our king first. Markers within 2 tiles are one group (a swarm); a troop stands a tile below
-        its marker. Checked on a live match: its attacks and a swarm found, no marks when none were over."""
+        """Enemy troops on our half, one per red level badge with a white number (ours are blue): [(tile x, tile y,
+        troops, tank)], nearest our king first. Badges within 2 tiles are one group; a troop stands a tile below its
+        badge; tank = a health bar of TANK_BAR px or more (bars show once a troop is hit). Checked on live matches:
+        attacks, a swarm and an enemy Giant found; our Giant's red belt, our stopwatch, Sudden Death and wall flashes
+        ignored."""
         h = f.shape[0]
         top, bottom = (min(h, max(0, round(self.arena.to_frame(0, a)[1] * h))) for a in (OUR_HALF_FROM, 1.0))
         hsv = cv2.cvtColor(f[top:bottom], cv2.COLOR_BGR2HSV)
-        # Deep red only: enemy markers measured at hue 172-177 and 3-5; our deploy stopwatch and the Sudden Death
-        # letters are orange-red (6-8).
+        # Deep red only: enemy badges measured at hue 172-177 and 3-5; our stopwatch and Sudden Death are 6-8.
         red = cv2.inRange(hsv, (0, 150, 120), (4, 255, 255)) | cv2.inRange(hsv, (170, 150, 120), (179, 255, 255))
-        _, _, stats, centres = cv2.connectedComponentsWithStats(red)
-        groups = []  # [sum x, sum y, count] in tiles
-        for (cx, cy), area in zip(centres[1:], stats[1:, cv2.CC_STAT_AREA]):
-            if area < MIN_MARK:
-                continue
-            ax, ay = self.arena.to_arena(cx, cy + top, f.shape)
+        white = cv2.inRange(hsv, (0, 0, 200), (179, 70, 255)) > 0
+        bar_px = (red > 0) | (hsv[..., 2] <= 90)  # a health bar: red where full, dark where lost
+        _, _, stats, _ = cv2.connectedComponentsWithStats(red)
+        groups = []  # [sum x, sum y, troops, tank] in tiles
+        for x, y, w, bh, area in stats[1:]:
+            if not 8 <= bh <= 20 or area < 25 or white[y:y + bh, x:x + min(w, bh + 2)].sum() < 4:
+                continue  # no white number: a belt, a flash, text
+            bar = max(int(np.argmin(np.append(bar_px[row, x + bh:], False))) for row in range(y, y + bh))
+            ax, ay = self.arena.to_arena(x + bh / 2, y + bh / 2 + top, f.shape)  # the badge, not badge + bar
             tx, ty = ax * COLS, ay * ROWS
-            if not 0.5 <= tx <= COLS - 0.5:  # the arena walls: red flashes at Sudden Death, never a troop
+            if not 0.5 <= tx <= COLS - 0.5:  # the arena walls
                 continue
             for g in groups:
                 if abs(g[0] / g[2] - tx) <= 2 and abs(g[1] / g[2] - ty) <= 2:
-                    g[0], g[1], g[2] = g[0] + tx, g[1] + ty, g[2] + 1
+                    g[0], g[1], g[2], g[3] = g[0] + tx, g[1] + ty, g[2] + 1, g[3] or bar >= TANK_BAR
                     break
             else:
-                groups.append([tx, ty, 1])
-        threats = [(min(COLS - 1, int(sx / k)), min(ROWS - 1, int(sy / k) + 1), k) for sx, sy, k in groups]
+                groups.append([tx, ty, 1, bar >= TANK_BAR])
+        threats = [(min(COLS - 1, int(sx / k)), min(ROWS - 1, int(sy / k) + 1), k, tank) for sx, sy, k, tank in groups]
         return sorted(threats, key=lambda th: -th[1])
 
     def read(self, frame):
