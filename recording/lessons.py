@@ -26,7 +26,7 @@ from src.capture.frame_extractor import find_videos
 from src.capture.video_reader import VideoReader
 from src.config import load_settings, settings_for
 from src.game.event_detector import Hand
-from src.game.tags import StaticSpots, TagTracker, find_tags, tag_tile
+from src.game.tags import COLS, StaticSpots, TagTracker, find_tags, tag_tile
 from src.vision.card_detector import CardDetector
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.tower_detector import TowerDetector
@@ -40,10 +40,27 @@ TAG_BEFORE, TAG_AFTER = 0.5, 2.0  # s: a play's tag starts this close around the
 SKIP = {"settings_videoplayback.yaml", "settings_Nicolau_Teixeira.yaml"}  # elixir box off: left out of M2 (spec)
 IMG = (144, 256)  # stored arena image, w x h
 MIN_CLIP = 30.0  # s: shorter clips are look-alike screens the bot saved, not matches
+OWN_ROWS, POCKET_ROWS = 16, 10  # first row a troop may go: our half (a row of slack for tags); a fallen tower's pocket
+KING = (range(7, 11), range(26, 30))  # our king tower's tiles: nothing goes there
+ANYWHERE = {"Miner", "Goblin Drill"}  # troops and buildings that deploy on any tile
 
 
 def arena_image(frame, arena):
     return cv2.resize(crop(frame, (*arena.to_frame(0, 0), *arena.to_frame(1, 1))), IMG, interpolation=cv2.INTER_AREA)
+
+
+def placeable(card, tile, towers, cards):
+    """Could the player have put this card on this tile? Spells (and ANYWHERE cards) anywhere; troops and buildings
+    on our half, or in a pocket once that side's enemy princess tower is down, never on our king tower. A card missing
+    from cards.json: yes (can't judge). Tags that fail this were a banner or a label, not the play's tag."""
+    kind = cards.get(base(card), (None, None))[1]
+    if kind in (None, "Spell") or base(card) in ANYWHERE:
+        return True
+    x, y = tile
+    if x in KING[0] and y in KING[1]:
+        return False
+    side = "enemy_left" if x < COLS / 2 else "enemy_right"
+    return y >= OWN_ROWS or (towers.get(side) == "destroyed" and y >= POCKET_ROWS)
 
 
 def match_tags(plays, tags):
@@ -111,6 +128,10 @@ def extract(clip, detector, out_root, cards):
     if start is None:
         return f"{clip.name}: skipped (no battle frames: the layout doesn't fit)"
     match_tags(plays, [g for g in tags if not spots.static(g.spot)])
+    for p in plays:
+        if p["tag"] is not None and not placeable(p["card"], tag_tile(*p["tag"].spot, shape, arena) or (0, 0),
+                                                  p["towers"], cards):
+            p["tag"] = None
     waits = [w for w in waits if all(abs(w["t"] - p["t"]) > QUIET for p in plays)]
     if part.exists():
         shutil.rmtree(part)  # a killed run's leftovers

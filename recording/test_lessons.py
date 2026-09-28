@@ -7,7 +7,7 @@ import cv2
 
 from bot.brain import load_cards
 from recording.lesson_sheet import CELL, sheet
-from recording.lessons import extract, match_tags
+from recording.lessons import extract, match_tags, placeable
 from src.game.tags import COLS, OFFSET, ROWS, Tag
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, synth_frame, write_video
@@ -95,6 +95,16 @@ def test_a_clip_whose_hand_never_reads_gives_no_lessons():
         clip_with_a_play(clip, 10)
         blind = Script(switch=0, hand=[None] * 5, after=[None] * 5)
         assert "0 plays (0 with a tile), 0 waits" in extract(clip, blind, out, CARDS)
+
+
+def test_a_troop_tile_must_be_somewhere_the_game_lets_it_go():
+    up = {"enemy_left": "up", "enemy_right": "up"}
+    assert placeable("Knight", (3, 24), up, CARDS) and placeable("Fireball", (3, 5), up, CARDS)  # spells anywhere
+    assert not placeable("Knight", (3, 10), up, CARDS)  # the enemy's half: a label or banner read as its tag
+    assert not placeable("Knight", (9, 28), up, CARDS)  # inside our king tower
+    assert placeable("Knight", (3, 11), {"enemy_left": "destroyed", "enemy_right": "up"}, CARDS)  # the pocket
+    assert not placeable("Knight", (14, 11), {"enemy_left": "destroyed", "enemy_right": "up"}, CARDS)
+    assert placeable("Unknown Card", (3, 10), up, CARDS)  # not in cards.json: can't judge, keep
 
 
 def test_quick_plays_get_their_own_tags_and_a_play_without_one_gets_none():
