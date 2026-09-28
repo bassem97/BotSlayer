@@ -31,7 +31,7 @@ New package `bot/`, one job per part, each testable alone:
 | Part | Job |
 |---|---|
 | `bot/screen.py` | Live frames from BlueStacks, >= 10 fps. `adb screencap` takes 0.8 s, too slow. Candidates, chosen in M1 by measurement: `adb exec-out screenrecord` H.264 stream decoded by ffmpeg (works with the window covered; restarts every 180 s), or capturing the BlueStacks window (Win32/Windows Graphics Capture; a plain screen grab needs the window uncovered). |
-| `bot/eyes.py` | Frame -> state: hand (4 + next), elixir, arena image, tower health, screen type (battle / result / menu / other). Reuses `src/vision` with a BlueStacks layout (`settings_bluestacks.yaml`, fitted with `recording.fit_layout` from a recorded BlueStacks battle). Screen type: `match_hud_visible` for battle; image templates of the result screen's OK and the menu's Battle button. |
+| `bot/eyes.py` | Frame -> state: hand (4 + next), elixir, arena image, tower health, units on the arena (name, tile, ours, air, tank: `bot/units.py`, YOLO detector + side model), screen type (battle / result / menu / other). Reuses `src/vision` with a BlueStacks layout (`settings_bluestacks.yaml`, fitted with `recording.fit_layout` from a recorded BlueStacks battle). Screen type: `match_hud_visible` for battle; image templates of the result screen's OK and the menu's Battle button. |
 | `bot/brain.py` | State -> `Play(slot, tile_x, tile_y)` or `Wait`. One interface, two brains: `RuleBrain` (M1) and `LearnedBrain` (M3). |
 | `bot/hands.py` | `adb shell input tap`: the card, then the arena point (tile -> screen pixels through the layout's arena box). |
 | `bot/loop.py` | battle -> eyes -> brain -> hands; result -> tap OK; menu -> tap Battle; other -> wait. Saves every match to `data/bot_matches/`. |
@@ -43,7 +43,8 @@ afford, troops on tiles the game forbids (the opponent's half until one of their
 Defence, added to M1 on the user's request: `eyes` finds enemy troops on our half by their red level badges (a
 white number; ours are blue) and flags tanks by a health bar >= 30 px; `RuleBrain` answers a tank with the Mini
 P.E.K.K.A (never Arrows, waiting for its elixir: the user's rule), a group of 3+ with Arrows, of 2+ with Fireball,
-anything else with the next defender in front of it.
+anything else with the next defender in front of it. Since 2026-09-28 the threats come from the unit detector
+once `models/units/best.pt` exists (air known: no ground-only spell on a flying group), the badges before that.
 
 Timing per decision: capture ~100 ms apart, eyes ~50 ms (card model on the GPU), brain ~10 ms, two taps ~200 ms.
 
@@ -87,13 +88,18 @@ matches, Fireball 745, Arrows 734, Archers 416, Minions 264, Mini P.E.K.K.A 204,
 
 ## Brain (M2-M3)
 
-- Inputs: arena image; hand + next as card identity + elixir cost + type (troop/spell/building, RoyaleAPI
-  `cards.json`); elixir; match time and multiplier; tower healths; opponent's recent plays.
-- Outputs: (1) wait / slot 1-4, (2) a score per arena tile (18x32) for the chosen card.
+- Inputs: the board as unit planes on the 18x32 grid (ours / theirs x troop count, air, building; from the
+  lessons' `units`), the idea taken from hasty-cr's observation, with the downscaled arena image as a fallback;
+  hand + next as card identity + elixir cost + type (troop/spell/building, RoyaleAPI `cards.json`); elixir; match
+  time and multiplier; tower healths; opponent's recent plays.
+- Outputs: (1) wait / slot 1-4, (2) a score per arena tile (18x32) for the chosen card. Illegal choices masked
+  before the choice (unaffordable cards, forbidden tiles), as the rule brains already do.
 - Model: pretrained image backbone for the arena + small network for the rest, joined, two heads. Trained on the
   GPU (~1-2 h).
 - Offline test on held-out videos before BlueStacks: card-choice agreement with the player, spot within 1 and 2
   tiles; against a random legal move and the rule brain; reported separately for the starter deck's cards.
+- Optional prior, only if tile choice turns out weak: IL_Replay (`data/il_replay/jsonl`, 17.8M real plays with
+  card, side, time and tile, no board) to pretrain the tile head. Local use only: no licence.
 - Known gap: lessons are mostly high-level players, the bot plays low arenas. Arena-1-deck clips (Dan, Ian77,
   Sweaty Clash, JustAction) narrow it now; the bot's own recordings later.
 
