@@ -71,7 +71,8 @@ One lesson = what a good player saw + what they did, extracted from each match c
   Skeleton, Sparky, Electro Giant, Goblin Hut, Barbarian Hut, Mirror, Clone, Terry and the event "Super" cards),
   and some classes are thin (Elite Barbarians 5 crops, Night Witch 7, Skeleton Army 9, Witch 12, Giant 41).
   Before the full run: add those classes and retrain; the tags name the card played, so reading their text could
-  label hand crops for it.
+  label hand crops for it. Done 2026-09-28/29: the missing classes added (155), card model retrained (val 0.993);
+  pilot v6 gate: tile 99/100, card 92/100: **PASS**.
 - **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
   multiplier, 6 tower healths, the opponent's recent plays: where and when from the red deploy stopwatch and the
   red level badges (the game shows no name tag for the opponent's plays, checked on the bot's own matches);

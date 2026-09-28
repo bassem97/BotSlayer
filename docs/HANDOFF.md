@@ -124,7 +124,7 @@ the player saw, which card, which tile), then a model trains on them.
 
 0. When the detector has trained: `python -m bot.loop --watch` on a live battle to check the boxes and sides by
    eye (draw them if watch mode doesn't yet), then a few matches with `--deck logbait`.
-1. Redo the 68-clip pilot (with the detector, so the gate sheet shows units too). Keep the old pilot, don't delete it:
+1. ~~Redo the 68-clip pilot~~ Done 2026-09-29: pilot v6 gate PASS (tile 99/100, card 92/100; plan Task 4 Step 5). Keep the old pilot, don't delete it:
    ```bash
    mv data/plays data/plays_pilot_v5
    for d in data/plays_pilot_v5/*/; do n=$(basename "$d"); [ "$n" = _gate ] || .venv/Scripts/python.exe -m recording.lessons "data/matches/$n.mp4"; done
