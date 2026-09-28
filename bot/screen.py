@@ -36,7 +36,10 @@ class WindowCapture:
             raise RuntimeError(f"no '{child}' window inside '{title}': is BlueStacks open?")
 
     def grab(self):
-        """BGR frame of the game, or None when the window is minimised or gone."""
+        """BGR frame of the game, or None when the window is minimised. ConnectionError once the window is gone
+        (BlueStacks closed or restarting: its new window is a different one)."""
+        if not user32.IsWindow(self.hwnd):
+            raise ConnectionError("the BlueStacks window closed")
         rect = wintypes.RECT()
         if user32.IsIconic(self.main) or not user32.GetClientRect(self.hwnd, ctypes.byref(rect)):
             return None

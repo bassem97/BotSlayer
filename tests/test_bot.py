@@ -42,6 +42,8 @@ def test_eyes_finds_known_buttons_and_nothing_else():
     assert abs(s.button[0] - 255 / W) < 0.01 and abs(s.button[1] - 820 / H) < 0.01, s.button
     assert eyes.read(busy).screen == "other"
     assert eyes.read(np.zeros((H, W, 3), np.uint8)).screen == "other"  # blank: minimised or loading
+    dimmed = (menu * 0.35).astype(np.uint8)  # a popup's backdrop dims the menu: its Battle button is not tappable
+    assert eyes.read(dimmed).screen == "other", eyes.read(dimmed)
 
 
 def test_eyes_needs_the_elixir_drop_for_a_battle():
@@ -309,6 +311,25 @@ def test_a_short_look_alike_battle_does_not_use_up_a_match():
 def test_live_mode_says_what_it_taps():
     _, said, _ = drive([MENU] * 110 + [FIGHT] * 5)
     assert any(m.startswith("pressed battle") for m in said) and any(m.startswith("played slot 1") for m in said), said
+
+
+def test_matchmaking_after_battle_waits_longer_before_asking_for_help():
+    _, said, _ = drive([MENU] * 110 + [UNKNOWN] * 400)  # Battle pressed, then 40 s on the VS screen: still searching
+    assert not any("unknown screen" in m for m in said), said
+    with tempfile.TemporaryDirectory() as d:
+        _, said, _ = drive([MENU] * 110 + [UNKNOWN] * 700, unknown_dir=Path(d))  # 70 s: something is wrong
+    assert sum("unknown screen" in m for m in said) == 1, said
+
+
+def test_a_closed_bluestacks_window_stops_the_run():
+    from bot.screen import WindowCapture
+    cap = WindowCapture.__new__(WindowCapture)
+    cap.main = cap.hwnd = 0  # the window is gone (BlueStacks closed or restarting)
+    try:
+        cap.grab()
+    except ConnectionError:
+        return
+    raise AssertionError("grab() on a closed window must raise ConnectionError: run() turns it into 'stopped: ...'")
 
 
 def test_unknown_screen_warns_once_saves_it_and_never_taps():

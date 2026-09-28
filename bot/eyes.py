@@ -12,6 +12,7 @@ from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_v
 
 TEMPLATES = Path(__file__).with_name("templates")
 MATCH = 0.8  # template score for "this button is on screen" (own screen >= 0.9, others < 0.8, Task 1)
+COLOUR_DIFF = 30  # mean |patch - template| of a matched button: 3.6 on the menu, ~100 dimmed under a popup
 OUR_HALF_FROM = 0.47  # arena y where enemy troops count as attacking: our half plus the bridges
 TANK_BAR = 30  # px (540-wide frame): a health bar this long is a tank's (enemy Giant 33-40, small troops <= 15)
 BAR_MAX = 60  # px: longer is scenery, not a bar (the river bank's dark line read as 70-240 px bars: false tanks)
@@ -92,7 +93,8 @@ class Eyes:
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)), threats=self._threats(f))
         for name, (tpl, kind) in self.templates.items():
             _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(f, tpl, cv2.TM_CCOEFF_NORMED))
-            if score >= MATCH:
-                th, tw = tpl.shape[:2]
+            th, tw = tpl.shape[:2]
+            # The score ignores uniform dimming: a popup over the menu still scores 0.99 for its Battle button.
+            if score >= MATCH and np.abs(f[y:y + th, x:x + tw].astype(int) - tpl).mean() < COLOUR_DIFF:
                 return State(kind, button=((x + tw / 2) / f.shape[1], (y + th / 2) / f.shape[0]), name=name)
         return State("other")

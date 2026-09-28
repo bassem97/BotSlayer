@@ -7,8 +7,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from src.vision.ui_regions import ARENA_TILES
+
 CARDS_JSON = Path("data/cards/_reference/cards.json")
-COLS, ROWS = 18, 32
+COLS, ROWS = ARENA_TILES
 OWN_FIRST_ROW = 17
 
 

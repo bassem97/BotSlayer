@@ -5,8 +5,9 @@
 
 F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
 the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the menu has stayed 10 s: Trophy Road can
-open over it); on any other screen it waits, and after 15 s asks you to tap through it, saves a screenshot to
-data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu or battle.
+open over it); on any other screen it waits, and after 15 s (60 s right after Battle: matchmaking) asks you to tap
+through it, saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu
+or battle. Closing BlueStacks stops the run.
 """
 import argparse
 import ctypes
@@ -30,6 +31,7 @@ BATTLE_GAP = 3.0  # s without the card panel before a battle is over (it flicker
 STEADY = 1.5  # s a button stays on screen before it is tapped (animations still running)
 MENU_SETTLE = 10.0  # s the menu stays before Battle is tapped or the run ends: Trophy Road opens over it ~7 s in
 UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
+MATCHMAKING = 60.0  # s instead, right after Battle: the VS screen stays up while it searches for an opponent
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
 
@@ -84,7 +86,7 @@ class Loop:
         self.unknown_dir = Path(unknown_dir)
         self.in_battle, self.last_battle, self.last_play = False, float("-inf"), float("-inf")
         self.battle_start = 0.0
-        self.button, self.button_since, self.pressed_at = None, 0.0, float("-inf")
+        self.button, self.button_since, self.pressed_at, self.pressed = None, 0.0, float("-inf"), None
         self.other_since, self.warned = None, False
 
     def step(self):
@@ -98,7 +100,7 @@ class Loop:
         if state.screen == "battle":
             self.button, self.other_since, self.warned = None, None, False
             if not self.in_battle:
-                self.in_battle, self.battle_start = True, now
+                self.in_battle, self.battle_start, self.pressed = True, now, None
                 self.say("battle started")
             self.last_battle = now
             if self.recorder:
@@ -142,6 +144,7 @@ class Loop:
 
     def _press(self, state, now):
         self.pressed_at = self.button_since = now  # still there after the tap: wait the whole time again
+        self.pressed = state.screen
         if self.watch:
             self.say(f"would press {state.name}")
         else:
@@ -152,7 +155,7 @@ class Loop:
         self.button = None
         if self.other_since is None:
             self.other_since = now
-        elif now - self.other_since >= UNKNOWN_AFTER and not self.warned:
+        elif now - self.other_since >= (MATCHMAKING if self.pressed == "menu" else UNKNOWN_AFTER) and not self.warned:
             self.warned = True
             self.say("unknown screen for 15 s: please tap through it; I carry on at the menu or the next battle")
             if frame is not None:
@@ -188,7 +191,8 @@ def main():
     hands = Hands(None if args.watch else AdbShell(args.device, args.adb), cfg,
                   (1, 1) if args.watch else screen_size(args.device, args.adb))
     stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
-    Loop(WindowCapture(), eyes, RuleBrain(load_cards()), hands, args.matches, args.watch, Recorder(), stop,
+    say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
+    Loop(WindowCapture(), eyes, RuleBrain(load_cards()), hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None).run()
 
 
