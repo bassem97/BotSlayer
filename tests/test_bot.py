@@ -79,6 +79,10 @@ def test_eyes_sees_enemy_troops_on_our_half():
     s = eyes.read(f)
     assert len(s.threats) == 1 and s.threats[0][2:] == (3, False), s.threats
     assert eyes.read(enemy_badge(synth_frame(), 0.25, 0.7, bar=40)).threats[0][3]  # a long health bar: a tank
+    f = enemy_badge(synth_frame(), 0.25, 0.7, bar=10)
+    x, y = ArenaCalibration(CFG["arena"]).to_pixels(0.25, 0.7, f.shape)
+    f[y - 1:y + 1, x + 16:x + 200] = 30  # the river bank's dark line behind a small troop's bar (live: 2 false tanks)
+    assert eyes.read(f).threats == [(4, 23, 1, False)], eyes.read(f).threats
     assert eyes.read(synth_frame()).threats == []
 
 

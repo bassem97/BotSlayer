@@ -14,6 +14,7 @@ TEMPLATES = Path(__file__).with_name("templates")
 MATCH = 0.8  # template score for "this button is on screen" (own screen >= 0.9, others < 0.8, Task 1)
 OUR_HALF_FROM = 0.47  # arena y where enemy troops count as attacking: our half plus the bridges
 TANK_BAR = 30  # px (540-wide frame): a health bar this long is a tank's (enemy Giant 33-40, small troops <= 15)
+BAR_MAX = 60  # px: longer is scenery, not a bar (the river bank's dark line read as 70-240 px bars: false tanks)
 
 
 @dataclass
@@ -65,7 +66,8 @@ class Eyes:
         for x, y, w, bh, area in stats[1:]:
             if not 8 <= bh <= 20 or area < 25 or white[y:y + bh, x:x + min(w, bh + 2)].sum() < 4:
                 continue  # no white number: a belt, a flash, text
-            bar = max(int(np.argmin(np.append(bar_px[row, x + bh:], False))) for row in range(y, y + bh))
+            runs = [int(np.argmin(np.append(bar_px[row, x + bh:], False))) for row in range(y, y + bh)]
+            bar = max((r for r in runs if r <= BAR_MAX), default=0)  # shadow rows drop out
             ax, ay = self.arena.to_arena(x + bh / 2, y + bh / 2 + top, f.shape)  # the badge, not badge + bar
             tx, ty = ax * COLS, ay * ROWS
             if not 0.5 <= tx <= COLS - 0.5:  # the arena walls
