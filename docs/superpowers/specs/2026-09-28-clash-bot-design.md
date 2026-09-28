@@ -55,6 +55,12 @@ One lesson = what a good player saw + what they did, extracted from each match c
 - **Where**: the name tag the game shows at the drop spot ("Knight lvl.3") while the card is dragged and when it
   lands, for the recording player's troops and spells. Search ~1.5 s around the play for a new white text tag over
   the arena; its position -> one of the arena's 18x32 tiles. Tag-to-tile offset calibrated once.
+  Probe on the bot's own recordings (the run log gives every play's tile; 3 matches, 67 plays): a tag = white
+  text (HSV S <= 40, V >= 215) joined into a name line >= 30 px wide with a shorter "lvl.N" line centred below it,
+  lasting 3-20 frames (0.3-2 s), not at the six princess-tower health labels (tiles x 4 / 14, rows 5.1, 7.4, 22.9:
+  they flash like tags when hit). Found for 81% of plays; the tag's name line sits (-0.36, -2.68) tiles from the
+  tile's centre, and 92% are within one tile after that offset. The bot taps, so its tag appears at the drop spot;
+  a video player drags, so the tag follows the finger: take its last position before the card leaves the hand.
 - **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
   multiplier, 6 tower healths, the opponent's recent plays: where and when from the red deploy stopwatch and the
   red level badges (the game shows no name tag for the opponent's plays, checked on the bot's own matches);
