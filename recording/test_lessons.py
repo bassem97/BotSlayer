@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 
 from bot.brain import load_cards
+from recording.lesson_sheet import CELL, sheet
 from recording.lessons import extract, match_tags
 from src.game.tags import COLS, OFFSET, ROWS, Tag
 from src.vision.ui_regions import ArenaCalibration
@@ -73,6 +74,18 @@ def test_a_clip_gives_its_play_with_the_tile_and_waits_around_it():
             assert all(w["card"] is None and w["tile"] is None for w in waits)
             assert "done already" in extract(clip, Script(switch=200), out, CARDS)  # resumable
             assert not (out / f"{clip.stem}.part").exists()
+
+
+def test_the_gate_sheet_draws_each_play_on_its_clip():
+    with tempfile.TemporaryDirectory() as d:
+        clip, out = Path(d) / "synthetic_m01.mp4", Path(d) / "plays"
+        clip_with_a_play(clip, 10)
+        extract(clip, Script(switch=200), out, CARDS)
+        img = sheet(out, n=50, clip_dirs=(d,))
+        assert img.shape == (CELL + 20, CELL * 10, 3), img.shape  # one play, padded to a row of 10
+        red = (img[..., 2] > 200) & (img[..., 1] < 60) & (img[..., 0] < 60)
+        assert red[:, :CELL].sum() > 20 and not red[:, CELL:].any()  # the tile's box, in the first cell only
+        assert sheet(Path(d) / "nothing", clip_dirs=(d,)) is None
 
 
 def test_a_clip_whose_hand_never_reads_gives_no_lessons():
