@@ -40,6 +40,11 @@ Safety, from the first version: F12 stops the bot at once; `--matches N` limit; 
 would tap on the live frames and never taps. Illegal actions are masked before the brain chooses: cards it can't
 afford, troops on tiles the game forbids (the opponent's half until one of their towers falls). Spells anywhere.
 
+Defence, added to M1 on the user's request: `eyes` finds enemy troops on our half by their red level badges (a
+white number; ours are blue) and flags tanks by a health bar >= 30 px; `RuleBrain` answers a tank with the Mini
+P.E.K.K.A (never Arrows, waiting for its elixir: the user's rule), a group of 3+ with Arrows, of 2+ with Fireball,
+anything else with the next defender in front of it.
+
 Timing per decision: capture ~100 ms apart, eyes ~50 ms (card model on the GPU), brain ~10 ms, two taps ~200 ms.
 
 ## Lessons from videos (M2)
@@ -48,10 +53,12 @@ One lesson = what a good player saw + what they did, extracted from each match c
 
 - **Card played**: hand-change events (`src/game/event_detector.py`, existing).
 - **Where**: the name tag the game shows at the drop spot ("Knight lvl.3") while the card is dragged and when it
-  lands, for both players and for spells. Search ~1.5 s around the play for a new white text tag over the arena;
-  its position -> one of the arena's 18x32 tiles. Tag-to-tile offset calibrated once.
+  lands, for the recording player's troops and spells. Search ~1.5 s around the play for a new white text tag over
+  the arena; its position -> one of the arena's 18x32 tiles. Tag-to-tile offset calibrated once.
 - **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
-  multiplier, 6 tower healths, the opponent's recent plays (their tags: where and when; card identity later).
+  multiplier, 6 tower healths, the opponent's recent plays: where and when from the red deploy stopwatch and the
+  red level badges (the game shows no name tag for the opponent's plays, checked on the bot's own matches);
+  their card identity needs troop recognition, later.
 - **Waits**: moments with elixir to spend where the player didn't play, sampled as "wait" lessons.
 - Per clip under `data/plays/`, resumable like the splitter.
 - **Quality gate before training**: ~50 plays checked by eye on image sheets (tag boxed, tile marked); >= 90%
