@@ -149,7 +149,7 @@ def _overview(folder, order, members, imgs, per_sheet=30):
 def apply_names(folder="data/cards/_unsorted", dest="data/cards"):
     """Move every folder named in names.txt into dest/<card name>/ (merging folders given the same name)."""
     folder = Path(folder)
-    moved = 0
+    moved = dupes = 0
     for line in (folder / "names.txt").read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0]
         if "=" not in line:
@@ -159,10 +159,14 @@ def apply_names(folder="data/cards/_unsorted", dest="data/cards"):
             continue
         (Path(dest) / name).mkdir(parents=True, exist_ok=True)
         for f in (folder / src).glob("*.png"):
+            if (Path(dest) / name / f.name).exists():  # the same crop from an earlier batch: already there
+                dupes += 1
+                continue
             f.rename(Path(dest) / name / f.name)
             moved += 1
-        (folder / src).rmdir()
-    print(f"{moved} crops moved into {dest}/<card>/")
+        if not any((folder / src).iterdir()):
+            (folder / src).rmdir()
+    print(f"{moved} crops moved into {dest}/<card>/" + (f"; {dupes} already there, left in {folder}" if dupes else ""))
 
 
 def augment(img, rng):
