@@ -21,16 +21,27 @@ GAP = 0.5  # s a tag may vanish (covered by a spell, broken up while fading) and
 REACH = 80  # px (540 wide) a dragged tag may move between two frames
 
 
+OUTLINED = 0.5  # share of a line's white pixels within 2 px of a dark outline: tags 0.7-0.95; health numbers on bars,
+# snow, frost and spell glow 0.03-0.4 (bot recordings and the video pilot)
+
+
 def text_lines(frame, arena):
-    """White text lines over the arena: [(cx, cy, w, h)] in pixels. White = HSV S <= 40, V >= 215."""
+    """White outlined text lines over the arena: [(cx, cy, w, h)] in pixels. White = HSV S <= 40, V >= 215; the game
+    draws tag letters with a thick dark outline, which white effects and health numbers on bars don't have."""
     h = frame.shape[0]
     top, bottom = (min(h, max(0, round(arena.to_frame(0, a)[1] * h))) for a in (0.0, 1.0))
     hsv = cv2.cvtColor(frame[top:bottom], cv2.COLOR_BGR2HSV)
-    white = cv2.inRange(hsv, (0, 0, 215), (179, 40, 255))
-    joined = cv2.morphologyEx(white, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 3)))
+    white = cv2.inRange(hsv, (0, 0, 215), (179, 40, 255)) > 0
+    near_dark = cv2.dilate((hsv[..., 2] < 90).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    joined = cv2.morphologyEx(white.astype(np.uint8), cv2.MORPH_CLOSE,
+                              cv2.getStructuringElement(cv2.MORPH_RECT, (15, 3)))
     _, _, stats, _ = cv2.connectedComponentsWithStats(joined)
-    return [(x + w / 2, y + top + lh / 2, w, lh) for x, y, w, lh, _ in stats[1:]
-            if w >= 15 and 8 <= lh <= 30 and white[y:y + lh, x:x + w].mean() / 255 > 0.2]
+    out = []
+    for x, y, w, lh, _ in stats[1:]:
+        box = white[y:y + lh, x:x + w]
+        if w >= 15 and 8 <= lh <= 30 and box.mean() > 0.2                 and (box & near_dark[y:y + lh, x:x + w]).sum() >= OUTLINED * box.sum():
+            out.append((x + w / 2, y + top + lh / 2, w, lh))
+    return out
 
 
 def tag_tile(px, py, shape, arena):

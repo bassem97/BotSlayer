@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 from bot.brain import load_cards
 from recording.lesson_sheet import CELL, sheet
@@ -40,8 +41,11 @@ def draw_tag(f, tile, arena):
     cx, cy = arena.to_pixels((tile[0] + 0.5 + OFFSET[0]) / COLS, (tile[1] + 0.5 + OFFSET[1]) / ROWS, f.shape)
     for i, (text, scale) in enumerate((("Knight", 0.6), ("lvl.3", 0.45))):
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_DUPLEX, scale, 2)
-        cv2.putText(f, text, (round(cx - tw / 2), round(cy + th / 2 + 18 * i)), cv2.FONT_HERSHEY_DUPLEX, scale,
-                    (255, 255, 255), 2)
+        mask = np.zeros(f.shape[:2], np.uint8)
+        cv2.putText(mask, text, (round(cx - tw / 2), round(cy + th / 2 + 18 * i)), cv2.FONT_HERSHEY_DUPLEX, scale,
+                    255, 2)
+        f[cv2.dilate(mask, np.ones((7, 7), np.uint8)) > 0] = (20, 20, 20)  # the dark outline, thick enough for mp4v
+        f[mask > 0] = (255, 255, 255)
     return f
 
 

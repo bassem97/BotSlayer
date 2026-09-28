@@ -13,12 +13,17 @@ def arena_frame():
     return np.full((960, 540, 3), (60, 170, 110), np.uint8)  # grass green, no white anywhere
 
 
-def put_lines(f, cx, cy, lines):
-    """White text lines centred on x = cx, the first at y = cy, each 18 px below the last."""
+def put_lines(f, cx, cy, lines, outline=True):
+    """White text lines centred on x = cx, the first at y = cy, each 18 px below the last; outlined in black like
+    the game's tags."""
     for i, (text, scale) in enumerate(lines):
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_DUPLEX, scale, 2)
-        cv2.putText(f, text, (round(cx - tw / 2), round(cy + th / 2 + 18 * i)), cv2.FONT_HERSHEY_DUPLEX, scale,
-                    (255, 255, 255), 2)
+        mask = np.zeros(f.shape[:2], np.uint8)
+        cv2.putText(mask, text, (round(cx - tw / 2), round(cy + th / 2 + 18 * i)), cv2.FONT_HERSHEY_DUPLEX, scale,
+                    255, 2)
+        if outline:
+            f[cv2.dilate(mask, np.ones((5, 5), np.uint8)) > 0] = (20, 20, 20)
+        f[mask > 0] = (255, 255, 255)
     return f
 
 
@@ -42,6 +47,12 @@ def test_a_lone_name_line_is_a_tag_but_tower_labels_and_level_lines_are_not():
     x, y = ARENA.to_pixels(4 / COLS, 22.9 / ROWS, (960, 540))  # our left princess tower's label spot
     g = put_lines(arena_frame(), x, y, [("1624", 0.6), ("lvl.3", 0.45)])
     assert find_tags(g, ARENA) == [], find_tags(g, ARENA)
+
+
+def test_white_without_a_dark_outline_is_not_text():
+    x, y = ARENA.to_pixels(9 / COLS, 20 / ROWS, (960, 540))
+    f = put_lines(arena_frame(), x, y, [("Musketeer", 0.6), ("lvl.3", 0.45)], outline=False)  # snow, glow, a bar
+    assert find_tags(f, ARENA) == [], find_tags(f, ARENA)
 
 
 def test_static_spots_are_labels_not_tags():
