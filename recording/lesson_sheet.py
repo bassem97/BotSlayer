@@ -27,7 +27,7 @@ def cell(clip, lesson):
     cfg = load_settings(settings_for(clip))
     arena = ArenaCalibration(cfg["arena"])
     with VideoReader(clip, cfg["video"]["process_width"]) as reader:
-        reader.seek(t=lesson["tag"][0])
+        reader.seek(t=max(lesson["tag"][0], lesson["tag"][1] - 0.4))  # resting, before the text fades
         f = reader.get_frame()
     if f is None:
         return np.zeros((CELL + 20, CELL, 3), np.uint8)
@@ -36,7 +36,7 @@ def cell(clip, lesson):
     x1, y1 = arena.to_pixels(x / COLS, y / ROWS, f.shape)
     x2, y2 = arena.to_pixels((x + 1) / COLS, (y + 1) / ROWS, f.shape)
     cv2.rectangle(f, (x1, y1), (x2, y2), (0, 0, 255), 2)
-    cv2.circle(f, tuple(lesson["tag"][1:]), 6, (0, 255, 255), 2)
+    cv2.circle(f, tuple(lesson["tag"][2:]), 6, (0, 255, 255), 2)
     cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 - CELL // 4  # the tag sits ~2.7 tiles above: keep both in view
     pad = cv2.copyMakeBorder(f, CELL, CELL, CELL, CELL, cv2.BORDER_CONSTANT)
     out = pad[cy + CELL // 2:cy + CELL // 2 + CELL, cx + CELL // 2:cx + CELL // 2 + CELL]

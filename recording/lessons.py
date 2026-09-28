@@ -122,7 +122,7 @@ def extract(clip, detector, out_root, cards):
             out.write(json.dumps({
                 "kind": "play" if "card" in s else "wait", "t": round(s["t"], 2), "t_battle": round(s["t"] - start, 2),
                 "card": s.get("card"), "slot": s.get("slot"), "tile": tag and tag_tile(*tag.spot, shape, arena),
-                "tag": tag and [round(tag.end, 2), round(tag.spot[0]), round(tag.spot[1])],
+                "tag": tag and [round(tag.start, 2), round(tag.end, 2), round(tag.spot[0]), round(tag.spot[1])],
                 "hand": s["hand"], "next": s["next"], "elixir": s["elixir"], "towers": s["towers"],
                 "img": f"img/{n:04d}.jpg"}) + "\n")
     part.rename(done)

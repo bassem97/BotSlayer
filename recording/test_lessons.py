@@ -66,6 +66,7 @@ def test_a_clip_gives_its_play_with_the_tile_and_waits_around_it():
             assert len(plays) == 1, plays
             p = plays[0]
             assert (p["card"], p["slot"], p["tile"]) == ("Knight", 1, [9, 22]), p
+            assert abs(p["tag"][0] - 20.0) < 0.05 and abs(p["tag"][1] - 21.1) < 0.05, p["tag"]  # tag start, end
             assert p["hand"] == HAND[:4] and p["next"] == "Minions", p  # what they saw: the Knight still in hand
             assert 5.5 <= p["elixir"] <= 6.5 and 19.8 <= p["t_battle"] <= 20.0, p  # when the Knight left the slot
             assert cv2.imread(str(out / clip.stem / p["img"])).shape == (256, 144, 3)
