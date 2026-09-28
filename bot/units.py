@@ -4,12 +4,20 @@
 against: enemy groups on our half, with air/ground and tank known, which the level-badge finder can't tell."""
 from collections import namedtuple
 
+import cv2
+
 from bot.brain import COLS, ROWS, Threat
 
 Unit = namedtuple("Unit", "name x y ours air tank")  # tile x, y of its feet (the box's bottom centre)
 ATTACK_ROW = 15  # first row where an enemy troop counts as attacking: our half plus the bridges (eyes.OUR_HALF_FROM)
 GROUP = 2  # tiles: units this close are one group
 SIDES_MIN_CONF = 0.55  # below it the side comes from the half of the arena the unit stands on
+# The dataset's frames show this part of the arena (arena coordinates: x0, y0, x1, y1), stretched to DATASET_SIZE:
+# the side walls cut, top of the enemy king to the bottom of ours, no card bar. Fitted on the six towers the
+# detector finds (a BlueStacks battle: all within 0.003 of the dataset's median tower centres). A whole frame
+# instead (card bar and all) finds almost no troops.
+DATASET_VIEW = (0.048, 0.0, 0.949, 0.993)
+DATASET_SIZE = (568, 896)  # w, h
 
 # Detector classes that aren't a troop or building: towers and their bars, HUD, spell effects, deploy pads.
 NOT_A_UNIT = {"king-tower", "queen-tower", "cannoneer-tower", "dagger-duchess-tower", "dagger-duchess-tower-bar",
@@ -58,24 +66,51 @@ class UnitEyes:
         return self.detector.model is not None
 
     def units(self, f, arena):
-        """Frame -> [Unit], each at its box's bottom centre (where a troop stands). Side from the side model, else
-        from the half it stands on."""
-        d = self.detector.detect(f)
+        """Frame -> [Unit], each at its box's bottom centre (where a troop stands). Detected on the DATASET_VIEW part
+        of the frame, framed as the detector was trained; side from the side model on the same view, else from the
+        half it stands on."""
+        v = view(f, arena)
+        d = self.detector.detect(v)
         boxes = [(xyxy, int(c)) for xyxy, c in zip(d.xyxy, d.class_id) if int(c) not in self.skip]
-        crops = [f[int(y1):int(y2) + 1, int(x1):int(x2) + 1] for (x1, y1, x2, y2), _ in boxes]
-        sides = self.sides.classify([c if c.size else f[:1, :1] for c in crops]) if crops else []
+        crops = [v[int(y1):int(y2) + 1, int(x1):int(x2) + 1] for (x1, y1, x2, y2), _ in boxes]
+        sides = self.sides.classify([c if c.size else v[:1, :1] for c in crops]) if crops else []
+        (vx0, vy0, vx1, vy1), (w, h) = DATASET_VIEW, DATASET_SIZE
         units = []
         for ((x1, y1, x2, y2), c), (side, _) in zip(boxes, sides):
-            ax, ay = arena.to_arena((x1 + x2) / 2, y2, f.shape)
+            ax, ay = vx0 + (x1 + x2) / 2 / w * (vx1 - vx0), vy0 + y2 / h * (vy1 - vy0)
             x, y = min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
             units.append(Unit(self.names[c], x, y, bool(ay >= 0.5) if side is None else side == "ours",
                               c in self.air, c in self.tank))
         return units
 
 
+def view(f, arena):
+    """The DATASET_VIEW part of a frame at DATASET_SIZE (black where it runs off the frame)."""
+    h, w = f.shape[:2]
+    (x0, y0), (x1, y1) = (arena.to_frame(*DATASET_VIEW[:2]), arena.to_frame(*DATASET_VIEW[2:]))
+    x0, x1, y0, y1 = round(x0 * w), round(x1 * w), round(y0 * h), round(y1 * h)
+    pad = cv2.copyMakeBorder(f, max(0, -y0), max(0, y1 - h), max(0, -x0), max(0, x1 - w), cv2.BORDER_CONSTANT)
+    top, left = max(0, y0), max(0, x0)
+    return cv2.resize(pad[top:top + y1 - y0, left:left + x1 - x0], DATASET_SIZE, interpolation=cv2.INTER_AREA)
+
+
+def enrich(badge_threats, units):
+    """The level-badge finder's threats, with what the detector knows about the enemy units near each (within GROUP
+    tiles): air when every one of them flies, tank when one is. The live bot uses this: on BlueStacks' arena the
+    detector sees towers and bars well but most troops below its confidence cut (0.26-0.40 on a Log Bait battle),
+    while the badges find every troop, so they keep deciding where the threats are."""
+    enemy = [u for u in units if not u.ours]
+    out = []
+    for th in badge_threats:
+        near = [u for u in enemy if abs(u.x - th.x) <= GROUP and abs(u.y - th.y) <= GROUP]
+        out.append(th._replace(air=bool(near) and all(u.air for u in near), tank=th.tank or any(u.tank for u in near)))
+    return out
+
+
 def threats(units, from_row=ATTACK_ROW):
     """Enemy units from `from_row` down, grouped within GROUP tiles -> [Threat], nearest our king first. A group is
-    air when every troop in it flies (a Log can't hit it), a tank group when one of them is a tank."""
+    air when every troop in it flies (a Log can't hit it), a tank group when one of them is a tank. For footage the
+    detector reads well (the YouTube clips); the live bot uses enrich() until it is tuned on BlueStacks frames."""
     groups = []  # [sum x, sum y, n, tank, air]
     for u in units:
         if u.ours or u.y < from_row:

@@ -105,7 +105,11 @@ the player saw, which card, which tile), then a model trains on them.
    and borrow only its perception recipe), wty-yy's Clash-Royale-Detection-Dataset (MIT, 6,939 hand-labelled frames,
    201 classes, every box flagged ours/theirs) was cloned to `data/detection/`. `src/training/units_dataset.py`
    builds `data/datasets/units` (YOLO detection) and `data/datasets/sides` (31k 48 px crops, ours/theirs);
-   `train_units.py` and `train_cards.py` run on them unchanged (README step 5). Training was launched in the
+   `train_units.py` and `train_cards.py` run on them unchanged (README step 5). **Result:** detector val mAP50
+   0.953, side model 0.983. It must see the arena framed like the dataset (`bot/units.py` DATASET_VIEW: arena only,
+   no card bar). It reads YouTube clips well but most BlueStacks troops only at 0.26-0.40, so live threats stay with
+   the badge finder and take air/tank from the detector (`enrich`); fine-tune on our frames next (plan Task 4b).
+   Training was launched in the
    background: the side model (50 epochs, val top-1 0.984 at epoch 40) -> `models/sides/best.pt`, then the detector
    (yolo11s, 100 epochs at 960 px, hours) -> `models/units/best.pt`; logs in `runs/sides/train.log` and
    `runs/units/train.log`. If the detector run was interrupted: `runs/units/train/weights/last.pt` + resume, as

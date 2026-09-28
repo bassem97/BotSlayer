@@ -7,7 +7,7 @@ import numpy as np
 
 from bot.brain import COLS, ROWS, LogBaitBrain, Play, RuleBrain, Threat, base, legal, load_cards
 from bot.eyes import WINNER, Eyes, State, read_winner
-from bot.units import Unit, UnitEyes, card_name, threats as unit_threats
+from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enrich, threats as unit_threats
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, Overlay, read_results
 from src.vision.ui_regions import ArenaCalibration
@@ -231,6 +231,15 @@ def test_units_become_threats_with_air_and_tanks_known():
     assert unit_threats(us) == [Threat(4, 20, 2, False, True), Threat(13, 18, 2, True, False)], unit_threats(us)
 
 
+def test_badge_threats_learn_air_and_tanks_from_the_detector():
+    badges = [Threat(13, 20, 3, False), Threat(4, 22, 1, False), Threat(9, 25, 1, False)]
+    us = [Unit("Minions", 13, 20, False, True, False), Unit("Minions", 14, 21, False, True, False),
+          Unit("Giant", 4, 21, False, False, True), Unit("Knight", 9, 25, True, False, False)]  # ours: not a clue
+    assert enrich(badges, us) == [Threat(13, 20, 3, False, True), Threat(4, 22, 1, True, False),
+                                  Threat(9, 25, 1, False, False)], enrich(badges, us)
+    assert enrich(badges, []) == badges  # nothing detected: the badges as they are
+
+
 def test_detector_classes_map_to_card_names():
     cards = load_cards()
     classes = ("hog-rider", "mini-pekka", "skeleton", "knight-evolution", "x-bow", "lava-pup", "dirt")
@@ -242,19 +251,21 @@ def test_unit_eyes_put_a_troop_at_its_feet_and_ask_the_side_model():
     import supervision as sv
 
     class Det:
-        model, names = object(), {0: "hog-rider", 1: "text"}
+        model, names, shape = object(), {0: "hog-rider", 1: "text"}, None
 
         def detect(self, f):
-            return sv.Detections(xyxy=np.array([[100, 300, 140, 380], [10, 10, 50, 30]], float),
+            Det.shape = f.shape
+            return sv.Detections(xyxy=np.array([[264, 500, 304, 600], [10, 10, 50, 30]], float),
                                  class_id=np.array([0, 1]), confidence=np.array([0.9, 0.9]))
 
     class Sides:
         def classify(self, crops):
             return [("theirs", 0.9)] * len(crops)
 
-    f, arena = synth_frame(), ArenaCalibration(CFG["arena"])
-    [u] = UnitEyes(Det(), Sides(), load_cards()).units(f, arena)  # the "text" box is HUD, not a unit
-    ax, ay = arena.to_arena(120, 380, f.shape)
+    [u] = UnitEyes(Det(), Sides(), load_cards()).units(synth_frame(), ArenaCalibration(CFG["arena"]))  # "text": HUD
+    assert Det.shape[:2] == DATASET_SIZE[::-1], Det.shape  # detected on the view the dataset shows, at its size
+    (x0, y0, x1, y1), (w, h) = DATASET_VIEW, DATASET_SIZE
+    ax, ay = x0 + 284 / w * (x1 - x0), y0 + 600 / h * (y1 - y0)  # its feet, back in arena coordinates
     assert u == Unit("Hog Rider", int(ax * COLS), int(ay * ROWS), False, False, False), u
 
 

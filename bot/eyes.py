@@ -7,7 +7,7 @@ import numpy as np
 import yaml
 
 from bot.brain import COLS, ROWS, Threat
-from bot.units import threats as unit_threats
+from bot.units import enrich
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_visible
 
@@ -112,7 +112,7 @@ class Eyes:
                 units = self.units.units(f, self.arena) if self.units else []
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
-                             threats=unit_threats(units) if self.units else self._threats(f), units=units)
+                             threats=enrich(self._threats(f), units), units=units)
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"
