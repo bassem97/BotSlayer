@@ -31,14 +31,14 @@ def draw_tag(f, tile, name="Musketeer"):
 def test_a_tag_gives_its_tile():
     for tile in ((3, 27), (14, 18), (9, 24), (9, 10)):  # (4, 10)-ish tags sit on a tower label spot
         pts = find_tags(draw_tag(arena_frame(), tile), ARENA)
-        assert len(pts) == 1, (tile, pts)
-        assert tag_tile(*pts[0], (960, 540), ARENA) == tile, (tile, tag_tile(*pts[0], (960, 540), ARENA))
+        assert len(pts) == 1 and pts[0][2], (tile, pts)  # found, with its level line
+        assert tag_tile(*pts[0][:2], (960, 540), ARENA) == tile, (tile, tag_tile(*pts[0][:2], (960, 540), ARENA))
 
 
 def test_a_lone_name_line_is_a_tag_but_tower_labels_and_level_lines_are_not():
     x, y = ARENA.to_pixels(4.5 / COLS, (27.5 + OFFSET[1]) / ROWS, (960, 540))
     f = put_lines(arena_frame(), x, y, [("Giant", 0.6)])  # its "lvl.3" line lost over our tower's pale stone
-    assert [tag_tile(*p, f.shape, ARENA) for p in find_tags(f, ARENA)] == [(4, 27)], find_tags(f, ARENA)
+    assert [(tag_tile(*p[:2], f.shape, ARENA), p[2]) for p in find_tags(f, ARENA)] == [((4, 27), False)]
     x, y = ARENA.to_pixels(4 / COLS, 22.9 / ROWS, (960, 540))  # our left princess tower's label spot
     g = put_lines(arena_frame(), x, y, [("1624", 0.6), ("lvl.3", 0.45)])
     assert find_tags(g, ARENA) == [], find_tags(g, ARENA)
@@ -53,17 +53,24 @@ def test_static_spots_are_labels_not_tags():
 
 def test_two_tags_at_once_stay_apart():
     f = draw_tag(draw_tag(arena_frame(), (3, 20)), (14, 20), name="Knight")
-    assert sorted(tag_tile(*p, f.shape, ARENA) for p in find_tags(f, ARENA)) == [(3, 20), (14, 20)]
+    assert sorted(tag_tile(*p[:2], f.shape, ARENA) for p in find_tags(f, ARENA)) == [(3, 20), (14, 20)]
 
 
 def test_tracker_keeps_real_tags_and_the_drop_spot_of_a_drag():
     tr, done = TagTracker(), []
     for i in range(12):  # a tapped card's tag: 1.2 s at one spot
         done += tr.update(i * 0.1, [(100, 400)])
-    done += tr.update(1.2, []) + tr.update(1.5, [])
+    done += tr.update(1.2, []) + tr.update(2.0, [])  # ends once gone for more than GAP
     assert len(done) == 1 and done[0].last == (100, 400) and abs(done[0].start) < 1e-9, done
     tr = TagTracker()
-    assert tr.update(0.0, [(300, 300)]) + tr.update(0.5, []) == []  # a 0.1 s blip is not a tag
+    assert tr.update(0.0, [(300, 300)]) + tr.update(0.7, []) == []  # a blip is not a tag
+    tr = TagTracker()
+    for i in range(4):  # 0.3 s of a lone line (a spell flash, a popup): too short without a level line
+        tr.update(i * 0.1, [(300, 300, False)])
+    assert tr.flush() == []
+    for i in range(4):  # the same 0.3 s with its level line: a tag
+        tr.update(i * 0.1, [(300, 300, True)])
+    assert len(tr.flush()) == 1
     tr, done = TagTracker(), []
     for i in range(20):  # dragged down 5 px a frame for 1 s, then left at the drop spot for 1 s
         done += tr.update(i * 0.1, [(200, 300 + min(i, 10) * 5)])

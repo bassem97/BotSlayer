@@ -36,7 +36,8 @@ FPS = 10  # frames read per second of clip
 LOOKBACK = 0.2  # s before a card left its slot: what the player saw when they picked it
 KEEP = 4.0  # s of recent frames kept: a slot refills ~1.3 s after its card left, the play is known only then
 WAIT_EVERY, QUIET = 2.0, 1.5  # s between wait samples; no play this close to one
-TAG_BEFORE, TAG_AFTER = 0.5, 2.0  # s: a play's tag starts this close around the moment its card left the slot
+TAG_BEFORE, TAG_AFTER = 0.3, 0.6  # s: a play's tag starts this close around the moment its card left the slot
+# (bot recordings and video pilot alike: median +0.1 s, 75% within +0.3 s; later ones were mostly other white text)
 SKIP = {"settings_videoplayback.yaml", "settings_Nicolau_Teixeira.yaml"}  # elixir box off: left out of M2 (spec)
 IMG = (144, 256)  # stored arena image, w x h
 MIN_CLIP = 30.0  # s: shorter clips are look-alike screens the bot saved, not matches

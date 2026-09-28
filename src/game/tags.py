@@ -16,7 +16,8 @@ COLS, ROWS = 18, 32
 OFFSET = (0.0, -2.68)
 TOWER_COLS, TOWER_ROWS = (4, 14), (5.1, 7.4, 22.9)  # princess towers' health labels: they flash like tags when hit
 MIN_SECONDS, MAX_SECONDS = 0.3, 4.0  # a tag shows ~1.2 s after a tap, longer while a card is dragged
-GAP = 0.25  # s a tag may vanish (covered by a spell) and still be the same tag
+LONE_SECONDS = 0.6  # a tag never seen with its level line must last this long: spell flashes and popups don't
+GAP = 0.5  # s a tag may vanish (covered by a spell, broken up while fading) and still be the same tag
 REACH = 80  # px (540 wide) a dragged tag may move between two frames
 
 
@@ -42,18 +43,19 @@ def tag_tile(px, py, shape, arena):
 
 
 def find_tags(frame, arena):
-    """-> [(px, py)] name-line centres of the tags in this frame: a white line >= 30 px wide that is not the "lvl.N"
-    line under another one (the level line itself often vanishes over a tower's pale stone), and not at a princess
-    tower's health label. Other steady labels are dropped per clip by StaticSpots."""
+    """-> [(px, py, paired)] name-line centres of the tags in this frame: a white line >= 30 px wide that is not the
+    "lvl.N" line under another one, and not at a princess tower's health label; paired = its level line is below it
+    (the level line often vanishes over a tower's pale stone). Steady labels are dropped per clip by StaticSpots."""
     lines = text_lines(frame, arena)
     out = []
     for cx, cy, w, _ in lines:
         if w < 30 or any(abs(ax - cx) < (aw + w) / 2 and 8 < cy - ay < 30 for ax, ay, aw, _ in lines):
             continue  # a line overlapping one right above it: the level line (the name above may be in pieces)
+        paired = any(abs(bx - cx) < (bw + w) / 2 and 8 < by - cy < 30 for bx, by, bw, _ in lines)
         ax, ay = arena.to_arena(cx, cy, frame.shape)
         if min(abs(ax * COLS - c) for c in TOWER_COLS) <= 1.2 and min(abs(ay * ROWS - r) for r in TOWER_ROWS) <= 0.7:
             continue
-        out.append((cx, cy))
+        out.append((cx, cy, paired))
     return out
 
 
@@ -67,7 +69,7 @@ class StaticSpots:
 
     def add(self, points):
         self.frames += 1
-        for x, y in points:
+        for x, y, *_ in points:
             key = (round(x / self.CELL), round(y / self.CELL))
             self.cells[key] = self.cells.get(key, 0) + 1
 
@@ -84,6 +86,7 @@ class Tag:
     first: tuple  # (px, py) where it appeared
     last: tuple  # (px, py) where it was last seen
     path: list = field(default_factory=list)  # every (px, py) it was seen at
+    paired: bool = False  # seen with its level line at least once
 
     @property
     def spot(self):
@@ -98,19 +101,25 @@ class TagTracker:
         self.live = []
 
     def update(self, t, points):
-        for p in points:
+        """points: find_tags output, (px, py, paired); plain (px, py) counts as paired."""
+        for px, py, *rest in points:
+            p, paired = (px, py), bool(rest[0]) if rest else True
             near = [g for g in self.live
                     if g.end < t and t - g.end <= GAP and abs(g.last[0] - p[0]) + abs(g.last[1] - p[1]) <= REACH]
             if near:
                 g = min(near, key=lambda g: abs(g.last[0] - p[0]) + abs(g.last[1] - p[1]))
-                g.end, g.last = t, p
+                g.end, g.last, g.paired = t, p, g.paired or paired
                 g.path.append(p)
             else:
-                self.live.append(Tag(t, t, p, p, [p]))
+                self.live.append(Tag(t, t, p, p, [p], paired))
         done = [g for g in self.live if t - g.end > GAP]
         self.live = [g for g in self.live if t - g.end <= GAP]
-        return [g for g in done if MIN_SECONDS <= g.end - g.start <= MAX_SECONDS]
+        return [g for g in done if self._real(g)]
 
     def flush(self):
         done, self.live = self.live, []
-        return [g for g in done if MIN_SECONDS <= g.end - g.start <= MAX_SECONDS]
+        return [g for g in done if self._real(g)]
+
+    @staticmethod
+    def _real(g):
+        return (MIN_SECONDS if g.paired else LONE_SECONDS) <= g.end - g.start <= MAX_SECONDS
