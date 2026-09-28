@@ -26,7 +26,8 @@ class TowerDetector:
     def _gray(self, frame, name):
         (x, y), (pw, ph) = self.arena.towers[name], self.patch
         box = (*self.arena.to_frame(x - pw / 2, y - ph / 2), *self.arena.to_frame(x + pw / 2, y + ph / 2))
-        return cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2GRAY)
+        patch = crop(frame, box)
+        return cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY) if patch.size else None  # None: outside the frame
 
     def update(self, frame, t):
         """-> {tower name: "unknown" | "up" | "destroyed"}. References are stored on the first frame showing the arena."""
@@ -35,7 +36,8 @@ class TowerDetector:
             if not match_hud_visible(frame, *self.hud):  # loading / VS screen: the battle hasn't started
                 return dict(self.status)
             self.start = t
-            self.refs = {name: self._gray(frame, name) for name in self.status}
+            # A tower outside the frame (a video cut to the game can lose the enemy king) stays "unknown".
+            self.refs = {name: patch for name in self.status if (patch := self._gray(frame, name)) is not None}
         for name, ref in self.refs.items():
             if self.status[name] == "destroyed":  # towers never come back; end screens can fake a match
                 continue

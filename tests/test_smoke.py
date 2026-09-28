@@ -103,6 +103,14 @@ def test_towers_wait_for_card_panel():
     assert set(towers.update(synth_frame(), 0.5).values()) == {"up"}
 
 
+def test_a_tower_outside_the_frame_stays_unknown():
+    """Videos cut to the game by crop_game can lose the enemy king's tower above the frame."""
+    arena_cfg = {**CFG["arena"], "box": [0.0, -0.2, 1.0, 0.8]}
+    towers = TowerDetector(ArenaCalibration(arena_cfg), arena_cfg, CFG["ui"])
+    status = towers.update(synth_frame(), 0.5)
+    assert status["enemy_king"] == "unknown" and status["friendly_king"] == "up", status
+
+
 def test_elixir():
     ui, det = UIRegions(CFG["ui"]), ElixirDetector(CFG["ui"])
     for e in np.arange(0, 10.01, 0.3):
