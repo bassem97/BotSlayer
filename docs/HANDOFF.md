@@ -1,4 +1,4 @@
-# CRbot handoff (2026-09-28, evening)
+# CRbot handoff (2026-09-28, night)
 
 Read this first when picking the project up in a new Claude session or account. It says what exists, what is
 running, what is next and the user's standing rules. Details live in the files it points to.
@@ -91,18 +91,35 @@ the player saw, which card, which tile), then a model trains on them.
    by matching them to RoyaleAPI's card art (`data/cards/_reference/cards-150`, zoom-aware match, >= 0.75 with a
    clear gap, the rest checked by eye); 11 unsure groups stay unsorted (`names.txt` there). 11,462 crops were moved
    into `data/cards/<card>/`; the dataset was rebuilt (155 classes).
-4. **Training is running at handoff:** card model training resumed from epoch 22/50 (val top-1 ~0.992), started
-   19:25, ~2 min an epoch. When it ends it copies the best weights to `models/cards/best.pt`. The previous model is
-   kept as `models/cards/best_round4.pt`. If it was interrupted, resume it (it saves every epoch):
+4. **Card model training was stopped by the user at epoch 24/50** (val top-1 0.992 already). `models/cards/best.pt`
+   is still the round-4 model; `runs/cards/train/weights/last.pt` resumes it whenever wanted:
    ```bash
    .venv/Scripts/python.exe -c "from ultralytics import YOLO; import shutil; m = YOLO('runs/cards/train/weights/last.pt'); m.train(resume=True); shutil.copy(m.trainer.best, 'models/cards/best.pt')"
    ```
    If `runs/cards/train/results.csv` already shows epoch 50, just copy `runs/cards/train/weights/best.pt` to
    `models/cards/best.pt`.
 
+5. **Unit detector and side model (new, 2026-09-28 night).** After analysing hastylmao/hasty-cr (clone at
+   `C:\Users\basse\Desktop\SyntaxEror\hasty-cr`; a deterministic simulator + PPO for 2.6 Hog Cycle: its RL agent never
+   won a real match and its live rule bot lost at 5,500 trophies, so the user chose to stay on the imitation route
+   and borrow only its perception recipe), wty-yy's Clash-Royale-Detection-Dataset (MIT, 6,939 hand-labelled frames,
+   201 classes, every box flagged ours/theirs) was cloned to `data/detection/`. `src/training/units_dataset.py`
+   builds `data/datasets/units` (YOLO detection) and `data/datasets/sides` (31k 48 px crops, ours/theirs);
+   `train_units.py` and `train_cards.py` run on them unchanged (README step 5). Training was launched in the
+   background: the side model (50 epochs, val top-1 0.984 at epoch 40) -> `models/sides/best.pt`, then the detector
+   (yolo11s, 100 epochs at 960 px, hours) -> `models/units/best.pt`; logs in `runs/sides/train.log` and
+   `runs/units/train.log`. If the detector run was interrupted: `runs/units/train/weights/last.pt` + resume, as
+   with the card model. `bot/units.py` (commit 5bae40f) turns detections into `State.units` and `Threat`s that
+   know air from ground and tanks (a Log never goes on a flying swarm); the eyes fall back to the level-badge
+   finder until `models/units/best.pt` exists. Lessons now carry `units` (name, tile, ours) seen before each play,
+   empty until the detector exists: **run the full lessons extraction only after the detector has trained**, or
+   the 17 h run has no units in it.
+
 ### Next steps, in order
 
-1. When training has finished: redo the 68-clip pilot with the new model. Keep the old pilot, don't delete it:
+0. When the detector has trained: `python -m bot.loop --watch` on a live battle to check the boxes and sides by
+   eye (draw them if watch mode doesn't yet), then a few matches with `--deck logbait`.
+1. Redo the 68-clip pilot (with the detector, so the gate sheet shows units too). Keep the old pilot, don't delete it:
    ```bash
    mv data/plays data/plays_pilot_v5
    for d in data/plays_pilot_v5/*/; do n=$(basename "$d"); [ "$n" = _gate ] || .venv/Scripts/python.exe -m recording.lessons "data/matches/$n.mp4"; done
@@ -124,3 +141,11 @@ the player saw, which card, which tile), then a model trains on them.
 - The 11 unsure card groups in `data/cards/_unsorted_m2/names.txt` (can wait; the gate shows if they matter).
 - Push to GitHub (5 local commits on `main`, plus the branches).
 - OCR of the tag text to label crops automatically (a new dependency; only if the gate keeps failing on cards).
+- **IL_Replay** (huggingface.co/datasets/VanguardX101/IL_Replay, 1.9 GB parquet): 252k RoyaleAPI replays, 17.8M
+  card plays with card, side, 20 Hz tick and 18x32 tile for both players, decks and result; no hand, elixir or
+  board. About 1000x our lesson count for a (card, tile, time) prior, and it has 2.6 and Log Bait decks. No licence,
+  scraped through collector accounts, so the user decides whether to download it. Not downloaded.
+- Other finds worth a look later (research 2026-09-28): RoyaleGym/RoyaleSim (MIT Rust engine, 132 cards, one
+  week old) for offline tests of a learned brain; Keschler/cr-bot (CC BY-NC, ideas only): confirm a play only when
+  the hand slot changes, elixir drops by the card's cost and a deploy clock or spell ellipse appears; scrcpy or
+  windows-capture if the eyes ever need more than 10 fps.

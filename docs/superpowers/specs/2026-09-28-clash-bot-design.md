@@ -74,7 +74,9 @@ One lesson = what a good player saw + what they did, extracted from each match c
 - **What they saw**: arena image just before the play (downscaled), hand + next, elixir, match time and elixir
   multiplier, 6 tower healths, the opponent's recent plays: where and when from the red deploy stopwatch and the
   red level badges (the game shows no name tag for the opponent's plays, checked on the bot's own matches);
-  their card identity needs troop recognition, later.
+  their card identity needs troop recognition: done 2026-09-28 with a YOLO detector trained on wty-yy's
+  Clash-Royale-Detection-Dataset (201 classes) and a 48 px ours/theirs crop classifier (`bot/units.py`); each lesson
+  records the units seen (name, tile, ours) and the bot's threats know air from ground and tanks.
 - **Waits**: moments with elixir to spend where the player didn't play, sampled as "wait" lessons.
 - Per clip under `data/plays/`, resumable like the splitter.
 - **Quality gate before training**: ~50 plays checked by eye on image sheets (tag boxed, tile marked); >= 90%
