@@ -44,7 +44,7 @@ class RuleBrain:
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
     DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
-    SWARM = 3  # enemy troops in one group worth a spell
+    SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
     TANK_MEMORY = 6.0  # s a tank seen in a lane stays a tank: its bar shows only once it is hit, and flickers
     DEFEND_GAP = 4.0  # s between defensive plays: let the last defender work
     OVERFLOW = 9.0  # elixir at which waiting wastes it
@@ -79,10 +79,11 @@ class RuleBrain:
         return None
 
     def _defend(self, threats, options, t, in_hand):
-        """A tank gets the Mini P.E.K.K.A right at it; a group of SWARM+ small troops gets Arrows (else Fireball), never
-        a tank's group; otherwise the first defender in DEFENDERS goes 2 tiles in front of the attacker nearest our
-        king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a tank coming and the Mini
-        P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending it on something else."""
+        """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
+        it is big enough for, never a tank's group; otherwise the first defender in DEFENDERS goes 2 tiles in front of
+        the attacker nearest our king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a
+        tank coming and the Mini P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending
+        it on something else."""
         lane = lambda x: int(x >= COLS / 2)  # noqa: E731
         for x, _, _, tank in threats:
             if tank:
@@ -95,7 +96,8 @@ class RuleBrain:
         for i, c in options:
             slot.setdefault(c, i)
         tanks = [th for th in threats if th[3]]
-        swarms = [th for th in threats if th[2] >= self.SWARM and not th[3]]
+        group = max((th for th in threats if not th[3]), key=lambda th: th[2], default=None)
+        spell = group and next((s for s, n in self.SPELLS if s in slot and group[2] >= n), None)
         x, y, _, _ = max(tanks or threats, key=lambda th: th[1])
         x = min(max(x, 0), COLS - 1)
         play = None
@@ -103,9 +105,8 @@ class RuleBrain:
             return None  # the Mini P.E.K.K.A is coming: save the elixir for it
         if tanks and self.TANK_KILLER in slot:
             play = Play(slot[self.TANK_KILLER], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))))
-        elif swarms and (spell := next((s for s in ("Arrows", "Fireball") if s in slot), None)):
-            sx, sy, _, _ = max(swarms, key=lambda th: th[2])
-            play = Play(slot[spell], (min(max(sx, 0), COLS - 1), min(max(sy, 0), ROWS - 1)))
+        elif spell:
+            play = Play(slot[spell], (min(max(group[0], 0), COLS - 1), min(max(group[1], 0), ROWS - 1)))
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
             play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):

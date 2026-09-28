@@ -135,6 +135,15 @@ def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
     assert q == Play(0, (9, 17)), q  # an attacker on the bridge: meet it on our first row, never on the river
 
 
+def test_rule_brain_fireballs_a_pair_and_keeps_arrows_for_swarms():
+    p = RuleBrain(CARDS).decide(battle(["Knight", "Fireball", "Arrows", "Giant"], 5.0, [(4, 22, 2, False)]), 0.0)
+    assert p == Play(1, (4, 22)), p  # two troops (Archers): Fireball, not Arrows, not a Knight
+    q = RuleBrain(CARDS).decide(battle(["Knight", "Fireball", "Arrows", "Giant"], 5.0, [(4, 22, 4, False)]), 0.0)
+    assert q == Play(2, (4, 22)), q  # a swarm: Arrows first
+    r = RuleBrain(CARDS).decide(battle(["Knight", "Fireball", "Arrows", "Giant"], 5.0, [(4, 22, 2, True)]), 0.0)
+    assert r == Play(0, (4, 24)), r  # a tank's group never gets a spell
+
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
