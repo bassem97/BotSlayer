@@ -141,10 +141,14 @@ the player saw, which card, which tile), then a model trains on them.
 - The 11 unsure card groups in `data/cards/_unsorted_m2/names.txt` (can wait; the gate shows if they matter).
 - Push to GitHub (5 local commits on `main`, plus the branches).
 - OCR of the tag text to label crops automatically (a new dependency; only if the gate keeps failing on cards).
-- **IL_Replay** (huggingface.co/datasets/VanguardX101/IL_Replay, 1.9 GB parquet): 252k RoyaleAPI replays, 17.8M
-  card plays with card, side, 20 Hz tick and 18x32 tile for both players, decks and result; no hand, elixir or
-  board. About 1000x our lesson count for a (card, tile, time) prior, and it has 2.6 and Log Bait decks. No licence,
-  scraped through collector accounts, so the user decides whether to download it. Not downloaded.
+- **IL_Replay** (huggingface.co/datasets/VanguardX101/IL_Replay): **downloaded 2026-09-28** to `data/il_replay/`
+  (1.8 GB parquet, checksums OK) and converted to `data/il_replay/jsonl/{replays,actions}/part-*.jsonl.gz` (3.4 GB,
+  every column kept; read with `gzip` + `json`, no extra packages: pyarrow/pandas are blocked by Smart App Control).
+  252,238 replays (`payload_json` holds both decks, result, tower HP) and 17,836,160 card plays (card_key, side,
+  time_seconds, 20 Hz tick, grid_x 0-17 / grid_y 0-31) for both players. No hand, elixir or board. Mostly Ranked
+  (Path of Legends). Use: tile and timing priors for the learned brain's card-and-tile head, after the video
+  lessons, and only if tile choice turns out weak. No licence, scraped through RoyaleAPI collector accounts: local
+  use only, never redistribute it or a model trained mainly on it.
 - Other finds worth a look later (research 2026-09-28): RoyaleGym/RoyaleSim (MIT Rust engine, 132 cards, one
   week old) for offline tests of a learned brain; Keschler/cr-bot (CC BY-NC, ideas only): confirm a play only when
   the hand slot changes, elixir drops by the card's cost and a deploy clock or spell ellipse appears; scrcpy or
