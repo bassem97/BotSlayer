@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 from src.config import load_settings
-from src.game.tags import COLS, OFFSET, ROWS, TagTracker, find_tags, tag_tile
+from src.game.tags import COLS, OFFSET, ROWS, StaticSpots, TagTracker, find_tags, tag_tile
 from src.vision.ui_regions import ArenaCalibration
 
 ARENA = ArenaCalibration(load_settings("src/config/settings_bluestacks.yaml")["arena"])
@@ -35,13 +35,20 @@ def test_a_tag_gives_its_tile():
         assert tag_tile(*pts[0], (960, 540), ARENA) == tile, (tile, tag_tile(*pts[0], (960, 540), ARENA))
 
 
-def test_single_lines_and_tower_labels_are_not_tags():
-    x, y = ARENA.to_pixels(9 / COLS, 20 / ROWS, (960, 540))
-    f = put_lines(arena_frame(), x, y, [("1624", 0.6)])  # a lone number, like a health label
-    assert find_tags(f, ARENA) == [], find_tags(f, ARENA)
+def test_a_lone_name_line_is_a_tag_but_tower_labels_and_level_lines_are_not():
+    x, y = ARENA.to_pixels(4.5 / COLS, (27.5 + OFFSET[1]) / ROWS, (960, 540))
+    f = put_lines(arena_frame(), x, y, [("Giant", 0.6)])  # its "lvl.3" line lost over our tower's pale stone
+    assert [tag_tile(*p, f.shape, ARENA) for p in find_tags(f, ARENA)] == [(4, 27)], find_tags(f, ARENA)
     x, y = ARENA.to_pixels(4 / COLS, 22.9 / ROWS, (960, 540))  # our left princess tower's label spot
-    g = put_lines(arena_frame(), x, y, [("Tower", 0.6), ("lvl.3", 0.45)])
+    g = put_lines(arena_frame(), x, y, [("1624", 0.6), ("lvl.3", 0.45)])
     assert find_tags(g, ARENA) == [], find_tags(g, ARENA)
+
+
+def test_static_spots_are_labels_not_tags():
+    spots = StaticSpots()
+    for i in range(100):  # a king's health label on 90% of frames, a tag on 12
+        spots.add([(270, 700)] * (i % 10 != 0) + [(130, 400)] * (40 <= i < 52))
+    assert spots.static((272, 698)) and not spots.static((130, 400))
 
 
 def test_two_tags_at_once_stay_apart():
@@ -62,6 +69,11 @@ def test_tracker_keeps_real_tags_and_the_drop_spot_of_a_drag():
         done += tr.update(i * 0.1, [(200, 300 + min(i, 10) * 5)])
     done += tr.flush()
     assert len(done) == 1 and done[0].first == (200, 300) and done[0].last == (200, 350), done
+    assert done[0].spot == (200, 350), done[0].spot  # where it rested, not where the drag began
+    tr = TagTracker()
+    for i in range(12):  # a tapped tag whose last frame, fading, broke up and read 20 px off
+        tr.update(i * 0.1, [(100, 400) if i < 11 else (80, 400)])
+    assert tr.flush()[0].spot == (100, 400)
     tr, done = TagTracker(), []
     for i in range(12):  # two tags at once, far apart: two appearances
         done += tr.update(i * 0.1, [(100, 400), (400, 400)])

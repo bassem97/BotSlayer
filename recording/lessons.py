@@ -1,0 +1,184 @@
+"""Lessons from match clips: each play the recording player made (card, hand slot, tile) with what they saw just
+before it (arena image, hand + next, elixir, seconds since the battle started, towers up/down), plus sampled waits:
+moments with elixir to spend where they didn't play.
+
+    python -m recording.lessons                       # every clip in data/matches -> data/plays/<clip>/
+    python -m recording.lessons data/matches/X.mp4    # one clip
+    python -m recording.lessons --summary             # counts over data/plays
+
+Per clip: data/plays/<clip>/lessons.jsonl (one lesson a line) and img/<n>.jpg (the arena, 144x256). Resumable: a
+clip is done once its folder exists; it is written as <clip>.part and renamed at the end, so a killed run redoes it.
+"""
+import argparse
+import json
+import os
+import shutil
+from collections import Counter, deque
+from functools import partial
+from multiprocessing import Pool
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from bot.brain import base, load_cards
+from src.capture.frame_extractor import find_videos
+from src.capture.video_reader import VideoReader
+from src.config import load_settings, settings_for
+from src.game.event_detector import Hand
+from src.game.tags import StaticSpots, TagTracker, find_tags, tag_tile
+from src.vision.card_detector import CardDetector
+from src.vision.elixir_detector import ElixirDetector
+from src.vision.tower_detector import TowerDetector
+from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_visible
+
+FPS = 10  # frames read per second of clip
+LOOKBACK = 0.2  # s before a card left its slot: what the player saw when they picked it
+KEEP = 4.0  # s of recent frames kept: a slot refills ~1.3 s after its card left, the play is known only then
+WAIT_EVERY, QUIET = 2.0, 1.5  # s between wait samples; no play this close to one
+TAG_BEFORE, TAG_AFTER = 0.5, 2.0  # s: a play's tag starts this close around the moment its card left the slot
+SKIP = {"settings_videoplayback.yaml", "settings_Nicolau_Teixeira.yaml"}  # elixir box off: left out of M2 (spec)
+IMG = (144, 256)  # stored arena image, w x h
+MIN_CLIP = 30.0  # s: shorter clips are look-alike screens the bot saved, not matches
+
+
+def arena_image(frame, arena):
+    box = [min(max(v, 0.0), 1.0) for v in (*arena.to_frame(0, 0), *arena.to_frame(1, 1))]  # boxes may run off-frame
+    return cv2.resize(crop(frame, box), IMG, interpolation=cv2.INTER_AREA)
+
+
+def match_tags(plays, tags):
+    """Give each play the tag it made: one that started within [t - TAG_BEFORE, t + TAG_AFTER] of the moment its card
+    left the slot (a dragged card's tag appears as the drag starts, a tapped one's as it lands). Closest pairs first,
+    each tag and play used once: a play whose tag was missed doesn't take the next play's. Sets play["tag"]."""
+    pairs = sorted((abs(g.start - p["t"]), i, j) for i, p in enumerate(plays) for j, g in enumerate(tags)
+                   if p["t"] - TAG_BEFORE <= g.start <= p["t"] + TAG_AFTER)
+    for p in plays:
+        p["tag"] = None
+    used = set()
+    for _, i, j in pairs:
+        if plays[i]["tag"] is None and j not in used:
+            plays[i]["tag"] = tags[j]
+            used.add(j)
+
+
+def extract(clip, detector, out_root, cards):
+    """One clip -> out_root/<clip stem>/. Returns a one-line report."""
+    clip, out_root = Path(clip), Path(out_root)
+    done, part = out_root / clip.stem, out_root / f"{clip.stem}.part"
+    if done.exists():
+        return f"{clip.name}: done already"
+    sp = settings_for(clip)
+    if sp is None or Path(sp).name in SKIP:
+        return f"{clip.name}: skipped (no usable layout)"
+    cfg = load_settings(sp)
+    low, high = (np.array(cfg["ui"][k], np.uint8) for k in ("elixir_hsv_low", "elixir_hsv_high"))
+    with VideoReader(clip, cfg["video"]["process_width"]) as reader:
+        if reader.duration < MIN_CLIP:
+            return f"{clip.name}: skipped (shorter than {MIN_CLIP:.0f} s)"
+        # The fitted layout's arena box, not a per-clip river search: on the bot's recordings (true tiles known) the
+        # search moved the box 0.64 tile on the desert arena and put every tag a row off.
+        ui, arena = UIRegions(cfg["ui"]), ArenaCalibration(cfg["arena"])
+        elixir, hand = ElixirDetector(cfg["ui"]), Hand(cfg["events"]["stable_frames"])
+        towers, tracker, spots = TowerDetector(arena, cfg["arena"], cfg["ui"]), TagTracker(), StaticSpots()
+        recent, plays, waits, tags, start, next_wait, shape = deque(), [], [], [], None, 0.0, None
+        last_read = [0.0] * 4  # per slot: when it last showed the card the hand holds there
+        for frame, t in reader.frames(max(1, round(reader.fps / FPS))):
+            if start is None:
+                if not match_hud_visible(frame, low, high):
+                    continue  # loading / VS screen
+                start, next_wait, shape = t, t + WAIT_EVERY, frame.shape
+            labels = [label for label, _ in detector.classify(ui.get_card_regions(frame))]
+            seen = {"t": t, "hand": list(hand.cards), "next": hand.next_card, "towers": towers.update(frame, t),
+                    "elixir": elixir.estimate(ui.get_elixir_region(frame)), "img": arena_image(frame, arena)}
+            recent.append(seen)
+            while recent[0]["t"] < t - KEEP:
+                recent.popleft()
+            last_read = [t if label is not None and label == card else last for label, card, last
+                         in zip(labels, hand.cards, last_read)]
+            for card, slot in hand.update(labels):  # known once the slot refills; the card left at last_read
+                left = last_read[slot - 1]
+                before = next((s for s in reversed(recent) if s["t"] <= left - LOOKBACK), recent[0])
+                plays.append({**before, "t": left, "card": card, "slot": slot})
+            points = find_tags(frame, arena)
+            spots.add(points)
+            tags += tracker.update(t, points)
+            if t >= next_wait:
+                next_wait = t + WAIT_EVERY
+                costs = [cards[base(c)][0] for c in seen["hand"] if c and base(c) in cards]
+                if costs and seen["elixir"] is not None and seen["elixir"] >= min(costs):
+                    waits.append(seen)
+        tags += tracker.flush()
+    if start is None:
+        return f"{clip.name}: skipped (no battle frames: the layout doesn't fit)"
+    match_tags(plays, [g for g in tags if not spots.static(g.spot)])
+    waits = [w for w in waits if all(abs(w["t"] - p["t"]) > QUIET for p in plays)]
+    if part.exists():
+        shutil.rmtree(part)  # a killed run's leftovers
+    (part / "img").mkdir(parents=True)
+    with open(part / "lessons.jsonl", "w", encoding="utf-8") as out:
+        for n, s in enumerate(sorted(plays + waits, key=lambda s: s["t"])):
+            cv2.imwrite(str(part / "img" / f"{n:04d}.jpg"), s["img"], [cv2.IMWRITE_JPEG_QUALITY, 85])
+            tag = s.get("tag")
+            out.write(json.dumps({
+                "kind": "play" if "card" in s else "wait", "t": round(s["t"], 2), "t_battle": round(s["t"] - start, 2),
+                "card": s.get("card"), "slot": s.get("slot"), "tile": tag and tag_tile(*tag.spot, shape, arena),
+                "tag": tag and [round(tag.end, 2), round(tag.spot[0]), round(tag.spot[1])],
+                "hand": s["hand"], "next": s["next"], "elixir": s["elixir"], "towers": s["towers"],
+                "img": f"img/{n:04d}.jpg"}) + "\n")
+    part.rename(done)
+    found = sum(p["tag"] is not None for p in plays)
+    return f"{clip.name}: {len(plays)} plays ({found} with a tile), {len(waits)} waits"
+
+
+_detector = None
+
+
+def _work(clip, out_root, model, min_conf):
+    """Pool worker: one card model per process, loaded on its first clip. A failure is reported, not raised."""
+    global _detector
+    if _detector is None:
+        _detector = CardDetector(model, min_conf)
+    try:
+        return extract(clip, _detector, out_root, load_cards())
+    except Exception as e:  # noqa: BLE001 - one bad clip must not stop a long batch; it is redone next run
+        return f"{Path(clip).name}: FAILED, will retry next run ({type(e).__name__}: {e})"
+
+
+def summary(out_root):
+    kinds, cards, tiles, clips = Counter(), Counter(), 0, 0
+    for f in Path(out_root).glob("*/lessons.jsonl"):
+        clips += 1
+        for line in f.read_text(encoding="utf-8").splitlines():
+            lesson = json.loads(line)
+            kinds[lesson["kind"]] += 1
+            if lesson["kind"] == "play":
+                cards[base(lesson["card"])] += 1
+                tiles += lesson["tile"] is not None
+    print(f"{clips} clips: {kinds['play']} plays ({tiles} with a tile, "
+          f"{100 * tiles / max(1, kinds['play']):.0f}%), {kinds['wait']} waits")
+    starter = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
+    print("starter deck plays: " + ", ".join(f"{c} {cards[c]}" for c in starter))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("src", nargs="?", default="data/matches", help="clip or folder of clips")
+    ap.add_argument("--out", default="data/plays")
+    ap.add_argument("--jobs", type=int, default=max(1, min(3, (os.cpu_count() or 2) // 4)), help="clips in parallel")
+    ap.add_argument("--model", default="models/cards/best.pt")
+    ap.add_argument("--min-conf", type=float, default=0.6)
+    ap.add_argument("--summary", action="store_true", help="count the lessons already extracted, then stop")
+    args = ap.parse_args()
+    if args.summary:
+        return summary(args.out)
+    clips = [c for c in find_videos(args.src) if not (Path(args.out) / c.stem).exists()]
+    print(f"{len(clips)} clip(s) to do", flush=True)
+    work = partial(_work, out_root=args.out, model=args.model, min_conf=args.min_conf)
+    with Pool(max(1, min(args.jobs, len(clips)))) as pool:
+        for line in pool.imap_unordered(work, clips):
+            print(line, flush=True)
+
+
+if __name__ == "__main__":
+    main()

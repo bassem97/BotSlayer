@@ -1,0 +1,99 @@
+"""Lesson extraction on synthetic clips with a known play. Run: python -m recording.test_lessons"""
+import json
+import tempfile
+from pathlib import Path
+
+import cv2
+
+from bot.brain import load_cards
+from recording.lessons import extract, match_tags
+from src.game.tags import COLS, OFFSET, ROWS, Tag
+from src.vision.ui_regions import ArenaCalibration
+from tests.test_smoke import CFG, synth_frame, write_video
+
+HAND = ["Knight", "Archers", "Giant", "Arrows", "Minions"]  # 4 in hand + next
+AFTER = ["Minions", "Archers", "Giant", "Arrows", "Fireball"]  # Knight played from slot 1, Minions took its place
+CARDS = load_cards()
+
+
+class Script:
+    """Card model stand-in: reads HAND on the first `switch` frames it is shown; then the played slot reads empty for
+    13 frames (1.3 s, as the game refills a slot), then AFTER."""
+
+    def __init__(self, switch, hand=HAND, after=AFTER):
+        self.calls, self.switch, self.hand, self.after = 0, switch, hand, after
+
+    def classify(self, crops):
+        self.calls += 1
+        if self.calls <= self.switch:
+            labels = self.hand
+        elif self.calls <= self.switch + 13:
+            labels = [None] + self.hand[1:4] + self.after[4:]
+        else:
+            labels = self.after
+        return [(c, 0.9 if c else 0.0) for c in labels]
+
+
+def draw_tag(f, tile, arena):
+    """The game's tag for a play on `tile` (see tests/test_tags.py)."""
+    cx, cy = arena.to_pixels((tile[0] + 0.5 + OFFSET[0]) / COLS, (tile[1] + 0.5 + OFFSET[1]) / ROWS, f.shape)
+    for i, (text, scale) in enumerate((("Knight", 0.6), ("lvl.3", 0.45))):
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_DUPLEX, scale, 2)
+        cv2.putText(f, text, (round(cx - tw / 2), round(cy + th / 2 + 18 * i)), cv2.FONT_HERSHEY_DUPLEX, scale,
+                    (255, 255, 255), 2)
+    return f
+
+
+def clip_with_a_play(path, fps):
+    """40 s of battle; at 20 s the Knight lands on tile (9, 22) and its tag shows for 1.2 s."""
+    arena = ArenaCalibration(CFG["arena"])  # extract() uses the layout's box as it is
+    frames = [synth_frame(elixir=6.0) for _ in range(40 * fps)]
+    for i in range(20 * fps, round(21.2 * fps)):
+        draw_tag(frames[i], (9, 22), arena)
+    write_video(path, frames, fps)
+
+
+def test_a_clip_gives_its_play_with_the_tile_and_waits_around_it():
+    for fps in (10, 20):  # 20 fps: read every 2nd frame, same lessons
+        with tempfile.TemporaryDirectory() as d:
+            clip, out = Path(d) / "synthetic_m01.mp4", Path(d) / "plays"
+            clip_with_a_play(clip, fps)
+            report = extract(clip, Script(switch=200), out, CARDS)  # frame 200 read = 20.0 s
+            assert "1 plays (1 with a tile)" in report, report
+            lessons = [json.loads(line) for line in (out / clip.stem / "lessons.jsonl").read_text().splitlines()]
+            plays = [x for x in lessons if x["kind"] == "play"]
+            assert len(plays) == 1, plays
+            p = plays[0]
+            assert (p["card"], p["slot"], p["tile"]) == ("Knight", 1, [9, 22]), p
+            assert p["hand"] == HAND[:4] and p["next"] == "Minions", p  # what they saw: the Knight still in hand
+            assert 5.5 <= p["elixir"] <= 6.5 and 19.8 <= p["t_battle"] <= 20.0, p  # when the Knight left the slot
+            assert cv2.imread(str(out / clip.stem / p["img"])).shape == (256, 144, 3)
+            waits = [x for x in lessons if x["kind"] == "wait"]
+            assert len(waits) >= 12 and all(abs(w["t"] - p["t"]) > 1.5 for w in waits), [w["t"] for w in waits]
+            assert all(w["card"] is None and w["tile"] is None for w in waits)
+            assert "done already" in extract(clip, Script(switch=200), out, CARDS)  # resumable
+            assert not (out / f"{clip.stem}.part").exists()
+
+
+def test_a_clip_whose_hand_never_reads_gives_no_lessons():
+    with tempfile.TemporaryDirectory() as d:
+        clip, out = Path(d) / "synthetic_m01.mp4", Path(d) / "plays"
+        clip_with_a_play(clip, 10)
+        blind = Script(switch=0, hand=[None] * 5, after=[None] * 5)
+        assert "0 plays (0 with a tile), 0 waits" in extract(clip, blind, out, CARDS)
+
+
+def test_quick_plays_get_their_own_tags_and_a_play_without_one_gets_none():
+    a, b = Tag(10.1, 11.3, (100, 300), (100, 300)), Tag(10.7, 11.9, (400, 300), (400, 300))
+    drag = Tag(40.0, 42.5, (200, 500), (260, 380))  # dragged for 1.5 s, then left at the drop spot for 1 s
+    late = Tag(51.2, 52.4, (300, 300), (300, 300))  # the tag of the play at 51.2; the one at 50.0 left none
+    plays = [{"t": 10.0}, {"t": 10.6}, {"t": 30.0}, {"t": 40.0}, {"t": 50.0}, {"t": 51.2}]  # when cards left slots
+    match_tags(plays, [b, drag, late, a])
+    assert [p["tag"] for p in plays] == [a, b, None, drag, None, late], [p["tag"] for p in plays]
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print(f"ok  {name}")

@@ -2,14 +2,18 @@
 
 Only the recording player's plays get a tag. A tapped card's tag appears at the drop spot; a dragged card's tag
 follows the finger and then stays at the drop spot for about a second, so a tag's LAST position is the drop spot.
-Measured on the bot's own recordings (run logs give every play's tile): found for 81% of plays, 92% within one tile.
+Checked with recording.lessons on 8 of the bot's recordings (the run log holds every play's tile): 88% of 188
+plays get a tile, 89% of those within one tile of the logged one (96% leaving out a dozen mis-paired plays).
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
+import numpy as np
 
 COLS, ROWS = 18, 32
-OFFSET = (-0.36, -2.68)  # tiles: the tag's name line minus the centre of the play's tile (bot recordings, 39 plays)
+# Tiles: the tag's name line minus the centre of the play's tile, on the bot's recordings (39 plays). x is -0.4 in the
+# left lane and +0.3 in the right (the layout's width is a little off): 0 overall.
+OFFSET = (0.0, -2.68)
 TOWER_COLS, TOWER_ROWS = (4, 14), (5.1, 7.4, 22.9)  # princess towers' health labels: they flash like tags when hit
 MIN_SECONDS, MAX_SECONDS = 0.3, 4.0  # a tag shows ~1.2 s after a tap, longer while a card is dragged
 GAP = 0.25  # s a tag may vanish (covered by a spell) and still be the same tag
@@ -38,13 +42,14 @@ def tag_tile(px, py, shape, arena):
 
 
 def find_tags(frame, arena):
-    """-> [(px, py)] name-line centres of the tags in this frame: a line >= 30 px wide with a shorter line centred
-    right below it ("lvl.N"), not at a princess tower's health label."""
+    """-> [(px, py)] name-line centres of the tags in this frame: a white line >= 30 px wide that is not the "lvl.N"
+    line under another one (the level line itself often vanishes over a tower's pale stone), and not at a princess
+    tower's health label. Other steady labels are dropped per clip by StaticSpots."""
     lines = text_lines(frame, arena)
     out = []
     for cx, cy, w, _ in lines:
-        if w < 30 or not any(abs(bx - cx) < 20 and 8 < by - cy < 30 and bw < w for bx, by, bw, _ in lines):
-            continue
+        if w < 30 or any(abs(ax - cx) < (aw + w) / 2 and 8 < cy - ay < 30 for ax, ay, aw, _ in lines):
+            continue  # a line overlapping one right above it: the level line (the name above may be in pieces)
         ax, ay = arena.to_arena(cx, cy, frame.shape)
         if min(abs(ax * COLS - c) for c in TOWER_COLS) <= 1.2 and min(abs(ay * ROWS - r) for r in TOWER_ROWS) <= 0.7:
             continue
@@ -52,12 +57,38 @@ def find_tags(frame, arena):
     return out
 
 
+class StaticSpots:
+    """Where white text sits for much of a clip (tower and king health labels, overlays): tags there are labels that
+    flickered. add() every frame's find_tags points, then static(point) at the end."""
+    CELL, SHARE = 12, 0.2  # px; share of frames
+
+    def __init__(self):
+        self.frames, self.cells = 0, {}
+
+    def add(self, points):
+        self.frames += 1
+        for x, y in points:
+            key = (round(x / self.CELL), round(y / self.CELL))
+            self.cells[key] = self.cells.get(key, 0) + 1
+
+    def static(self, point):
+        cx, cy = round(point[0] / self.CELL), round(point[1] / self.CELL)
+        seen = max(self.cells.get((cx + dx, cy + dy), 0) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+        return seen > self.SHARE * max(1, self.frames)
+
+
 @dataclass
 class Tag:
     start: float  # s, first seen
     end: float  # s, last seen
     first: tuple  # (px, py) where it appeared
-    last: tuple  # (px, py) where it was last seen: the drop spot
+    last: tuple  # (px, py) where it was last seen
+    path: list = field(default_factory=list)  # every (px, py) it was seen at
+
+    @property
+    def spot(self):
+        """The drop spot: the median of its last 5 positions (a dragged tag rests there; a fading one breaks up)."""
+        return tuple(float(v) for v in np.median(np.array((self.path or [self.last])[-5:]), 0))
 
 
 class TagTracker:
@@ -73,8 +104,9 @@ class TagTracker:
             if near:
                 g = min(near, key=lambda g: abs(g.last[0] - p[0]) + abs(g.last[1] - p[1]))
                 g.end, g.last = t, p
+                g.path.append(p)
             else:
-                self.live.append(Tag(t, t, p, p))
+                self.live.append(Tag(t, t, p, p, [p]))
         done = [g for g in self.live if t - g.end > GAP]
         self.live = [g for g in self.live if t - g.end <= GAP]
         return [g for g in done if MIN_SECONDS <= g.end - g.start <= MAX_SECONDS]
