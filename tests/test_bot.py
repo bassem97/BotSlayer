@@ -9,6 +9,7 @@ from bot.brain import Play, RuleBrain, base, legal, load_cards
 from bot.eyes import Eyes, State
 from bot.hands import Hands, parse_size
 from bot.loop import Loop
+from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame
 
 
@@ -56,12 +57,48 @@ def test_eyes_needs_the_elixir_drop_for_a_battle():
     assert Eyes(CFG, FakeDetector([None]), {}).read(synth_frame()).screen == "other"
 
 
+def enemy_markers(frame, arena_points):
+    """Draw an enemy troop's red health bar at each arena-normalized point."""
+    arena = ArenaCalibration(CFG["arena"])
+    for ax, ay in arena_points:
+        x, y = arena.to_pixels(ax, ay, frame.shape)
+        frame[y - 2:y + 2, x - 5:x + 5] = (40, 30, 230)  # red (BGR)
+    return frame
+
+
+def test_eyes_sees_enemy_troops_on_our_half():
+    eyes = Eyes(CFG, FakeDetector(["Knight"]), {})
+    s = eyes.read(enemy_markers(synth_frame(), [(4.5 / 18, 22.5 / 32)]))  # centre of tile (4, 22)
+    assert s.threats == [(4, 23, 1)], s.threats  # the troop stands a tile below its bar
+    swarm = [(0.7 + dx, 0.6 + dy) for dx in (0, 0.03, 0.06) for dy in (0, 0.03)]
+    s = eyes.read(enemy_markers(synth_frame(), swarm + [(0.3, 0.2)]))  # (0.3, 0.2) is on their half: ignored
+    assert len(s.threats) == 1 and s.threats[0][2] == 6, s.threats
+    assert eyes.read(synth_frame()).threats == []
+
+
 CARDS = load_cards()
 STARTER = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
 
 
-def battle(hand, elixir):
-    return State("battle", hand=hand, elixir=elixir)
+def battle(hand, elixir, threats=()):
+    return State("battle", hand=hand, elixir=elixir, threats=list(threats))
+
+
+def test_rule_brain_defends_before_anything_else():
+    brain = RuleBrain(CARDS)
+    p = brain.decide(battle(["Giant", "Knight", "Mini P.E.K.K.A", "Arrows"], 8.0, [(4, 22, 1)]), 0.0)
+    assert p == Play(2, (4, 24)), p  # Mini P.E.K.K.A in front of the attacker, not a Giant push
+    assert brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1)]), 1.0) is None  # 4 s gap
+    q = brain.decide(battle(["Giant", "Knight", "Archers", "Arrows"], 8.0, [(4, 22, 1)]), 5.0)
+    assert q == Play(1, (4, 24)), q  # still there after the gap: next defender
+
+
+def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
+    brain = RuleBrain(CARDS)
+    p = brain.decide(battle(["Knight", "Arrows", "Musketeer", "Giant"], 5.0, [(13, 20, 5), (4, 25, 1)]), 0.0)
+    assert p == Play(1, (13, 20)), p  # swarm: Arrows right on it (the other threat is nearer our king but single)
+    q = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(9, 15, 1)]), 0.0)
+    assert q == Play(0, (9, 17)), q  # an attacker on the bridge: meet it on our first row, never on the river
 
 
 def test_cards_table_has_the_starter_deck():
@@ -93,7 +130,9 @@ def test_rule_brain_plays_only_known_affordable_cards_on_legal_tiles():
     rng, brain = np.random.default_rng(0), RuleBrain(CARDS)
     for t in range(500):
         hand = [None if rng.random() < 0.2 else str(rng.choice(STARTER + ["Not A Card"])) for _ in range(4)]
-        s = battle(hand, float(rng.uniform(0, 10)))
+        threats = [(int(rng.integers(0, 18)), int(rng.integers(14, 32)), int(rng.integers(1, 8)))
+                   for _ in range(rng.integers(0, 3))]
+        s = battle(hand, float(rng.uniform(0, 10)), threats)
         if p := brain.decide(s, float(t)):
             card = hand[p.slot]
             assert card is not None and base(card) in CARDS, (hand, p)

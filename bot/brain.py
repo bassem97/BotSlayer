@@ -42,16 +42,21 @@ class RuleBrain:
     ENEMY_TOWER_ROW = 5
     TANKS = {"Giant"}
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
+    DEFENDERS = ("Mini P.E.K.K.A", "Knight", "Musketeer", "Archers", "Minions")  # best first
+    SWARM = 4  # enemy markers in one group worth a spell
+    DEFEND_GAP = 4.0  # s between defensive plays: let the last defender work
     OVERFLOW = 9.0  # elixir at which waiting wastes it
 
     def __init__(self, cards):
-        self.cards, self.lane, self.push_until = cards, 0, float("-inf")
+        self.cards, self.lane, self.push_until, self.defended_at = cards, 0, float("-inf"), float("-inf")
 
     def decide(self, state, t):
         if state.elixir is None:
             return None
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
+        if state.threats:  # under attack: defend, or keep the elixir for the next defence
+            return self._defend(state.threats, options, t)
         troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop" and c not in self.TANKS]
         x = self.LANES[self.lane]
         for i, c in options:
@@ -69,3 +74,23 @@ class RuleBrain:
             if spells:
                 return Play(spells[0][0], (x, self.ENEMY_TOWER_ROW))
         return None
+
+    def _defend(self, threats, options, t):
+        """Arrows (else Fireball) on the biggest swarm; otherwise the best defender 2 tiles in front of the attacker
+        nearest our king, never on the river. One play per DEFEND_GAP."""
+        if t - self.defended_at < self.DEFEND_GAP:
+            return None
+        slot = {}
+        for i, c in options:
+            slot.setdefault(c, i)
+        swarms = [th for th in threats if th[2] >= self.SWARM]
+        play = None
+        if swarms and (spell := next((s for s in ("Arrows", "Fireball") if s in slot), None)):
+            x, y, _ = max(swarms, key=lambda th: th[2])
+            play = Play(slot[spell], (x, y))
+        elif defender := next((d for d in self.DEFENDERS if d in slot), None):
+            x, y, _ = max(threats, key=lambda th: th[1])
+            play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
+        if play:
+            self.defended_at = t
+        return play
