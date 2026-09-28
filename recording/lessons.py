@@ -66,14 +66,15 @@ def placeable(card, tile, towers, cards):
 
 def match_tags(plays, tags):
     """Give each play the tag it made: one that started within [t - TAG_BEFORE, t + TAG_AFTER] of the moment its card
-    left the slot (a dragged card's tag appears as the drag starts, a tapped one's as it lands). Closest pairs first,
-    each tag and play used once: a play whose tag was missed doesn't take the next play's. Sets play["tag"]."""
-    pairs = sorted((abs(g.start - p["t"]), i, j) for i, p in enumerate(plays) for j, g in enumerate(tags)
+    left the slot (a dragged card's tag appears as the drag starts, a tapped one's as it lands). Tags seen with their
+    level line first (a lone white line may be a banner or a health bar), then closest in time; each tag and play used
+    once, so a play whose tag was missed doesn't take the next play's. Sets play["tag"]."""
+    pairs = sorted((not g.paired, abs(g.start - p["t"]), i, j) for i, p in enumerate(plays) for j, g in enumerate(tags)
                    if p["t"] - TAG_BEFORE <= g.start <= p["t"] + TAG_AFTER)
     for p in plays:
         p["tag"] = None
     used = set()
-    for _, i, j in pairs:
+    for _, _, i, j in pairs:
         if plays[i]["tag"] is None and j not in used:
             plays[i]["tag"] = tags[j]
             used.add(j)
@@ -144,7 +145,8 @@ def extract(clip, detector, out_root, cards):
             out.write(json.dumps({
                 "kind": "play" if "card" in s else "wait", "t": round(s["t"], 2), "t_battle": round(s["t"] - start, 2),
                 "card": s.get("card"), "slot": s.get("slot"), "tile": tag and tag_tile(*tag.spot, shape, arena),
-                "tag": tag and [round(tag.start, 2), round(tag.end, 2), round(tag.spot[0]), round(tag.spot[1])],
+                "tag": tag and [round(tag.start, 2), round(tag.end, 2), round(tag.spot[0]), round(tag.spot[1]),
+                                int(tag.paired)],
                 "hand": s["hand"], "next": s["next"], "elixir": s["elixir"], "towers": s["towers"],
                 "img": f"img/{n:04d}.jpg"}) + "\n")
     part.rename(done)

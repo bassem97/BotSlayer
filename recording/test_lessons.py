@@ -67,6 +67,7 @@ def test_a_clip_gives_its_play_with_the_tile_and_waits_around_it():
             p = plays[0]
             assert (p["card"], p["slot"], p["tile"]) == ("Knight", 1, [9, 22]), p
             assert abs(p["tag"][0] - 20.0) < 0.05 and abs(p["tag"][1] - 21.1) < 0.05, p["tag"]  # tag start, end
+            assert p["tag"][4] == 1, p["tag"]  # seen with its level line
             assert p["hand"] == HAND[:4] and p["next"] == "Minions", p  # what they saw: the Knight still in hand
             assert 5.5 <= p["elixir"] <= 6.5 and 19.8 <= p["t_battle"] <= 20.0, p  # when the Knight left the slot
             assert cv2.imread(str(out / clip.stem / p["img"])).shape == (256, 144, 3)
@@ -111,9 +112,11 @@ def test_quick_plays_get_their_own_tags_and_a_play_without_one_gets_none():
     a, b = Tag(10.1, 11.3, (100, 300), (100, 300)), Tag(10.7, 11.9, (400, 300), (400, 300))
     drag = Tag(40.0, 42.5, (200, 500), (260, 380))  # dragged for 1.5 s, then left at the drop spot for 1 s
     late = Tag(51.2, 52.4, (300, 300), (300, 300))  # the tag of the play at 51.2; the one at 50.0 left none
-    plays = [{"t": 10.0}, {"t": 10.6}, {"t": 30.0}, {"t": 40.0}, {"t": 50.0}, {"t": 51.2}]  # when cards left slots
-    match_tags(plays, [b, drag, late, a])
-    assert [p["tag"] for p in plays] == [a, b, None, drag, None, late], [p["tag"] for p in plays]
+    banner = Tag(60.0, 61.0, (270, 200), (270, 200), paired=False)  # a lone line closer in time than the real tag
+    real = Tag(60.2, 61.4, (100, 500), (100, 500), paired=True)
+    plays = [{"t": 10.0}, {"t": 10.6}, {"t": 30.0}, {"t": 40.0}, {"t": 50.0}, {"t": 51.2}, {"t": 60.0}]
+    match_tags(plays, [b, drag, late, a, banner, real])
+    assert [p["tag"] for p in plays] == [a, b, None, drag, None, late, real], [p["tag"] for p in plays]
 
 
 if __name__ == "__main__":

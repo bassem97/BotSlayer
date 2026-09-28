@@ -36,12 +36,13 @@ def cell(clip, lesson):
     x1, y1 = arena.to_pixels(x / COLS, y / ROWS, f.shape)
     x2, y2 = arena.to_pixels((x + 1) / COLS, (y + 1) / ROWS, f.shape)
     cv2.rectangle(f, (x1, y1), (x2, y2), (0, 0, 255), 2)
-    cv2.circle(f, tuple(lesson["tag"][2:]), 6, (0, 255, 255), 2)
+    cv2.circle(f, tuple(lesson["tag"][2:4]), 6, (0, 255, 255), 2)
     cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 - CELL // 4  # the tag sits ~2.7 tiles above: keep both in view
     pad = cv2.copyMakeBorder(f, CELL, CELL, CELL, CELL, cv2.BORDER_CONSTANT)
     out = pad[cy + CELL // 2:cy + CELL // 2 + CELL, cx + CELL // 2:cx + CELL // 2 + CELL]
     label = np.zeros((20, CELL, 3), np.uint8)
-    cv2.putText(label, f"{lesson['card']} {tuple(lesson['tile'])}"[:30], (3, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
+    lone = "" if lesson["tag"][4] else " *"  # * = tag seen without its level line
+    cv2.putText(label, f"{lesson['card']} {tuple(lesson['tile'])}{lone}"[:30], (3, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
                 (255, 255, 255), 1, cv2.LINE_AA)
     return np.vstack([out, label])
 
