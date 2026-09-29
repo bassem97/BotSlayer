@@ -53,9 +53,9 @@ def test_the_check_scores_found_side_and_name_at_the_tile_on_val_matches_only():
 
 
 class FakeDetector:
-    """A deploy clock at the tile for the first play's looks, then nothing: the second play never landed."""
+    """A deploy clock at the tile for the first `looks` calls, then nothing."""
 
-    def __init__(self, at, looks=6):
+    def __init__(self, at, looks=2):
         import numpy as np
         import supervision as sv
         from bot.units import DATASET_SIZE
@@ -90,10 +90,10 @@ def test_a_refused_play_retried_next_to_it_does_not_count_as_landed_on_the_retry
              {"frame": 5, "t": 0.5, "slot": 0, "card": "Knight", "tile": [3, 18], "elixir": 9.0}]  # retried a tile off
     with tempfile.TemporaryDirectory() as d:
         write_match(d, VAL, plays)
-        det = FakeDetector(tile_in_view((3, 17), ARENA), looks=7)  # the clock from the retry on: 1 + 6 looks, then gone
+        det = FakeDetector(tile_in_view((3, 17), ARENA), looks=3)  # a clock at the first three looks
         m = check(d, FakeUnits([Unit("Knight", 3, 18, True, False, False)]), ARENA, detector=det)
         assert m["n"] == 2 and m["landed"] == 0.5, m  # the retry landed; the first play never did
-        assert det.calls == 8, det.calls  # the first play looked once: its window ended where the retry could clock
+        assert det.calls == 3, det.calls  # the first play looked once: its window ended where the retry could clock
 
 
 if __name__ == "__main__":

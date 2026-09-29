@@ -1,12 +1,14 @@
 """Labelled frames of our own troops from the bot's matches, for a fine-tune of the unit detector on BlueStacks.
 Every play the bot makes is logged (data/bot_matches/bot_<time>.jsonl: frame, card, tile). The taps land about
-1.5 s after that frame, the game then shows a deploy clock on the tile for about 1.5 s, and the troop appears the
-moment the clock goes: that frame is labelled. Our card is the unit standing on the clock's spot then (its feet
-there: a box's centre sits above the feet), with the detector's box and the card's class, or, when the detector
-missed a single-unit card, a box of the dataset's median size standing on the spot; a missed multi-unit card gets
-no frame (it would teach the troops as background). A play with no clock never landed: no label. The detector's
-other confident boxes keep their own class, so a fine-tune forgets nothing. Frames are the live view crop
-(bot.units.view), so training sees what the live eyes see.
+1.5 s after that frame, the game then shows a deploy clock on the tile for about 1.5 s, and the troop lands on it
+at once and stands there, still, until the clock goes (then it walks off: the first frame without the clock had it
+a tile away). The second look in a row with the clock is labelled. Our card is the unit standing on the clock's
+spot (its feet there: a box's centre sits above the feet), with the detector's box and the card's class, or, when
+the detector missed a single-unit card, a box of the dataset's median size standing on the spot; a multi-unit
+card with fewer than two boxes there gets no frame (one box is a bystander, most likely; none would teach the
+troops as background). A play with no clock never landed: no label. The detector's other confident boxes keep
+their own class, so a fine-tune forgets nothing. Frames are the live view crop (bot.units.view), so training sees
+what the live eyes see.
 
     python -m recording.bluestacks_units                 # data/bot_matches -> data/datasets/units_bs (+ sheet.png)
     python -m recording.bluestacks_units --weights models/units/best.pt --out data/datasets/units_bs
@@ -101,13 +103,14 @@ def last_lag(plays, i):
 
 
 def spawn_frame(cap, frame, at, detector, arena=None, until=CLOCK_TO):
-    """The frame where the card played at `at` (logged at `frame`) has just spawned: the first, CLOCK_FROM to
-    `until` frames later, without a deploy clock near the tile after one was seen. The clock proves the tap landed
-    and marks the deploy point. -> (frames after `frame`, the detections there, the clock's last spot), or None:
-    no clock (the tap didn't land), it never left within the window, or the recording ended."""
+    """The frame where the card played at `at` (logged at `frame`) stands just spawned: the second look in a row,
+    CLOCK_FROM to `until` frames later, with a deploy clock near the tile (the troop lands at the first look and
+    stands over its clock until the clock goes; the first frame without the clock had it a tile away). The clock
+    proves the tap landed and marks the deploy point. -> (frames after `frame`, the detections there, the clock's
+    spot), or None: no clock twice in a row (the tap didn't land, or a flicker), or the recording ended."""
     global _arena
     arena = arena or _arena or (_arena := ArenaCalibration(load_settings(BLUESTACKS)["arena"]))
-    spot = None
+    seen = False
     for lag in range(CLOCK_FROM, until + 1, STEP):
         cap.set(cv2.CAP_PROP_POS_FRAMES, frame + lag)
         ok, f = cap.read()
@@ -115,23 +118,23 @@ def spawn_frame(cap, frame, at, detector, arena=None, until=CLOCK_TO):
             return None
         boxes = detections(view(cv2.resize(f, (540, 960)), arena), detector)
         clocks = [b for b in _near(boxes, at, (1.5 / COLS, 1.5 / ROWS)) if b[4] == "clock"]
-        if spot and not clocks:
-            return lag, boxes, spot
-        if clocks:
-            spot = min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2]
+        if clocks and seen:
+            return lag, boxes, min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2]
+        seen = bool(clocks)
     return None
 
 
 def label_spawn(at, cls, boxes, ids):
     """Labels (class id, cx, cy, w, h) for the spawn frame: the unit-class boxes standing on `at` (NEAR, by their
     feet) are our card's units, nearest first, at most as many as it spawns; a single unit the detector missed gets
-    its spawn box, two or more missed give no labels at all (no frame). Every other box at PSEUDO_CONF+ keeps its
-    class, unless it overlaps one of ours (the same troop seen twice)."""
+    its spawn box; a multi-unit card with fewer than two boxes there gives no labels at all (no frame: one box is a
+    bystander, most likely). Every other box at PSEUDO_CONF+ keeps its class, unless it overlaps one of ours (the
+    same troop seen twice)."""
     near = sorted((b for b in boxes if b[4] not in NOT_A_UNIT and all(d <= r for d, r in zip(_stands(b, at), NEAR))),
                   key=lambda b: sum(_stands(b, at)))[:UNITS[cls]]
-    ours = [(ids[cls], *b[:4]) for b in near] or ([(ids[cls], *spawn_box(cls, at))] if UNITS[cls] == 1 else [])
-    if not ours:
+    if UNITS[cls] > 1 and len(near) < 2:
         return []
+    ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at))]
     return ours + [(ids[b[4]], *b[:4]) for b in boxes if b not in near and b[5] >= PSEUDO_CONF
                    and not any(_iou(b, o[1:]) >= OVERLAP for o in ours)]
 

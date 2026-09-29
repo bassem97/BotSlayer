@@ -77,6 +77,8 @@ def test_our_card_is_the_unit_standing_on_the_spot_by_its_feet():
     assert label_spawn(at, "knight", [low], IDS) == [(IDS["knight"], *spawn_box("knight", at))]  # one troop, one box
     assert label_spawn(at, "archer", [], IDS) == []  # two archers the detector missed: nothing to box, no frame
     assert label_spawn(at, "archer", [stand], IDS) == []  # a bystander only: the same
+    one = [(0.5, 0.48, 0.05, 0.04, "skeleton", 0.9)]  # one box on the spot for a pair: a bystander, most likely
+    assert label_spawn(at, "archer", one, IDS) == []
     pair = [(0.48, 0.48, 0.05, 0.04, "skeleton", 0.3), (0.52, 0.48, 0.05, 0.04, "giant", 0.3)]
     assert [l[0] for l in label_spawn(at, "archer", pair, IDS)] == [IDS["archer"]] * 2  # whatever it called them
     three = [(0.48, 0.48, 0.05, 0.04, "skeleton", 0.6), (0.52, 0.48, 0.05, 0.04, "giant", 0.6),
@@ -85,21 +87,20 @@ def test_our_card_is_the_unit_standing_on_the_spot_by_its_feet():
     assert len(labels) == 3 and [l[0] for l in labels].count(IDS["knight"]) == 1  # the nearest; the others, sure, stay
 
 
-def test_the_spawn_frame_is_the_first_without_the_deploy_clock_after_one_was_seen():
+def test_the_spawn_frame_is_the_second_look_in_a_row_with_the_deploy_clock():
     at = (0.5, 0.5)
     with tempfile.TemporaryDirectory() as d:
         write_match(d, "m", [])
         cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
-        looks = len(range(CLOCK_FROM, 31, STEP))  # the clock at the tile from +1.5 s to +3.0 s: 6 looks
         clock = (0.51, 0.49, 0.05, 0.05, "clock", 0.9)  # a little off the tile: the exact deploy point
-        lag, after, spot = spawn_frame(cap, 2, at, FakeDetector([[clock]] * looks))
-        assert lag == 33 and after == [] and spot == (0.51, 0.49), (lag, after, spot)
+        lag, boxes, spot = spawn_frame(cap, 2, at, FakeDetector([[clock]] * 6))
+        assert lag == CLOCK_FROM + STEP and boxes == [clock] and spot == (0.51, 0.49), (lag, boxes, spot)
         far = (0.56, 0.46, 0.05, 0.05, "clock", 0.95)  # another clock a tile off, surer: the nearer one is ours
-        assert spawn_frame(cap, 2, at, FakeDetector([[far, clock]] * looks))[2] == (0.51, 0.49)
+        assert spawn_frame(cap, 2, at, FakeDetector([[far, clock]] * 2))[2] == (0.51, 0.49)
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock], [], [clock], [clock]]))[0] == 24  # a flicker: not yet
         assert spawn_frame(cap, 2, at, FakeDetector()) is None  # no clock ever: the tap did not land, or a miss
-        every = len(range(CLOCK_FROM, CLOCK_TO + 1, STEP))
-        assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * every)) is None  # never left: no spawn to label
-        assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * looks), until=30) is None  # not gone in the window
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock]])) is None  # seen once only
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * 6), until=CLOCK_FROM) is None  # one look allowed
         assert spawn_frame(cap, 50, at, FakeDetector()) is None  # past the end of the recording
         cap.release()  # Windows will not delete the temp video while it is open
 
@@ -131,19 +132,20 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
         out = Path(d) / "units_bs"
         at = tile_in_view((3, 17), ARENA)
         clock = (*at, 0.05, 0.05, "clock", 0.9)
-        det = FakeDetector([[clock]] * 8)  # the first Knight: 2 looks, the clock stays; the retry: 6 looks, then gone
+        det = FakeDetector([[], []] + [[clock]] * 2)  # the first Knight: 2 looks, no clock; the retry: its clock twice
         got = build(d, out, det, ARENA, say=lambda m: None)
         assert got["skipped"] == ["bot_20260929_000003"], got
-        assert got["train"] + got["val"] == 1 and det.calls == 9, (got, det.calls)  # the retry, at its spawn frame
+        assert got["train"] + got["val"] == 1 and det.calls == 4, (got, det.calls)  # the retry, at its spawn frame
         assert got["cards"] == {"knight": 1} and not got["unboxed"], got
         split = "val" if got["val"] else "train"
         img, = (out / "images" / split).glob("*.jpg")
-        assert img.stem == "bot_20260929_000001_39"  # logged at 6, the clock gone at +33
-        line, = (out / "labels" / split / f"{img.stem}.txt").read_text().splitlines()
-        cls, *box = line.split()
-        assert int(cls) == 37 and len(box) == 4 and all(0 <= float(b) <= 1 for b in box), line
+        assert img.stem == "bot_20260929_000001_24"  # logged at 6, the clock seen at +15 and +18
+        ours, clock = (out / "labels" / split / f"{img.stem}.txt").read_text().splitlines()
+        cls, *box = ours.split()
+        assert int(cls) == 37 and len(box) == 4 and all(0 <= float(b) <= 1 for b in box), ours
         data = yaml.safe_load((out / "data.yaml").read_text())
         assert data["names"][37] == "knight" and len(data["train"]) == 3 and data["val"] == "images/val"
+        assert data["names"][int(clock.split()[0])] == "clock"  # still on the tile, kept as what it is
         assert cv2.imread(str(img)).shape[:2] == (896, 568)
         assert sheet(out, n=5).shape[2] == 3
         try:

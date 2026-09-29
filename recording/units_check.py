@@ -1,7 +1,7 @@
 """How a unit detector reads our own troops on BlueStacks: at each logged troop play of the matches held out from
 the fine-tune (recording.bluestacks_units.split_of), at the spawn and 0.6 s later, is there a unit within 2 tiles
-of the tile, read as ours, with the card's name? Only plays that landed count (a deploy clock seen at the tile,
-then gone): 39% of the logged plays never did (a refused tap), and are nobody's miss.
+of the tile, read as ours, with the card's name? Only plays that landed count (a deploy clock seen at the tile
+twice in a row): a quarter of the logged plays never did (a refused tap), and are nobody's miss.
 
     python -m recording.units_check                                                 # the settings' weights
     python -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt
