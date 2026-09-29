@@ -26,13 +26,15 @@ from recording.brain_data import read, split
 STARTER = {"Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"}
 
 
-def evaluate(lessons, predict):
+def evaluate(lessons, predict, only=None):
     """predict(lesson, force) -> (choice, tile): choice 0 = wait, 1-4 = hand slot as the lessons count them; tile
     (x, y) for the card it chose, or None. force: pick a card, never wait. play / wait: how often it played when the
     player played and waited when they waited (force off); card, card_tile1/2: with force on, the player's card and
-    a tile within 1 / 2 of theirs."""
+    a tile within 1 / 2 of theirs. only: a set of (clip, t): score those lessons alone (the rule brain's plays)."""
     n = Counter()
     for x in lessons:
+        if only is not None and (x["clip"], x["t"]) not in only:
+            continue
         choice, _ = predict(x, False)
         if x["kind"] == "wait":
             n["waits"] += 1
@@ -87,6 +89,8 @@ def rule(cards):
         key = (x["clip"], x["t"])
         if key not in said:  # asked once per lesson: a second decide() would move its timers
             said[key] = decide(x)
+            if said[key][0]:
+                predict.played.add(key)
         return said[key]
 
     def decide(x):
@@ -95,6 +99,7 @@ def rule(cards):
         p = brain.decide(State("battle", hand=list(x["hand"]), next_card=x["next"], elixir=x["elixir"], units=units,
                                threats=threats(units)), x["t_battle"])
         return (0, None) if p is None else (p.slot + 1, p.tile)
+    predict.played = set()  # the lessons it chose to play on: where it's compared with the learned brain
     return predict
 
 
@@ -107,17 +112,25 @@ def main():
     args = ap.parse_args()
     cards = load_cards()
     lessons = [x for x in read(args.plays) if split(x["clip"]) == args.split]
-    rows = {"learned": evaluate(lessons, learned(LearnedBrain(args.model, cards))),
-            "rule brain": evaluate(lessons, rule(cards)), "random legal": evaluate(lessons, random_legal(cards))}
+    brain, rule_brain = learned(LearnedBrain(args.model, cards)), rule(cards)
+    rows = {"learned": evaluate(lessons, brain), "rule brain": evaluate(lessons, rule_brain),
+            "random legal": evaluate(lessons, random_legal(cards))}
+    # the rule brain can't be made to pick a card, so it's compared where it did pick one
+    on_rule = {"learned": evaluate(lessons, brain, rule_brain.played),
+               "rule brain": evaluate(lessons, rule_brain, rule_brain.played)}
     keys = ("card", "card_tile1", "card_tile2", "starter_card", "starter_card_tile1", "play", "wait")
-    print(f"{args.split}: {rows['learned']['plays']} plays, {rows['learned']['waits']} waits")
-    print(f"{'':14s}" + "".join(f"{k:>20s}" for k in keys))
-    for name, m in rows.items():
-        print(f"{name:14s}" + "".join(f"{m[k]:>20.3f}" for k in keys))
-    ok = all(rows["learned"][k] > max(rows["rule brain"][k], rows["random legal"][k]) for k in ("card", "card_tile1"))
-    print("PASS: beats the rule brain and a random legal move" if ok else "FAIL: doesn't beat both baselines")
+    for title, table in ((f"{args.split}: {rows['learned']['plays']} plays, {rows['learned']['waits']} waits", rows),
+                         (f"on the {on_rule['rule brain']['plays']} plays where the rule brain played", on_rule)):
+        print(title)
+        print(f"{'':14s}" + "".join(f"{k:>20s}" for k in keys))
+        for name, m in table.items():
+            print(f"{name:14s}" + "".join(f"{m[k]:>20.3f}" for k in keys))
+    ok = all(rows["learned"][k] > rows["random legal"][k] and on_rule["learned"][k] > on_rule["rule brain"][k]
+             for k in ("card", "card_tile1"))
+    print("PASS: beats a random legal move, and the rule brain where it played" if ok
+          else "FAIL: doesn't beat both baselines")
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(json.dumps({"split": args.split, "pass": ok, **rows}, indent=2))
+    Path(args.out).write_text(json.dumps({"split": args.split, "pass": ok, **rows, "on_rule_plays": on_rule}, indent=2))
 
 
 if __name__ == "__main__":

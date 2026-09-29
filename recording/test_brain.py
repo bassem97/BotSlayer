@@ -57,15 +57,34 @@ def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_anothe
     assert minions["choice"] == 3 and minions["tile"] == -1  # a play without a tile still teaches the choice
 
 
-def test_a_play_read_just_before_its_elixir_arrived_keeps_its_slot_allowed():
-    # pros drag a card as the elixir comes in: 15% of plays read 1-2 elixir short of the card's cost. The played
-    # slot must stay open or its label sits under a masked logit and the loss explodes (seen: val loss 1e8)
-    x = lesson("play", 2.0, ["Knight", "Giant", "Minions", "Cannon"], 2.0, "Giant", 2, [4, 27])  # Giant costs 5
-    x["clip"] = "C_m01"
-    vocab = build_vocab([x])
-    item = Examples([x], Encoder(vocab, CARDS), CARDS)[0]
-    assert list(item["playable"]) == [False, True, False, False], item["playable"]  # only the played slot opens
-    assert item["tile_mask"][27, 4]
+def test_every_slot_gets_the_same_elixir_slack_in_training_and_misreads_are_dropped():
+    # pros drag a card as the elixir comes in: 15% of plays read 1-2 elixir short of the card's cost. Every slot gets
+    # the same 2 elixir of slack (opening only the played one would leak the answer); a play more than 2 short is a
+    # misread and is left out, so no label ever sits under a masked logit (seen: val loss 1e8)
+    hand = ["Knight", "Giant", "Minions", "Golem"]  # 3, 5, 3, 8 elixir
+    short = lesson("play", 2.0, hand, 3.2, "Giant", 2, [4, 27])  # 1.8 short
+    misread = lesson("play", 3.0, hand, 3.2, "Golem", 4, [9, 30])  # 4.8 short
+    for x in (short, misread):
+        x["clip"] = "C_m01"
+    vocab = build_vocab([short, misread])
+    ex = Examples([short, misread], Encoder(vocab, CARDS), CARDS)
+    assert len(ex) == 1, len(ex)  # the Golem play: dropped
+    assert list(ex[0]["playable"]) == [True, True, True, False], ex[0]["playable"]  # Giant in reach, Golem not
+    assert Encoder(vocab, CARDS).encode(hand, None, 3.2, 1.0, {}, [])["playable"][1] == False  # noqa: E712 live: strict
+
+
+def test_training_hides_the_towers_on_part_of_the_examples_the_live_bot_cannot_read_them_yet():
+    down = {"enemy_left": "destroyed", "enemy_king": "up", "enemy_right": "up", "friendly_left": "up",
+            "friendly_king": "up", "friendly_right": "up"}
+    lessons = []
+    for i in range(200):
+        x = lesson("play", float(i), ["Knight", "Giant", "Minions", "Cannon"], 9.0, "Knight", 1, [4, 12])
+        x["towers"], x["clip"] = down, "C_m01"  # a pocket play: only legal because enemy_left is down
+        lessons.append(x)
+    ex = Examples(lessons, Encoder(build_vocab(lessons), CARDS), CARDS)
+    hidden = sum(ex[i]["scalars"][3] == 0.5 for i in range(len(ex)))  # enemy_left read as "not known"
+    assert 0.3 * len(ex) < hidden < 0.5 * len(ex), hidden
+    assert all(ex[i]["tile_mask"][12, 4] for i in range(len(ex)))  # the mask still knows the pocket is open
 
 
 def test_training_learns_when_to_wait_and_where_the_giant_goes():
@@ -104,6 +123,20 @@ def test_offline_test_scores_a_perfect_player_a_random_one_and_the_rule_brain():
     for predict in (random_legal(CARDS), rule(CARDS)):
         m = evaluate(lessons, predict)
         assert 0.0 <= m["card"] <= 1.0 and m["plays"] == 2 and m["waits"] == 1, m
+
+
+def test_the_rule_brain_is_compared_on_the_plays_where_it_played():
+    hand = ["Knight", "Giant", "Minions", "Arrows"]
+    lessons = [lesson("play", 2.0, hand, 9.0, "Giant", 2, [3, 27]),
+               lesson("play", 3.0, hand, 9.0, "Knight", 1, [4, 22])]
+    for x in lessons:
+        x["clip"] = "C_m01"
+    only = {("C_m01", 3.0)}  # the plays the rule brain made
+    m = evaluate(lessons, lambda x, force: (x["slot"], tuple(x["tile"])), only=only)
+    assert m["plays"] == 1 and m["card"] == 1.0, m  # scored on that play alone
+    predict = rule(CARDS)
+    evaluate(lessons, predict)
+    assert predict.played <= {(x["clip"], x["t"]) for x in lessons}  # which lessons it chose to play on
 
 
 if __name__ == "__main__":

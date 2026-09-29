@@ -11,6 +11,10 @@ from torch.utils.data import Dataset
 from bot.brain import COLS
 from recording.lessons import legal_tiles
 
+ELIXIR_SLACK = 2.0  # 15% of plays are read 1-2 elixir short (pros drag as it comes in); more than this: a misread
+HIDE_TOWERS = 40  # % of examples whose towers the net doesn't see: the live eyes don't read towers yet (all "not
+# known" live), so that input must be one it trained on. The tile mask still uses the real towers.
+
 
 def read(root):
     """Every lesson of every finished clip under root, each with its "clip", by clip then time. A folder still named
@@ -42,22 +46,27 @@ def build_vocab(lessons):
 class Examples(Dataset):
     def __init__(self, lessons, encoder, cards):
         self.enc, self.cards = encoder, cards
-        self.lessons = [x for x in lessons if x["kind"] == "wait" or x["hand"][x["slot"] - 1] == x["card"]]
+        self.lessons = [x for x in lessons if x["kind"] == "wait" or (
+            x["hand"][x["slot"] - 1] == x["card"] and self._reach(x))]
+
+    def _reach(self, x):
+        cost = self.enc.cost(x["card"])
+        return x["elixir"] is None or cost is None or cost <= x["elixir"] + ELIXIR_SLACK
 
     def __len__(self):
         return len(self.lessons)
 
     def __getitem__(self, i):
         x = self.lessons[i]
-        item = self.enc.encode(x["hand"], x["next"], x["elixir"], x["t_battle"], x["towers"], x["units"])
+        hide = (i * 2654435761) % 100 < HIDE_TOWERS  # fixed per example, spread over the index
+        item = self.enc.encode(x["hand"], x["next"], x["elixir"], x["t_battle"], {} if hide else x["towers"],
+                               x["units"], ELIXIR_SLACK)
         play = x["kind"] == "play"
         item["card"] = self.enc.token(x["card"]) if play else 0
         item["choice"] = x["slot"] if play else 0
         item["tile"] = x["tile"][1] * COLS + x["tile"][0] if play and x["tile"] else -1
         item["tile_mask"] = legal_tiles(x["card"], x["towers"], self.cards) if play else np.ones_like(
             item["planes"][0], bool)
-        if play:  # what the player did was allowed: a label under a masked logit would blow the loss up (1e8 seen)
-            item["playable"][x["slot"] - 1] = True  # 15% of plays read 1-2 elixir short: pros drag as it comes in
-            if x["tile"]:
-                item["tile_mask"][x["tile"][1], x["tile"][0]] = True
+        if play and x["tile"]:  # a label under a masked logit would blow the loss up (1e8 seen)
+            item["tile_mask"][x["tile"][1], x["tile"][0]] = True
         return item

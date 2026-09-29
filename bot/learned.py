@@ -32,7 +32,9 @@ class Encoder:
     def cost(self, name):
         return self.cards.get(base(name), (None,))[0] if name else None
 
-    def encode(self, hand, next_card, elixir, t_battle, towers, units):
+    def encode(self, hand, next_card, elixir, t_battle, towers, units, slack=0.0):
+        """slack: elixir a card may still be short and count as playable (training: the elixir is read as a pro
+        starts dragging; live: 0)."""
         planes = np.zeros((PLANES, ROWS, COLS), np.float32)
         theirs = np.zeros(len(self.vocab), np.float32)
         for name, x, y, ours in units:
@@ -54,7 +56,7 @@ class Encoder:
                 "theirs": theirs,
                 "slots": np.array([self.token(c) for c in hand] + [self.token(next_card)], np.int64),
                 "costs": np.array([(c or 0) / 10 for c in costs], np.float32),
-                "playable": np.array([c is not None and (elixir is None or k is None or k <= elixir)
+                "playable": np.array([c is not None and (elixir is None or k is None or k <= elixir + slack)
                                       for c, k in zip(hand, costs)], bool)}
 
 
