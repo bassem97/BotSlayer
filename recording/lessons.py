@@ -44,7 +44,7 @@ SKIP = {"settings_videoplayback.yaml", "settings_Nicolau_Teixeira.yaml"}  # elix
 IMG = (144, 256)  # stored arena image, w x h
 MIN_CLIP = 30.0  # s: shorter clips are look-alike screens the bot saved, not matches
 OWN_ROWS, POCKET_ROWS = 16, 10  # first row a troop may go: our half (a row of slack for tags); a fallen tower's pocket
-KING = (range(7, 11), range(26, 30))  # our king tower's tiles: nothing goes there
+KING = (range(7, 11), range(26, 32))  # our king tower's tiles and the wall behind it (rows 30-31): nothing goes there
 ANYWHERE = {"Miner", "Goblin Drill"}  # troops and buildings that deploy on any tile
 
 

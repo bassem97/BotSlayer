@@ -106,6 +106,30 @@ def test_it_plays_when_playing_at_all_is_likely_not_only_when_one_card_beats_wai
     assert brain.choose(hand, None, 9.0, 60.0, {}, [], force=True) is not None
 
 
+def test_a_refused_tile_is_not_tapped_again_that_battle():
+    # live 2026-09-29: the net tapped a tile the game refused, and again every second for the whole match (the
+    # card stayed in its slot, the elixir at 10). A landed card leaves its slot: the same card still there a moment
+    # after a play means the tile was refused, so it is masked until the next battle
+    with tempfile.TemporaryDirectory() as d:
+        net = BrainNet(len(VOCAB))
+        torch.nn.init.constant_(net.wait.bias, -100.0)  # always plays
+        save(net, VOCAB, Path(d) / "brain.pt")
+        brain = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    hand = ["Knight", "Giant", "Minions", "Cannon"]
+    brain.new_battle(0.0)
+    first = brain.decide(State("battle", hand=hand, elixir=10.0), 1.0)
+    again = brain.decide(State("battle", hand=hand, elixir=10.0), 2.5)  # the Knight is still in slot 1: refused
+    assert first is not None and again is not None and again.tile != first.tile, (first, again)
+    later = brain.decide(State("battle", hand=hand, elixir=10.0), 20.0)
+    assert later.tile != first.tile, later  # stays refused for the battle
+    brain.new_battle(100.0)
+    assert brain.decide(State("battle", hand=hand, elixir=10.0), 101.0).tile == first.tile  # a new battle forgets
+    brain.new_battle(200.0)
+    brain.decide(State("battle", hand=hand, elixir=10.0), 201.0)
+    moved = brain.decide(State("battle", hand=["Giant", "Minions", "Cannon", "Archers"], elixir=7.0), 202.5)
+    assert moved is not None and not brain.refused, brain.refused  # the Knight left its slot: it landed
+
+
 def test_the_loop_can_restart_the_battle_clock_between_quick_rematches():
     with tempfile.TemporaryDirectory() as d:
         save(BrainNet(len(VOCAB)), VOCAB, Path(d) / "brain.pt")

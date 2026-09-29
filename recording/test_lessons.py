@@ -136,6 +136,10 @@ def test_legal_tiles_is_placeable_on_every_tile():
             assert ok.shape == (ROWS, COLS), ok.shape
             assert all(ok[y, x] == placeable(card, (x, y), towers, CARDS)
                        for y in range(ROWS) for x in range(COLS)), (card, towers)
+    # the wall behind our king tower (rows 30-31, its columns) takes no card: the learned brain tapped (8, 31) 274
+    # times in five live matches (2026-09-29) and the game refused every one; (3, 27) behind a princess tower lands
+    assert not placeable("Knight", (8, 31), {}, CARDS) and not placeable("Knight", (9, 30), {}, CARDS)
+    assert placeable("Knight", (3, 27), {}, CARDS) and placeable("Fireball", (8, 31), {}, CARDS)
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

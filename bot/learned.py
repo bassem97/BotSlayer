@@ -123,6 +123,9 @@ class LearnedBrain:
     PLAY_FROM = 0.40  # P(play at all) from which it plays. Full-run net on the val split: it then plays on 62% of the
     # moments the pros played and waits on 68% of their waits (plays on 45% of moments, pros 42%); the argmax alone,
     # where one card must beat waiting, played on 8% and waited on 97%
+    REFUSED_AFTER, REFUSED_WITHIN = 1.0, 5.0  # s after a play: a card still in its slot means the game refused the
+    # tile (a landed card leaves its slot); the tile is masked for the rest of the battle. Live 2026-09-29: the net
+    # tapped the wall behind our king tower every second for whole matches, the elixir stuck at 10
 
     def __init__(self, path="models/brain/best.pt", cards=None):
         ck = torch.load(path, map_location="cpu", weights_only=False)
@@ -132,24 +135,35 @@ class LearnedBrain:
         self.net.load_state_dict(ck["model"])
         self.net.eval()
         self.start = self.last = None
+        self.refused, self.last_play = set(), None  # tiles the game refused this battle; (slot, card, tile, t)
 
     def new_battle(self, t):
         """The loop says when a battle starts (a Play Again rematch can come sooner than NEW_BATTLE)."""
         self.start = self.last = t
+        self.refused, self.last_play = set(), None
 
     def decide(self, state, t, force=False):
         if self.last is None or t - self.last > self.NEW_BATTLE:
             self.start = t
+            self.refused, self.last_play = set(), None
         self.last = t
-        return self.choose(state.hand, state.next_card, state.elixir, t - self.start,
+        if self.last_play and self.REFUSED_AFTER <= t - self.last_play[3] <= self.REFUSED_WITHIN:
+            slot, card, tile, _ = self.last_play
+            if state.hand[slot] == card:
+                self.refused.add(tile)
+            self.last_play = None
+        play = self.choose(state.hand, state.next_card, state.elixir, t - self.start,
                            getattr(state, "towers", None) or {}, [(u.name, u.x, u.y, u.ours) for u in state.units],
-                           force)
+                           force, self.refused)
+        if play:
+            self.last_play = (play.slot, state.hand[play.slot], play.tile, t)
+        return play
 
 
-    def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False):
+    def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False, refused=()):
         """-> Play, or None to wait: it plays its best card when playing at all is at least PLAY_FROM likely. force:
         the best card to play, never a wait (None only when no card can be played): the offline test scores the card
-        choice apart from the timing."""
+        choice apart from the timing. refused: tiles never to choose (the game refused them this battle)."""
         x = {k: torch.as_tensor(v)[None] for k, v in self.enc.encode(hand, next_card, elixir, t_battle, towers,
                                                                        units).items()}
         with torch.no_grad():
@@ -162,6 +176,8 @@ class LearnedBrain:
                 return None
             card = hand[c - 1]
             ok = strict_tiles(card, towers, self.cards)
+            for rx, ry in refused:
+                ok[ry, rx] = False
             if not ok.any():
                 return None
             _, tile = self.net(**x, card=torch.tensor([self.enc.token(card)]), tile_mask=torch.as_tensor(ok)[None])

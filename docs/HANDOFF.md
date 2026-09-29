@@ -139,6 +139,25 @@ card, 0.067 vs 0.078 card + tile): **mostly the metric, see "After Task 7" below
 itself (8.4% of the pros' plays): fixed after, see below. Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
 (plan Task 7 Step 4b), then M3.
 
+**2026-09-29, 18:45-19:30: the first live test of the three brains, 5 matches each (the user).**
+`giant-v2` 2-3, `hybrid-giant-v2` 3-2, `learned-giant` 0-5 (two of them 3-crown losses in about a minute).
+The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matches --deck <label>` say why:
+- **The learned brain's taps didn't land.** 30 taps a minute, one every 1.1 s (the loop's cooldown), the elixir
+  at 9.6 every time, the same card "played" up to 48 times: it tapped tile **(8, 31)**, the wall behind our king
+  tower, which the game refuses (274 of 277 taps there refused; rows 17-28 landed 29 of 36). The lessons carry
+  pro back placements at rows 30-31 (the tag sits ~2.7 tiles above the troop), the net learned that spot for
+  Archers, Musketeer and Knight, and the live mask only blocked the tower's rows 26-29. So it sat at full elixir
+  42% of the time, really landed 4 cards a minute, and lost its first tower at 44 s in every match. **The hybrid
+  hit the same wall** (six Archers taps at (8, 31) in its first seconds, five Musketeer taps at 125-130 s): its
+  wins came from the rule-placed defence.
+- **Fixed:** the king tower's tiles in `recording/lessons.py` now include the wall behind it (rows 30-31, cols
+  7-10), which every mask uses; and `LearnedBrain` remembers refused tiles: a card still in its slot 1-5 s after
+  a play means the game refused the tile (a landed card leaves its slot), and the tile is masked for the rest of
+  the battle (`REFUSED_AFTER`, `REFUSED_WITHIN`). On an empty board the net now sends Archers and Musketeer to the
+  back corner (1, 30) and troops to the bridge. **Not yet tested live: run `--brain learned` again** (watch first).
+- The rules and the hybrid played normally: 8 and 12 cards a minute (pros 11), landed at the bridge and behind
+  the princess towers. Ten matches can't separate 2-3 from 3-2; keep counting.
+
 **After Task 7 (17:00-17:30, the user out):**
 - **Timing is learned now.** The full-run net ranks play moments at AUC 0.697 on the val split (0.53 on a tenth of
   the data; a logistic on elixir, threats and time: 0.687; both averaged 0.703). It rarely played only because
