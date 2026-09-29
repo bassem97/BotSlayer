@@ -130,7 +130,7 @@ def test_hybrid_defends_on_the_rule_brains_tile_and_keeps_the_tank_killer():
     with tempfile.TemporaryDirectory() as d:
         learned = LearnedBrain(shy_brain(d), CARDS)
     hand = ["Knight", "Mini P.E.K.K.A", "Giant", "Minions"]
-    attacked = State("battle", hand=hand, elixir=4.0, threats=[(14, 20, 2, False, False)])
+    attacked = State("battle", hand=hand, elixir=3.0, threats=[(14, 20, 2, False, False)])  # 3: no Mini P.E.K.K.A
     p = Hybrid(Rules(Play(0, (14, 22))), learned).decide(attacked, 1.0)
     assert p.slot in (0, 3) and p.tile == (14, 22), p  # the net's card, in front of the attacker
     p = Hybrid(Rules(Play(1, (14, 21))), learned).decide(attacked, 2.0)

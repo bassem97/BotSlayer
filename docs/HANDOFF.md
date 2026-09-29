@@ -174,6 +174,18 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
   `data/bot_matches/counter_check.log`): our troops are seen on 41% of battle frames, on our half on 30%; the Giant
   would go to the bridge 1.4 times a match (wins 1.7, losses 1.1; never in 24 matches) and open from the back 0.8
   times. The plays don't change the recording, so these are chances, not what would have followed.
+- **Why towers fall early: looked at, no rule change.** The 45 s before the tower fell in the four latest early
+  losses (`data/bot_matches/_early/*.png`, `early.log`: the eyes, the bot's plays, what giant-v2 would decide) all
+  show the bot spending its elixir on the first small thing at the river (a Knight or Musketeer on a lone troop,
+  Arrows on every group), then holding 0-2 elixir when the real push came a few seconds later; in one match it had
+  8 elixir and no threat on our half while three level-5 troops massed behind the enemy king, and attacked. A rule
+  "a lone non-tank troop before row 19 is the tower's job" was tried and **dropped**: pros play on 53% of the
+  moments with one lone enemy troop at the bridge, the same as any other moment (54%), at every elixir level, with
+  the same card costs (a 3-4 elixir answer 48% of the time), and the rule cut the rule brain's starter-card
+  agreement on the test split from 0.147 to 0.109. What the losses really show is the level gap (their level-5
+  troops outlive our level-3/4 answers) and a deck with no 1-2 elixir card to answer cheaply with. Two levers
+  remain: the learned brain's card choice, and, with the unit detector seeing their half, holding the 8-elixir
+  opening while their push forms (one match's evidence, not done).
 - **The full run's lessons on the other channels are usable.** Two sheets of 50 Mohamed Light plays
   (`python -m recording.lesson_sheet --match Mohamed_Light --seed 0|1`, `data/plays/_gate/sheet_Mohamed_Light_*.png`),
   counted by eye: tiles 100/100, cards 89/100 (the older clips: 92). The misses are the card model, not the tags:
