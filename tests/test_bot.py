@@ -1,4 +1,5 @@
 """Checks for the bot's parts with fakes: no BlueStacks, no adb. Run: python -m tests.test_bot"""
+import json
 import tempfile
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from bot.brain import COLS, ROWS, LogBaitBrain, Play, RuleBrain, Threat, base, l
 from bot.eyes import WINNER, Eyes, State, read_winner
 from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enrich, threats as unit_threats
 from bot.hands import Hands, parse_size
-from bot.loop import Loop, Overlay, read_results
+from bot.loop import Loop, Overlay, Recorder, read_results
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame
 
@@ -426,6 +427,16 @@ def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
 def test_loop_plays_with_a_cooldown():
     hands, _, _ = drive([FIGHT] * 20)  # 2 s of battle
     assert [c[0] for c in hands.calls] == ["play", "play"], hands.calls
+
+
+def test_the_recorder_notes_each_play_with_its_frame():
+    with tempfile.TemporaryDirectory() as d:
+        rec = Recorder(Path(d))
+        drive([FIGHT] * 20, recorder=rec)  # 2 s of battle, a play every second
+        rec.close()
+        notes = [json.loads(line) for line in rec.last.with_suffix(".jsonl").read_text().splitlines()]
+    assert len(notes) == 2 and all(n["card"] == "Knight" and n["tile"] == [3, 27] and n["slot"] == 0 and
+                                   n["frame"] == round(n["t"] * 10) for n in notes), notes  # the frame it was seen on
 
 
 def test_watch_mode_never_taps():

@@ -19,6 +19,7 @@ screen saved to data/bot_matches/results/, and the win rate is printed after eve
 import argparse
 import csv
 import ctypes
+import json
 import time
 from datetime import datetime
 from pathlib import Path
@@ -72,17 +73,25 @@ def stats(path=RESULTS):
 
 
 class Recorder:
-    """Battles to MP4, 540x960 at 1/PERIOD fps, one file per battle."""
+    """Battles to MP4, 540x960 at 1/PERIOD fps, one file per battle. Each play the bot makes goes to a .jsonl of the
+    same name, with the frame it was decided on: our own troops on BlueStacks, labelled for the unit detector."""
 
     def __init__(self, folder=OUT):
-        self.folder, self.writer, self.last = Path(folder), None, None
+        self.folder, self.writer, self.last, self.frames = Path(folder), None, None, 0
 
     def write(self, frame):
         if self.writer is None:
             self.folder.mkdir(parents=True, exist_ok=True)
             path = self.last = self.folder / f"bot_{datetime.now():%Y%m%d_%H%M%S}.mp4"
             self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 1 / PERIOD, (540, 960))
+            self.frames = 0
         self.writer.write(cv2.resize(frame, (540, 960)))
+        self.frames += 1
+
+    def note(self, **play):
+        if self.writer is not None:
+            with open(self.last.with_suffix(".jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps({"frame": self.frames - 1, **play}) + "\n")
 
     def close(self):
         if self.writer is not None:
@@ -179,6 +188,9 @@ class Loop:
                 else:
                     self.hands.play(play)
                     self.say(f"played slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
+                    if self.recorder:
+                        self.recorder.note(t=round(now - self.battle_start, 2), slot=play.slot,
+                                           card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir)
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False
