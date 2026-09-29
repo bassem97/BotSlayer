@@ -123,7 +123,7 @@ the player saw, which card, which tile), then a model trains on them.
 ### Next steps, in order
 
 **Now (2026-09-29, 01:30):** the full lessons run is going in the background (`--jobs 5`, the user's choice; ~13 h;
-log `data/plays/full_run.log`, follow it with `Get-Content data\playsull_run.log -Wait -Tail 5`; it ends with `exit 0`
+log `data/plays/full_run.log`, follow it with `Get-Content data\plays\full_run.log -Wait -Tail 5`; it ends with `exit 0`
 and the summary). M2 part 2, the learned brain, is built and reviewed (plan `docs/superpowers/plans/2026-09-29-m2-brain.md`,
 Tasks 1-6 done; ledger `.superpowers/sdd/2026-09-29-m2-brain/progress.md`). When the run ends: plan Task 7 (train,
 offline test, record). A smoke on 5% of the data: it beats a random legal move and places cards better than the rule
