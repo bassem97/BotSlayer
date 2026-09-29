@@ -130,6 +130,36 @@ offline test, record). A smoke on 5% of the data: it beats a random legal move a
 brain, but picks the pro's card about as often as the rule brain (0.437 vs 0.449) and almost never decides to play by
 itself (timing from one snapshot is near chance): see the plan's M3 section.
 
+**2026-09-29, 02:00-03:00 (the user asleep until ~09:30):**
+- The full run restarted at 01:50 (the previous session had ended and killed it); ~8 clips/min, done ~14:45.
+- A provisional brain trained on the first ~400 clips (`models/brain/train_400clips.log`) went 1-2 live with
+  `--brain hybrid` (results under `hybrid-giant`); match 3 a 3-crown loss in a minute. Since then (commit 2a23bc8)
+  the hybrid keeps the rule brain's tile when defending; plan Task 7 Step 4b tests it again without that.
+- **Not a tile bug:** on the val clips the net's tile beats "each card's most used tile" (within 1: 13.3% vs 10.7%),
+  uses 95 tiles, and puts Archers at the back, Musketeer by the tower; Giant and Mini P.E.K.K.A go to the bridge
+  because pros put them there (Giant: 67% of its plays on rows 15-18).
+- **Timing:** the net's play-vs-wait AUC is 0.53; a 9-number logistic regression on inputs the net already has
+  (elixir, elixir >= 9, elixir over the cheapest card, their troops on our half, our and their unit counts, battle
+  time) gets 0.625 on the same val clips. Pros play more in double elixir (59-68% of moments after 2:00 vs ~37%),
+  with their troops on our half (45% -> 62%) and near full elixir (59% at 9-10). Training 30 epochs instead of 10
+  overfits from epoch 6 (26k examples): more data is the fix, the full run brings 18x. If the full-run model's
+  timing stays near 0.53, the logistic is the fallback "when" for the learned brain.
+- **The detector misnames our troops on BlueStacks** (match 3: our Giant read as Mighty Miner / Ice Golem, a Knight
+  as Hog Rider); positions and sides are mostly right, and their Giant was seen as a tank from 2:34. The eyes shrink
+  the frame to 540 wide before detecting and the arena is then blown up to 568, but that isn't it: the dataset's
+  val images squeezed the same way score the same (mAP50 0.952 sharp, 0.956 squeezed; `models/units/blur_check.log`).
+  It's how BlueStacks looks, so fine-tuning on BlueStacks frames is the fix (plan Task 4b).
+- Since commit 46a2c85 every play the bot makes is logged next to its recording (`bot_<time>.jsonl`: frame, time,
+  slot, card, tile, elixir): our own troops, labelled, for fine-tuning the detector on BlueStacks (plan Task 4b).
+- `models/brain/overnight.sh` (log `models/brain/overnight.log`) retrains at 08:45 on what the run has done
+  (`train_morning.log`, offline test `eval_morning.log`), and again when the run ends (`train_full.log`,
+  `eval_full.log`; plan Task 7 Steps 2-3). Each round overwrites `models/brain/best.pt`.
+- **Morning round (08:45, 3,511 clips): offline test PASS.** Test split, 13,919 plays: card 0.332 (rule brain 0.034,
+  random 0.255), card + tile within 1 0.066 (0.002, 0.006); val tile within 1 0.21 (0.13 on 400 clips). On the
+  1,423 plays the rule brain made: card 0.401 vs 0.337, card + tile 0.075 vs 0.022, **but on starter-deck cards the
+  rule brain is better: card 0.679 vs 0.382, card + tile 0.083 vs 0.065**. Expect the hybrid not to beat the Giant
+  rules yet on the deck the account plays.
+
 0. When the detector has trained: `python -m bot.loop --watch` on a live battle to check the boxes and sides by
    eye (draw them if watch mode doesn't yet), then a few matches with `--deck logbait`.
 1. ~~Redo the 68-clip pilot~~ Done 2026-09-29: pilot v6 gate PASS (tile 99/100, card 92/100; plan Task 4 Step 5). Keep the old pilot, don't delete it:
