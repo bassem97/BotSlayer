@@ -154,7 +154,14 @@ The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matche
   7-10), which every mask uses; and `LearnedBrain` remembers refused tiles: a card still in its slot 1-5 s after
   a play means the game refused the tile (a landed card leaves its slot), and the tile is masked for the rest of
   the battle (`REFUSED_AFTER`, `REFUSED_WITHIN`). On an empty board the net now sends Archers and Musketeer to the
-  back corner (1, 30) and troops to the bridge. **Not yet tested live: run `--brain learned` again** (watch first).
+  back corner (1, 30) and troops to the bridge.
+- **Tested live after the fix (19:42-19:52, run by Claude): `learned-giant` 3-0.** 8.3-8.5 cards a minute, a
+  play every 6-7.6 s at 7.2-7.5 elixir, at 10 only once in 73 plays; the refused-tile memory worked in the game
+  (a first tap at (11, 31) didn't land, the next went to (1, 30) and did). Habits: it tends to play the card that
+  just arrived (slot 4: 21, 5 and 15 of the plays) and rarely throws a spell (0-1 a match). All time: giant-v2 2-3,
+  hybrid-giant-v2 3-2, learned-giant 3-5 (the 5 losses are the broken run). An earlier attempt at 19:37 went
+  blind mid-match: the BlueStacks window was moved while the bot ran (client size read as 0x0), so the eyes got
+  no frames; keep the window still during a run.
 - The rules and the hybrid played normally: 8 and 12 cards a minute (pros 11), landed at the bridge and behind
   the princess towers. Ten matches can't separate 2-3 from 3-2; keep counting.
 
