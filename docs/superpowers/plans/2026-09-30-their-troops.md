@@ -208,9 +208,9 @@ In `main()`, after the sheet: `print("side crops:", sides(args.out, args.matches
 - [ ] **Step 5: Cut the real crops** (no match running)
 
 ```bash
-.venv/Scripts/python.exe -m recording.bluestacks_units --weights models/units/best.pt --out data/datasets/units_bs_sides > data/datasets/units_bs_sides.log 2>&1
+.venv/Scripts/python.exe -u -m recording.bluestacks_units --sides --weights models/units/best.pt --out data/datasets/units_bs > data/datasets/sides_bs.log 2>&1
 ```
-(a fresh `--out`: `build()` refuses an existing one; or add a `--sides-only` flag that skips the build when `--out` exists and only cuts the crops from it: the smaller change is the flag, take it.) Expected: `side crops: {'ours': ~570, 'theirs': N}` with N in the hundreds. Look at 20 of each by eye (a strip like the sheet): ours are our troops, theirs theirs. Record the counts here.
+(`--sides` cuts from the build in `--out` without building; `data/datasets/sides_bs` must be fresh.) Expected: `side crops: {'ours': ~570, 'theirs': N}` with N in the hundreds. Look at 20 of each by eye (a strip like the sheet): ours are our troops, theirs theirs. Record the counts here.
 
 - [ ] **Step 6: Commit**
 

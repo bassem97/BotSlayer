@@ -27,7 +27,8 @@ After every match it prints the result and the win rate (this run and all time).
 opponent's); `unknown` (a draw, or the screen was missed) is left out of the rate.
 
 Battles are saved to `data/bot_matches/`, each with the plays the bot made next to it (`bot_<time>.jsonl`: frame,
-time, slot, card, tile, elixir). Unknown screens between matches are never tapped: tap through them yourself when it
+time, slot, card, tile, elixir, and `theirs`: the opponent's elixir as the bot counts it from their deploy clocks,
+a ceiling; `--watch` shows it as `theirs<=`, and there every clock counts as theirs since the bot taps nothing). Unknown screens between matches are never tapped: tap through them yourself when it
 asks; their screenshots land in `data/bot_matches/unknown/` to be added to `bot/templates/screens.yaml`. Closing
 BlueStacks stops the run.
 
@@ -92,15 +93,17 @@ uv run python -m tests.test_smoke
    ```
    To label your own frames instead: `dataset_builder label-units` then `dataset_builder units`.
    On BlueStacks the dataset model misnames most troops (Knight as Ice Golem, Minions as Ice Golem). The bot's own
-   matches label them: every play it makes is logged with its tile, and the troop stands there once the deploy
-   clock goes.
+   matches label them: every play it makes is logged with its tile, and the troop stands still over its deploy
+   clock for a second and a half before it walks.
    ```bash
-   .venv/Scripts/python.exe -m recording.bluestacks_units                  # play logs -> data/datasets/units_bs (+ sheet.png to check by eye)
-   .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --project runs/units_bs --out models/units/bluestacks.pt --export ""
-   .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name
-   .venv/Scripts/python.exe -m src.training.train_cards --data data/datasets/sides_bs --model models/sides/best.pt --imgsz 48 --epochs 10 --project runs/sides_bs --out models/sides/bluestacks.pt --export ""   # the side model, on the crops bluestacks_units cut
+   .venv/Scripts/python.exe -m recording.bluestacks_units --weights models/units/best.pt --out data/datasets/units_bs   # play logs -> labelled frames (+ sheet.png to check by eye); a fresh folder
+   .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --keep last --project runs/units_bs --out models/units/bluestacks.pt --export ""
+   .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name at our plays, theirs at their deploys; the clocks from --reference (the dataset model) for every weights
+   .venv/Scripts/python.exe -m recording.bluestacks_units --sides --out data/datasets/units_bs   # side crops from that build: ours from our labels, theirs from their deploy clocks -> data/datasets/sides_bs
    ```
-   `settings_bluestacks.yaml` points at both `bluestacks.pt` files; the YouTube layouts keep the dataset models.
+   `settings_bluestacks.yaml` points at `bluestacks.pt` (the last epoch: the trainer's own pick goes by the
+   pseudo-labelled towers); the YouTube layouts keep the dataset model. The side model stays the dataset's: the
+   check only sees our own troops, so a side model fine-tuned on these frames cannot be judged by it yet.
 
 ## What needs data
 

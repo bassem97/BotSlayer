@@ -145,12 +145,60 @@ matches, mixed with the dataset, 15 epochs from `best.pt` -> `models/units/blues
 trainer's pick was chosen by the pseudo-labelled towers). On held-out matches (`recording/units_check.py`, plays
 that landed only: 39% of the logged plays never did): found 0.57 -> 0.60, read as ours 0.56 -> 0.68, named right
 0.48 -> 0.62, both 0.40 -> 0.53; the original dataset's val mAP50 0.945. Short of the plan's 0.70 gate, better on
-every count, so `settings_bluestacks.yaml` uses it (the YouTube layouts keep the dataset model). Next round when
-more matches are logged: Archers and Minions have 27 and 48 labels. The side model too (Task 5): `sides()` cuts
-48 px crops from the labelled frames (our cards' boxes as ours, boxes on their half as theirs: 1,267 / 5,591),
-`train_cards` 10 epochs from `models/sides/best.pt` -> `models/sides/bluestacks.pt` (val top-1 0.986); on the
-held-out matches our found troops read as ours 0.68 -> 0.87 (named right 0.62 as before, both 0.53 -> 0.62), so
-the BlueStacks settings use it as well.
+every count, so `settings_bluestacks.yaml` uses it (the YouTube layouts keep the dataset model).
+**Reviewed overnight (2026-09-30, the Opus review of the branch):** the labeller was wrong in ways the sheet could
+not show (box centres compared with the clock's spot, where the feet stand: most of our troops fell back to the
+guessed box, and 357 Archers/Minions frames were written with no box of ours, teaching them as background),
+`--lr0` was ignored under `optimizer=auto` (this fine-tune ran AdamW at 0.00005), a neighbouring play's clock could
+take over a search, and the side model had been judged on a measure that only saw our own troops. All fixed
+test-first (commits de17f68, eae3277, d9dcd33, d4daf0b): a unit is ours by its feet; the frame is the second look
+with the clock (the troop stands still over it; the first clock-free frame had it a tile away); a multi-unit card
+needs two boxes; a play's window ends before a neighbour's clock; `--lr0` names SGD and `--keep last` copies what
+ships; the check finds the clocks with one reference detector for every weights; the settings' side model went
+back to the dataset's. The rebuilt set (576 frames, 0 of 50 crops wrong by eye; Archers and Minions unboxed, the
+dataset model does not see them at the spot) retrained at SGD 0.002 scored **worse** on the fair check (484
+frames, the same for every model): last epoch found 0.46 / ours 0.63 / name 0.56 / both 0.50, epoch 7 0.54 / 0.64
+/ 0.56 / 0.50, against this first fine-tune's 0.60 / 0.68 / 0.62 / 0.53 and the dataset model's 0.57 / 0.56 / 0.48
+/ 0.40. So **`models/units/bluestacks.pt` stays the first fine-tune** (kept as `bluestacks_v1.pt`; the SGD run as
+`bluestacks_sgd.pt`, its epoch 7 as `bluestacks_e7.pt`). Two suspects: the 40x higher effective learning rate, and
+the training moment (a troop standing over its clock, while the check and the live eyes see it walking, clock
+gone). The side model: at their deploys every detector reads 0.91-0.92 of the units as theirs with the dataset side
+model, and only 0.56-0.68 of ours as ours: it leans to "theirs"; the fine-tuned one had measured 0.87 ours with no
+theirs number, hence the reversal (plan Task 5, and `docs/superpowers/plans/2026-09-30-their-troops.md`).
+
+**The final goal (user, 2026-09-30): the bot beats a human Clash Royale player, in a friendly match.** The bar is a
+human, not the private server's AI: humans punish a leak, attack when the bot is low, and see a brain that never
+spends on spells or a tank killer. Weigh the work below by what a human would exploit.
+
+**2026-09-30, 00:00-01:00 (overnight, the user asleep): the opponent's elixir, and what the play logs say about the
+brains.** `bot/elixir.py` (commit a92b864): `OpponentElixir` counts what they hold at most from their plays (5 at the
+start, 1 every 2.8 s, twice from 2:00, three times from 4:00, never past 10, minus each play; a missed play leaves it
+high, so it is a ceiling) and keeps their spending for the trade of an exchange (`trade(t, ours)`: their spend since
+`t` minus ours, the user's "I spend 3, they spend 4, my troop wins: I am ahead"). Their plays come from the deploy
+clocks the live eyes already see on every frame (`UnitEyes.clocks`, `State.clocks`): `TheirDeploys` takes any clock
+not within 2 tiles of one of our own taps of the last 4.5 s, once while it shows; the loop feeds it every frame, puts
+the count on the state (`State.their_elixir`), logs it with every play (`theirs` in the play log) and `--watch` shows
+`theirs<=`. Checked on IL_Replay, where both sides' plays are known (`recording/elixir_replay.py`, 300 matches, 22,377
+plays): 94.7% of plays affordable by the count strictly, 98.8% within one elixir. Run offline on two recorded matches
+through the live eyes: 28 and 15 deploys of theirs against our 35 and 22 plays, the count 5 -> 0 -> 9.8 over a match;
+the truth would need a replay with their bar on screen. No brain uses it yet: `docs/superpowers/plans/2026-09-30-opponent-elixir.md`
+Task 4 lists the candidates (hold the Giant opening while they sit at 9+, go when they are at 3 or less, counter-push
+only after a won trade, one more scalar for the net); the choice needs live matches. The research note
+`docs/elixir-counting.md` gained "Trades and the advantage" from the guides.
+The play logs against the pros' lessons (scratchpad `habits.py`): **`learned-giant` plays the card that just arrived
+in its hand 83% of the time (pros 33%)** because it plays five cards, Knight, Archers, Musketeer, Minions and Giant
+(94% of its plays), and never Arrows, Mini P.E.K.K.A or Fireball (3%, 2%, 2%): three cards sit in the hand and one
+slot cycles. It plays at 7.1 elixir (pros 5.1), 8.8 plays a minute (pros 12.0), 10% of its plays at 9.5+ (pros 2%).
+`hybrid-giant-v2` plays the Giant 3% of the time (the net picks the card, and it never picks the tank). The match
+review (`recording.review_matches`, all 128 recordings): `learned-giant` loses early, the first tower gone at 37 s on
+average in its 4 losses (97 s in its 9 wins), answering attacks in 4.2 s (2.9 s in wins). A human would exploit all
+of this: the next brain work is the unplayed cards (a cost-aware or class-balanced loss, or the hybrid's rules for
+spells and the tank killer) and the elixir it hoards.
+`docs/superpowers/plans/2026-09-30-their-troops.md`: their troops labelled from their own deploy clocks (the same
+trick mirrored), side crops cut like the live eyes (`bluestacks_units --sides`), a `theirs` rate in `units_check`
+(`check_theirs`, `passes_sides`: ours and theirs both >= 0.85 before a side model is switched in). Tasks 1-3 are
+code, done and tested (commits 15c4ebf, 981766a, 97058e9); the crops and the side model (Task 2 Step 5, Task 4)
+need the GPU and follow the detector check.
 
 **2026-09-29, 20:00-21:33: the ranking run, 10 more matches per brain (run by Claude, `data/bot_matches/rank_run.log`).**
 `giant-v2` 5-5 (7-8 all time, 47%), `hybrid-giant-v2` 4-6 (7-8, 47%), **`learned-giant` 6-4 (9-4 all time, 69%)**.

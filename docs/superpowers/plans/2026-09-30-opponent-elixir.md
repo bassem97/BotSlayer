@@ -75,6 +75,12 @@
 - [x] **Step 3: Implement.** The count regenerates on every look, not only at plays (the first loop run showed the state's number frozen between plays).
 - [x] **Step 4: Run the tests: all pass**: `tests.test_bot` 49, `tests.test_elixir` 6, and the whole suite.
 - [x] **Step 5: Commit.**
+- [x] **Step 6: The path offline**, on two recorded matches through the live eyes (2 frames a second, the first
+  fine-tuned detector, our plays from the play log): `bot_20260929_204025` (214 s) 223 clock boxes, our 35 plays,
+  their deploys counted 28, the count 5.0 -> 1.9 (1:00) -> 0.0 (2:00) -> 9.8 (3:00); `bot_20260929_212335` (165 s)
+  132 clock boxes, our 22 plays, theirs 15, the count 5.0 -> 6.7 (1:30) -> 10.0 (2:30). Plausible against what a
+  3-minute match holds (25-35 plays a side); the truth would need a replay with their bar on screen (the note's
+  "How to check it": the user's 4 replay recordings).
 
 ---
 

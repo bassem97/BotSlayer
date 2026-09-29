@@ -353,6 +353,12 @@ Follow: `Get-Content data\datasets\units_bs.log -Wait -Tail 5`. Expected: one li
   bystanders, 16 of 40 wrong; replaced by the clock-anchored spawn frame): **943 frames (705 train, 242 val) from
   50 matches, 7 of 40 boxes wrong by eye**. Labels of ours: Musketeer 469, Giant 323, Knight 291, Mini P.E.K.K.A 109,
   Minions 48, Archers 27 (multi-unit cards get a box only when the detector sees them).
+  Redone 2026-09-30 after the branch review (ledger: the Final rulings): the label is the second look in a row with
+  the clock (the troop stands still over it; the first clock-free frame had it a tile away), a unit is ours by its
+  feet, a multi-unit card needs two boxes at the spot, a play's window ends before a neighbour's clock could show:
+  **576 frames (431 train, 145 val), 0 of 50 crops wrong by eye** (our box: the detector's 325, guessed 251);
+  Knight 207, Musketeer 152, Mini P.E.K.K.A 109, Giant 105, Minions 3; Archers (202 plays) and Minions (188) are
+  left unboxed, the dataset model does not see them at the spot. The first two builds stay as `units_bs_v1`, `_v2`.
 
 - [x] **Step 6: Commit**
 
@@ -392,6 +398,10 @@ and the `model.train(...)` call gains, after `plots=True`:
 .venv/Scripts/python.exe -u -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --project runs/units_bs --out models/units/bluestacks.pt --export "" > runs/units_bs/train.log 2>&1
 ```
 Follow: `Get-Content runs\units_bs\train.log -Wait -Tail 5`. Expected: 15 epochs (~4 min each on the RTX 5070 Ti at 960 px with ~8,500 images), `val mAP50` on `units_bs/val` printed at the end; `models/units/bluestacks.pt` written. `models/units/best.pt` untouched.
+
+  Rerun 2026-09-30 on the rebuilt set with the working `--lr0` (SGD 0.002, 15 epochs, 38 min, `runs/units_bs/train`):
+  its own val mAP50 peaks at epoch 7 (0.772), the last epoch 0.729; kept as `models/units/bluestacks_sgd.pt` (last)
+  and `bluestacks_e7.pt`; not shipped, see Task 3. The first run's folder is `runs/units_bs_v1`.
 
 - [x] **Step 3: The dataset model's own val, for the regression** (the fine-tune must not forget the other 195 classes)
 
@@ -589,6 +599,12 @@ Expected: two lines; the fine-tuned one PASS. FAIL on `found`: more frames (the 
   better on every count; original val mAP50 0.945 (dataset model 0.953). A 0.25 cut raised found to 0.41 (over
   all plays) for every model alike and lowered name: not taken. Next round: more logged matches (Archers 27 and
   Minions 48 labels), and the gate.
+  Redone 2026-09-30 with one reference detector finding the clocks (the same 484 frames for every weights, 63% of
+  the plays landed): the SGD retrain's last epoch found 0.46 / ours 0.63 / name 0.56 / both 0.50, its epoch 7
+  0.54 / 0.64 / 0.56 / 0.50, **the first fine-tune 0.60 / 0.68 / 0.62 / 0.53**, the dataset model 0.57 / 0.56 /
+  0.48 / 0.40; at their deploys 0.91-0.92 read as theirs for every detector (the dataset side model). The fixed
+  labels did not beat the first fine-tune: two suspects, the learning rate (40x the accidental one) and the
+  training moment (a troop over its clock; the check and the live eyes see it walking). See the handoff.
 
 - [x] **Step 6: Commit**
 
@@ -609,6 +625,8 @@ git commit -m "units_check: how a detector reads our own troops at the bot's log
 - [x] **Step 1: Point the BlueStacks settings at the fine-tuned model** (only after Task 3's PASS)
 
 In `src/config/settings_bluestacks.yaml`, `models.units: models/units/best.pt` becomes `models/units/bluestacks.pt`. The YouTube layouts (`settings_ryley.yaml` and the others) keep `best.pt`: the lessons come from YouTube footage.
+  2026-09-30: `bluestacks.pt` stays the first fine-tune (restored from `bluestacks_v1.pt` after the retrain on the
+  fixed labels scored lower on the fair check, Task 3).
 
 - [x] **Step 2: README step 5, after the three training commands**
 
@@ -718,6 +736,12 @@ Follow: `Get-Content runs\sides_bs\train.log -Wait -Tail 5`. Then `models.sides:
   model's val top-1 0.986 (dataset model 0.983 on its own crops); the check with it, same 482 play frames:
   **found 0.60, ours 0.87 (was 0.68), name 0.62, both 0.62 (was 0.53)**: `ours` passes 0.85; the settings keep
   `models/sides/bluestacks.pt`.
+  Reverted 2026-09-30 after the branch review: the check scores `ours` only at our own plays (a side model that
+  says ours to everything scores 1.0), the crops called any Knight or Musketeer ours (669 of 1,267 were
+  pseudo-labels, 175 on their half) and their-half HUD boxes theirs (5,289 of 5,591), and they were fixed 48 px
+  windows, not the box crops the live eyes cut. `sides()` is removed; the settings keep `models/sides/best.pt`.
+  Next round: label their troops from their own deploy clocks (the same trick mirrored), add a `theirs` rate to
+  the check, then judge a side model.
 
 - [x] **Step 6: Commit**
 
