@@ -284,22 +284,27 @@ def test_unit_eyes_put_a_troop_at_its_feet_and_ask_the_side_model():
     import supervision as sv
 
     class Det:
-        model, names, shape = object(), {0: "hog-rider", 1: "text"}, None
+        model, names, shape = object(), {0: "hog-rider", 1: "text", 2: "clock"}, None
 
         def detect(self, f):
             Det.shape = f.shape
-            return sv.Detections(xyxy=np.array([[264, 500, 304, 600], [10, 10, 50, 30]], float),
-                                 class_id=np.array([0, 1]), confidence=np.array([0.9, 0.9]))
+            return sv.Detections(xyxy=np.array([[264, 500, 304, 600], [10, 10, 50, 30], [270, 180, 300, 210]], float),
+                                 class_id=np.array([0, 1, 2]), confidence=np.array([0.9, 0.9, 0.9]))
 
     class Sides:
         def classify(self, crops):
             return [("theirs", 0.9)] * len(crops)
 
-    [u] = UnitEyes(Det(), Sides(), load_cards()).units(synth_frame(), ArenaCalibration(CFG["arena"]))  # "text": HUD
+    eyes = UnitEyes(Det(), Sides(), load_cards())
+    [u] = eyes.units(synth_frame(), ArenaCalibration(CFG["arena"]))  # "text" is HUD, the clock is not a unit
     assert Det.shape[:2] == DATASET_SIZE[::-1], Det.shape  # detected on the view the dataset shows, at its size
     (x0, y0, x1, y1), (w, h) = DATASET_VIEW, DATASET_SIZE
     ax, ay = x0 + 284 / w * (x1 - x0), y0 + 600 / h * (y1 - y0)  # its feet, back in arena coordinates
     assert u == Unit("Hog Rider", int(ax * COLS), int(ay * ROWS), False, False, False), u
+    cx, cy = x0 + 285 / w * (x1 - x0), y0 + 195 / h * (y1 - y0)  # the deploy clock, by its centre
+    assert eyes.clocks == [(int(cx * COLS), int(cy * ROWS))], eyes.clocks  # a deploy on their half, for the count
+    state = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {}, units=eyes).read(synth_frame())
+    assert state.screen == "battle" and state.clocks == eyes.clocks, state
 
 
 def test_log_bait_sends_the_goblin_barrel_behind_a_knight():
@@ -420,6 +425,25 @@ def drive(states, dt=0.1, hands=None, **kw):
             break
         clock.t += dt
     return hands, said, running
+
+
+def test_the_loop_counts_their_deploys_from_the_clocks_and_tells_the_brain():
+    seen = []
+
+    class Brain:
+        def decide(self, state, t):
+            seen.append(state.their_elixir)
+            return Play(0, (3, 27)) if len(seen) == 1 else None  # one play of ours at the start
+
+    mine = State("battle", hand=["Knight"] * 4, elixir=9.0, clocks=[(4, 27)])  # our own clock, a tile off the tap
+    theirs = State("battle", hand=["Knight"] * 4, elixir=9.0, clocks=[(9, 8)])
+    clock, script = Clock(), Script([FIGHT, mine, mine, theirs, theirs, FIGHT])
+    loop = Loop(script, script, Brain(), FakeHands(), clock=clock, say=lambda m: None)
+    for _ in range(6):
+        loop.step()
+        clock.t += 1.0
+    assert len(loop.their.count.plays) == 1, loop.their.count.plays  # theirs once (two frames), ours not at all
+    assert seen[0] == 5.0 and seen[2] > 5.0 and seen[3] < 3.0 and seen[5] > seen[3], seen  # 5, regenerating, theirs
 
 
 def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():

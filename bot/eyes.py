@@ -35,6 +35,8 @@ class State:
     name: str | None = None  # which template matched
     threats: list = field(default_factory=list)  # enemy groups on our half: [Threat]
     units: list = field(default_factory=list)  # every troop and building seen: [Unit]; empty without the detector
+    clocks: list = field(default_factory=list)  # deploy clocks seen, tiles: a play of theirs or ours, ~1.5 s each
+    their_elixir: float | None = None  # what they hold at most, counted from their plays (bot.elixir); the loop sets it
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
@@ -123,7 +125,7 @@ class Eyes:
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
                              threats=enrich(self._threats(f), units), units=units,
-                             towers=self.towers.update(f, t))
+                             clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"

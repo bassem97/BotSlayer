@@ -58,6 +58,8 @@ class UnitEyes:
         names = detector.names
         self.names = {i: card_name(n, cards) for i, n in names.items()}
         self.skip = {i for i, n in names.items() if n in NOT_A_UNIT or n.startswith("pad_")}
+        self.clock = {i for i, n in names.items() if n == "clock"}
+        self.clocks = []  # the deploy clocks on the last frame, tiles: every deploy shows one for ~1.5 s
         self.air = {i for i, n in names.items() if n in AIR}
         self.tank = {i for i, n in names.items() if n in TANKS}
 
@@ -72,16 +74,25 @@ class UnitEyes:
         v = view(f, arena)
         d = self.detector.detect(v)
         boxes = [(xyxy, int(c)) for xyxy, c in zip(d.xyxy, d.class_id) if int(c) not in self.skip]
+        self.clocks = [self._tile((x1 + x2) / 2, (y1 + y2) / 2) for (x1, y1, x2, y2), c in zip(d.xyxy, d.class_id)
+                       if int(c) in self.clock]
         crops = [v[int(y1):int(y2) + 1, int(x1):int(x2) + 1] for (x1, y1, x2, y2), _ in boxes]
         sides = self.sides.classify([c if c.size else v[:1, :1] for c in crops]) if crops else []
         (vx0, vy0, vx1, vy1), (w, h) = DATASET_VIEW, DATASET_SIZE
         units = []
         for ((x1, y1, x2, y2), c), (side, _) in zip(boxes, sides):
-            ax, ay = vx0 + (x1 + x2) / 2 / w * (vx1 - vx0), vy0 + y2 / h * (vy1 - vy0)
-            x, y = min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
+            ay = vy0 + y2 / h * (vy1 - vy0)
+            x, y = self._tile((x1 + x2) / 2, y2)
             units.append(Unit(self.names[c], x, y, bool(ay >= 0.5) if side is None else side == "ours",
                               c in self.air, c in self.tank))
         return units
+
+    @staticmethod
+    def _tile(vx, vy):
+        """A point of the view (pixels) -> the tile it is on."""
+        (vx0, vy0, vx1, vy1), (w, h) = DATASET_VIEW, DATASET_SIZE
+        ax, ay = vx0 + vx / w * (vx1 - vx0), vy0 + vy / h * (vy1 - vy0)
+        return min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
 
 
 def view(f, arena):

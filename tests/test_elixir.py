@@ -1,0 +1,89 @@
+"""Checks for the opponent's elixir count (bot/elixir.py). Run: python -m tests.test_elixir"""
+from bot.elixir import RATE, UNKNOWN, OpponentElixir, TheirDeploys
+
+COSTS = {"Knight": 3, "Fireball": 4, "Giant": 5}
+
+
+def test_the_count_starts_at_five_regenerates_and_caps_at_ten():
+    e = OpponentElixir(COSTS)
+    e.new_battle(0.0)
+    assert e.elixir == 5.0
+    e.update(2.8)
+    assert abs(e.elixir - 6.0) < 1e-9  # one elixir every 2.8 s
+    e.update(30.0)
+    assert e.elixir == 10.0 and e.leaked > 0  # capped: what they did not spend leaked
+    e.played(30.0, "Giant")
+    assert e.elixir == 5.0
+    e.played(30.0, None)  # a play the eyes could not name: the decks' average
+    assert abs(e.elixir - (5.0 - UNKNOWN)) < 1e-9
+    e.played(30.0, "Fireball")  # more than the count holds: a play of theirs we missed; the floor is 0
+    assert e.elixir == 0.0
+    assert e.advantage(7.0) == 7.0 and e.low and not e.full
+    e.update(60.0)
+    assert e.full and not e.low
+
+
+def test_regeneration_doubles_at_two_minutes_and_triples_at_four():
+    e = OpponentElixir(COSTS)
+    e.new_battle(0.0)
+    for _ in range(3):
+        e.played(119.0, "Giant")  # from a full bar down to 0
+    e.update(121.0)  # one second at 1x, one at 2x
+    assert abs(e.elixir - 3 * RATE) < 1e-9, e.elixir
+    for _ in range(2):
+        e.played(239.0, "Giant")
+    e.update(241.0)  # one second at 2x, one at 3x
+    assert abs(e.elixir - 5 * RATE) < 1e-9, e.elixir
+
+
+def test_a_new_battle_starts_the_count_again():
+    e = OpponentElixir(COSTS)
+    e.new_battle(0.0)
+    e.played(10.0, "Giant")
+    e.new_battle(500.0)
+    assert e.elixir == 5.0 and e.leaked == 0.0
+    e.update(500.0 + 2.8)
+    assert abs(e.elixir - 6.0) < 1e-9  # the clock counts from the new battle's start
+
+
+def test_what_they_spent_since_a_moment_gives_the_trade_of_an_exchange():
+    e = OpponentElixir(COSTS)
+    e.new_battle(0.0)
+    e.played(10.0, "Giant")
+    e.played(12.0, "Knight")
+    assert e.spent_since(9.0) == 8.0 and e.spent_since(11.0) == 3.0 and e.spent_since(13.0) == 0.0
+    assert e.trade(9.0, ours=4.0) == 4.0  # they put 8 on the exchange, we 4 and held: plus 4 for us
+    assert e.trade(11.0, ours=5.0) == -2.0  # we overspent on their Knight
+    e.new_battle(100.0)
+    assert e.spent_since(0.0) == 0.0  # a new battle forgets the last one
+
+
+def test_their_deploys_are_the_clocks_that_are_not_ours_counted_once_each():
+    d = TheirDeploys(OpponentElixir(COSTS))
+    d.new_battle(0.0)
+    assert d.look(1.0, [(9, 8)]) == 1 and abs(d.count.elixir - (5 + RATE - UNKNOWN)) < 1e-9  # a clock on their half
+    assert d.look(1.4, [(9, 8)]) == 0 and d.look(1.8, [(10, 8)]) == 0  # the same clock, still showing
+    assert d.look(4.5, [(9, 8)]) == 1  # gone and back: a new deploy there
+    d.our_play(10.0, (3, 17))
+    assert d.look(11.5, [(4, 18)]) == 0  # our own clock, a tile from where we tapped, 1.5 s after
+    assert d.look(11.5, [(4, 18), (14, 5)]) == 1  # theirs across the arena in the same frame
+    assert d.look(15.0, [(4, 18)]) == 1  # 5 s after our tap: our clock is long gone, this one is theirs
+    d.new_battle(100.0)
+    assert d.count.elixir == 5.0 and d.look(100.5, [(9, 8)]) == 1
+
+
+def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():
+    from recording.elixir_replay import key, replay
+    assert key("P.E.K.K.A") == key("pekka") and key("The Log") == key("the-log") and key("X-Bow") == key("x-bow")
+    plays = [(10.0, "team", "giant", "play_card"), (10.5, "opponent", "knight", "play_card"),
+             (11.0, "team", "giant", "play_card"),  # 0.4 left after the first: not affordable by the count
+             (12.0, "opponent", None, "activate_ability")]  # an ability: a guessed cost, never unaffordable
+    n, ok = replay(plays, {"Giant": (5, "Troop"), "Knight": (3, "Troop")})
+    assert (n, ok) == (4, 3), (n, ok)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print(f"ok  {name}")

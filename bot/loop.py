@@ -28,6 +28,7 @@ from pathlib import Path
 import cv2
 
 from bot.brain import BRAINS, load_cards
+from bot.elixir import OpponentElixir, TheirDeploys
 from bot.units import SIDES_MIN_CONF, UnitEyes
 from bot.eyes import Eyes, State, load_templates
 from bot.hands import ADB, AdbShell, Hands, connect, screen_size
@@ -119,8 +120,8 @@ class Overlay:
         """-> the 540x960 image shown."""
         self.last = play or self.last
         img = cv2.resize(frame, (540, 960))
-        text = (f"{state.hand} next {state.next_card} elixir {state.elixir}" if state.screen == "battle"
-                else f"{state.screen} {state.name or ''}")
+        text = (f"{state.hand} next {state.next_card} elixir {state.elixir} theirs<={state.their_elixir}"
+                if state.screen == "battle" else f"{state.screen} {state.name or ''}")
         cv2.putText(img, text[:80], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1, cv2.LINE_AA)
         if state.screen == "battle":
             for u in state.units:
@@ -157,6 +158,7 @@ class Loop:
         self.other_since, self.warned = None, False
         self.progress, self.stuck_warned = None, False  # last tap or battle frame; the STUCK warning given
         self.results, self.result_due, self.run_results, self.deck = results and Path(results), False, [], deck
+        self.their = TheirDeploys(OpponentElixir(load_cards()))  # their elixir, counted from their deploy clocks
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -178,12 +180,16 @@ class Loop:
                     self.eyes.new_battle()  # the towers are read against this battle's start
                 if hasattr(self.brain, "new_battle"):
                     self.brain.new_battle(now)  # the learned brain's battle clock
+                self.their.new_battle(now)
                 self.say("battle started")
             self.last_battle = now
+            self.their.look(now, state.clocks)
+            state.their_elixir = round(self.their.count.elixir, 2)
             if self.recorder:
                 self.recorder.write(frame)
             if now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now)):
                 self.last_play = now
+                self.their.our_play(now, play.tile)
                 if self.watch:
                     self.say(f"would play slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
                 else:
@@ -191,7 +197,8 @@ class Loop:
                     self.say(f"played slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
                     if self.recorder:
                         self.recorder.note(t=round(now - self.battle_start, 2), slot=play.slot,
-                                           card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir)
+                                           card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir,
+                                           theirs=state.their_elixir)
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False

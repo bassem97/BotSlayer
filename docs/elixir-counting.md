@@ -91,6 +91,34 @@ in seeing the plays.
 4. **The battle clock**: the loop's `battle_start` (from "FIGHT!"); the phase changes at 2:00 and 4:00 elapsed.
    The HUD's "Time left" isn't read yet; the clock is enough.
 
+## Trades and the advantage
+
+What the guides say (the wiki's Elixir page, Sportskeeda's positive-trades guide, ClashDecks' Elixir Management
+101, olagg.io's and gamingpromax's management guides, RoyaleAPI's coltonw83 counting guide), and what the user
+put in one sentence: both start the same, so if I spend 3 and they spend 4 and my troop wins, I am ahead.
+
+- Both players get the same elixir back, so **the advantage is the difference in what was spent**, weighed by what
+  the spending achieved. It starts at 0 and moves only when someone spends or leaks.
+- A **trade** is one exchange: the elixir they put on it against what we put on it. Their 4-elixir Musketeer
+  killed by our 3-elixir Knight is +1 for us; Arrows (3) on a Minion Horde (5) is +2; Fireball (4) on a Skeleton
+  Army (3) is -1; a 3-elixir Tornado that drags a 4-elixir Hog Rider to the King Tower is +1. A trade is settled
+  when our troop wins and stands, or theirs never reached the tower.
+- A negative trade can still be right: a defender left at full health that threatens a counter-push (a Bowler
+  on a Battle Ram is -1, but the Bowler walks on), or chip damage taken to keep elixir for the real push.
+- **Counter-push**: the surviving defenders plus one card behind them; that is how a positive trade turns into
+  tower damage. The rule brain's counter-push (2026-09-29) already waits for our survivors on our half.
+- **Punish**: right after a big play of theirs (8+ elixir, a Golem at the back) they sit at 0-2 for seconds:
+  attack the other lane. A cheap cycle card from them for no reason (an Ice Spirit) also says they are low.
+- **Reserve**: keep 2-4 elixir back for the unexpected; never sit at 10 (a leak is a trade lost for nothing).
+- **Fixing the count**: a card played at the back right after a reset means 10; a spell that comes late means
+  they had exactly its cost; no answer to a push means they had none.
+
+For the bot (`bot/elixir.py`, 2026-09-30): `OpponentElixir` counts their elixir from their plays (`played`) and
+keeps their spending (`spent_since(t)`); the loop knows our own plays; `trade(t, ours)` is their spend since `t`
+minus ours, the sign of the exchange. The detector's units say when it is settled: ours still standing after
+theirs are gone. The final goal is a human opponent in a friendly match, and humans play exactly on this:
+they punish a leak, they attack when the bot is low, they see a bot that never spends on spells or a tank killer.
+
 ## How it would fit the bot
 
 `bot/elixir.py`, `OpponentElixir`:
@@ -111,7 +139,11 @@ lacks most for **when** to play: pros time on the opponent's elixir, and the net
 
 ## How to check it before trusting it
 
-- The arithmetic: IL_Replay, as above (`scratchpad/elixir_sim.py` held the check; recreate from this note).
+- The arithmetic: `python -m recording.elixir_replay` (IL_Replay, both sides' plays). 2026-09-30, 300 matches,
+  22,377 plays: **94.7% affordable by the count strictly, 98.8% within one elixir** (the rest: the 20 Hz tick,
+  the champions' abilities at a guessed 2, Elite Barbarians and Three Musketeers right at the bar's top, the
+  Elixir Collector). Shifting the clock by up to 3 s or starting at 6 moves the strict rate only to 97%, so the
+  count keeps the game's rules: 5 at 0:00.
 - The vision: footage where the **opponent's bar is visible**: the user's 4 replay recordings (1080x2340) and the
   8 YouTube replays of group A, both with `ui.enemy` in their settings. Run the tag finder and the detector over
   them, count, and compare with the bar read frame by frame: the error of the live counter, in elixir.
