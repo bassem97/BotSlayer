@@ -86,6 +86,11 @@ One lesson = what a good player saw + what they did, extracted from each match c
 
 Expected size: ~150,000 plays (+ waits). Per-card coverage of the starter deck in the current clips: Knight 1,412
 matches, Fireball 745, Arrows 734, Archers 416, Minions 264, Mini P.E.K.K.A 204, Musketeer 154, Giant 129.
+**Full run (2026-09-29): 6,618 clips, 262,003 plays (151,599 with a tile, 58%), 299,839 waits, 1.9 units seen per
+lesson.** Starter deck plays: Knight 11,925, Arrows 3,492, Fireball 3,105, Archers 2,356, Musketeer 2,151, Minions
+1,510, Giant 806, Mini P.E.K.K.A 764. A later check on Mohamed Light's clips (100 plays by eye): tiles 100/100,
+cards 89/100, the misses the card model's (no Goblin Hut class, Magic Archer read as Miner); hands that read a card
+twice (1.9% of lessons) are left out of training.
 
 ## Brain (M2-M3)
 
@@ -99,6 +104,23 @@ matches, Fireball 745, Arrows 734, Archers 416, Minions 264, Mini P.E.K.K.A 204,
   GPU (~1-2 h).
 - Offline test on held-out videos before BlueStacks: card-choice agreement with the player, spot within 1 and 2
   tiles; against a random legal move and the rule brain; reported separately for the starter deck's cards.
+- **Offline test, M2 done (2026-09-29):** trained on the full run (561,842 lessons; train 411,467, val 57,161; best
+  of 10 epochs at epoch 4, val loss 5.733, val tile 0.075 exact / 0.227 within 1; `models/brain/best.pt`, logs
+  `models/brain/train.log`, `eval.log`, `eval.json`). Test split: unseen videos, 25,716 plays, 29,346 waits.
+  Card and tile scored with the brain forced to pick a card; play / wait = how often it plays by itself when the
+  pro played, waits when the pro waited.
+
+  | | card | card+tile ±1 | ±2 | starter card | starter card+tile ±1 | play | wait |
+  |---|---|---|---|---|---|---|---|
+  | learned | **0.353** | **0.073** | **0.107** | **0.251** | **0.035** | 0.084 | 0.973 |
+  | rule brain | 0.037 | 0.003 | 0.004 | 0.149 | 0.016 | 0.103 | 0.933 |
+  | random legal | 0.264 | 0.007 | 0.018 | 0.193 | 0.003 | 0.665 | 0.267 |
+
+  On the 2,642 plays where the rule brain played: learned card 0.412 / card+tile ±1 0.093 vs the rule brain's
+  0.359 / 0.028, **but on starter-deck cards the rule brain is better: card 0.701 vs 0.417, card+tile ±1 0.078 vs
+  0.067.** **PASS** (beats a random legal move everywhere, and the rule brain where it played). 16x more data than
+  the 3,511-clip model moved card 0.332 -> 0.353 and card+tile ±1 0.066 -> 0.073: the net is near what its inputs
+  allow. It still almost never decides to play by itself (0.084): M3 needs a "when".
 - Optional prior, only if tile choice turns out weak: IL_Replay (`data/il_replay/jsonl`, 17.8M real plays with
   card, side, time and tile, no board) to pretrain the tile head. Local use only: no licence.
 - Known gap: lessons are mostly high-level players, the bot plays low arenas. Arena-1-deck clips (Dan, Ian77,

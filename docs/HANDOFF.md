@@ -130,6 +130,15 @@ offline test, record). A smoke on 5% of the data: it beats a random legal move a
 brain, but picks the pro's card about as often as the rule brain (0.437 vs 0.449) and almost never decides to play by
 itself (timing from one snapshot is near chance): see the plan's M3 section.
 
+**2026-09-29, 16:47: the full lessons run is done and M2 is done (plan part 2, Task 7).** 6,618 clips, 262,003 plays
+(151,599 with a tile), 299,839 waits. The brain trained on all of it (`models/brain/best.pt`, best epoch 4 of 10;
+the 3,511-clip model kept as `best_morning.pt`) **passes the offline test**: card 0.353, card + tile within 1 0.073
+on unseen videos (rule brain 0.037 / 0.003, random 0.264 / 0.007); on the plays the rule brain made it beats it
+overall (0.412 vs 0.359 card, 0.093 vs 0.028 card + tile) **but not on the starter deck's cards (0.417 vs 0.701
+card, 0.067 vs 0.078 card + tile)**, the only cards the account has. It still rarely decides to play by itself
+(8.4% of the pros' plays). Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
+(plan Task 7 Step 4b), then M3.
+
 **2026-09-29, 02:00-03:00 (the user asleep until ~09:30):**
 - The full run restarted at 01:50 (the previous session had ended and killed it); ~8 clips/min, done ~14:45.
 - A provisional brain trained on the first ~400 clips (`models/brain/train_400clips.log`) went 1-2 live with
