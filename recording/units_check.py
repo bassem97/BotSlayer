@@ -75,9 +75,11 @@ def passes(m):
     return m["found"] >= FOUND_FROM and m["name"] >= NAME_FROM
 
 
-def check_theirs(matches, units, arena, detector, lags=(0, 6)):
+def check_theirs(matches, units, arena, detector, lags=(15, 21)):
     """-> over the val matches' deploys of theirs (their_clocks): n frames, found (a unit within 2 tiles of the
-    clock's tile at the second look with the clock and 0.6 s later), of those theirs (read as not ours)."""
+    clock's tile 1.5 s and 2.1 s after the second look with the clock: the clock is gone and the troop walks, as the
+    live eyes see it; their clock is red, ours blue, and a crop over it would give the side away), of those theirs
+    (read as not ours)."""
     n = Counter()
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
         if split_of(log.stem) != "val":

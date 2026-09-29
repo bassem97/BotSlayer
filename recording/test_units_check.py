@@ -105,7 +105,7 @@ def test_the_check_scores_their_deploys_read_as_theirs():
         spot = tile_in_view((9, 8), ARENA)
         theirs = FakeUnits([Unit("Knight", 9, 8, False, False, False)])  # on their half, read as theirs
         m = check_theirs(d, theirs, ARENA, FakeDetector(spot, looks=2))  # a clock at the first two looks of the scan
-        assert m["n"] == 2 and m["found"] == 1.0 and m["theirs"] == 1.0, m  # one deploy, seen at +0 and +6 frames
+        assert m["n"] == 2 and m["found"] == 1.0 and m["theirs"] == 1.0, m  # one deploy, looked at with the clock gone
         ours = FakeUnits([Unit("Knight", 9, 8, True, False, False)])  # read as ours: the side model is wrong
         assert check_theirs(d, ours, ARENA, FakeDetector(spot, looks=2))["theirs"] == 0.0
     assert passes_sides(0.9, 0.9) and not passes_sides(0.9, 0.5) and not passes_sides(0.5, 0.9)
