@@ -137,6 +137,12 @@ card, 0.067 vs 0.078 card + tile): **mostly the metric, see "After Task 7" below
 itself (8.4% of the pros' plays): fixed after, see below. Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
 (plan Task 7 Step 4b), then M3.
 
+**2026-09-29, 20:00-21:33: the ranking run, 10 more matches per brain (run by Claude, `data/bot_matches/rank_run.log`).**
+`giant-v2` 5-5 (7-8 all time, 47%), `hybrid-giant-v2` 4-6 (7-8, 47%), **`learned-giant` 6-4 (9-4 all time, 69%)**.
+The learned brain leads by a margin 13 matches can show; the two rule-based brains sit at the old Giant rules'
+level. The broken run's 0-5 is kept apart as `learned-giant-wall`. Open for the user: make `learned` the default
+`--brain` (bot/loop.py's argparse default), or keep `rules` and choose per run.
+
 **2026-09-29, 18:45-19:30: the first live test of the three brains, 5 matches each (the user).**
 `giant-v2` 2-3, `hybrid-giant-v2` 3-2, `learned-giant` 0-5 (two of them 3-crown losses in about a minute).
 The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matches --deck <label>` say why:
