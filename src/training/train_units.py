@@ -25,12 +25,14 @@ def main():
     ap.add_argument("--project", default="runs/units")
     ap.add_argument("--out", default="models/units/best.pt")
     ap.add_argument("--export", default="torchscript", help="export format after training; '' to skip")
+    ap.add_argument("--lr0", type=float, default=None, help="first learning rate; 0.002 to fine-tune given weights")
     args = ap.parse_args()
 
     model = YOLO(args.model)
     model.train(data=args.data, epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
                 flipud=0.0,  # up/down flips would swap the two players' halves
-                project=str(Path(args.project).resolve()), name="train", exist_ok=True, plots=True)
+                project=str(Path(args.project).resolve()), name="train", exist_ok=True, plots=True,
+                **({"lr0": args.lr0} if args.lr0 else {}))
     run_dir = Path(model.trainer.save_dir)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(model.trainer.best, args.out)
