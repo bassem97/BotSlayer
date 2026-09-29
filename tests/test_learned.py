@@ -68,6 +68,19 @@ def test_learned_brain_plays_only_legal_tiles_and_restarts_its_clock_each_battle
     assert p.slot == 3, p  # an unread slot is never chosen
 
 
+def test_a_forced_choice_picks_a_card_even_when_the_net_would_wait():
+    with tempfile.TemporaryDirectory() as d:
+        net = BrainNet(len(VOCAB))
+        torch.nn.init.constant_(net.wait.bias, 100.0)  # always waits
+        save(net, VOCAB, Path(d) / "brain.pt")
+        brain = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    hand = ["Knight", None, "Giant", "Minions"]
+    assert brain.choose(hand, None, 3.0, 10.0, {}, []) is None
+    p = brain.choose(hand, None, 3.0, 10.0, {}, [], force=True)
+    assert p is not None and p.slot in (0, 3), p  # Knight or Minions: the empty slot and the Giant (5) stay out
+    assert brain.choose([None] * 4, None, 3.0, 10.0, {}, [], force=True) is None  # nothing to play at all
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

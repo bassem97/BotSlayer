@@ -135,12 +135,17 @@ class LearnedBrain:
         return self.choose(state.hand, state.next_card, state.elixir, t - self.start,
                            getattr(state, "towers", None) or {}, [(u.name, u.x, u.y, u.ours) for u in state.units])
 
-    def choose(self, hand, next_card, elixir, t_battle, towers, units):
+    def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False):
+        """-> Play, or None to wait. force: the best card to play, never a wait (None only when no card can be
+        played): the offline test scores the card choice apart from the timing."""
         x = {k: torch.as_tensor(v)[None] for k, v in self.enc.encode(hand, next_card, elixir, t_battle, towers,
                                                                        units).items()}
         with torch.no_grad():
-            c = int(self.net(**x)[0][0].argmax())
-            if c == 0:
+            choice = self.net(**x)[0][0]
+            if force:
+                choice[0] = NEG
+            c = int(choice.argmax())
+            if c == 0 or choice[c] <= NEG / 2:
                 return None
             card = hand[c - 1]
             ok = strict_tiles(card, towers, self.cards)

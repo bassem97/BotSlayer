@@ -57,6 +57,17 @@ def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_anothe
     assert minions["choice"] == 3 and minions["tile"] == -1  # a play without a tile still teaches the choice
 
 
+def test_a_play_read_just_before_its_elixir_arrived_keeps_its_slot_allowed():
+    # pros drag a card as the elixir comes in: 15% of plays read 1-2 elixir short of the card's cost. The played
+    # slot must stay open or its label sits under a masked logit and the loss explodes (seen: val loss 1e8)
+    x = lesson("play", 2.0, ["Knight", "Giant", "Minions", "Cannon"], 2.0, "Giant", 2, [4, 27])  # Giant costs 5
+    x["clip"] = "C_m01"
+    vocab = build_vocab([x])
+    item = Examples([x], Encoder(vocab, CARDS), CARDS)[0]
+    assert list(item["playable"]) == [False, True, False, False], item["playable"]  # only the played slot opens
+    assert item["tile_mask"][27, 4]
+
+
 def test_training_learns_when_to_wait_and_where_the_giant_goes():
     hand = ["Knight", "Giant", "Minions", "Cannon"]
     lessons = []
@@ -78,12 +89,18 @@ def test_offline_test_scores_a_perfect_player_a_random_one_and_the_rule_brain():
                lesson("play", 3.0, hand, 9.0, "Knight", 1, [14, 22], units=[("Minions", 14, 20, False)])]
     for x in lessons:
         x["clip"] = "C_m01"
-    perfect = evaluate(lessons, lambda x: (0, None) if x["kind"] == "wait" else (x["slot"], tuple(x["tile"])))
-    assert perfect["card"] == perfect["wait"] == perfect["card_tile1"] == 1.0 and perfect["plays"] == 2, perfect
-    assert perfect["starter_card"] == 1.0  # Giant and Knight are starter-deck cards
-    two_off = lambda x: (0, None) if x["kind"] == "wait" else (x["slot"], (x["tile"][0] + 2, x["tile"][1]))  # noqa
+    perfect = evaluate(lessons, lambda x, force: (0, None) if x["kind"] == "wait" and not force
+                       else (x["slot"] or 1, tuple(x["tile"] or (0, 0))))
+    assert perfect["card"] == perfect["wait"] == perfect["play"] == perfect["card_tile1"] == 1.0, perfect
+    assert perfect["plays"] == 2 and perfect["starter_card"] == 1.0  # Giant and Knight are starter-deck cards
+    two_off = lambda x, force: (x["slot"] or 1, ((x["tile"] or (0, 0))[0] + 2, (x["tile"] or (0, 0))[1]))  # noqa
     off = evaluate(lessons, two_off)
     assert off["card"] == 1.0 and off["card_tile1"] == 0.0 and off["card_tile2"] == 1.0, off
+    assert off["wait"] == 0.0 and off["play"] == 1.0  # never waits
+    # a brain that always waits unless forced still gets its card choice scored: timing and card are apart
+    shy = lambda x, force: (x["slot"], tuple(x["tile"])) if force and x["kind"] == "play" else (0, None)  # noqa
+    m = evaluate(lessons, shy)
+    assert m["card"] == 1.0 and m["play"] == 0.0 and m["wait"] == 1.0, m
     for predict in (random_legal(CARDS), rule(CARDS)):
         m = evaluate(lessons, predict)
         assert 0.0 <= m["card"] <= 1.0 and m["plays"] == 2 and m["waits"] == 1, m

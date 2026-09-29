@@ -56,4 +56,8 @@ class Examples(Dataset):
         item["tile"] = x["tile"][1] * COLS + x["tile"][0] if play and x["tile"] else -1
         item["tile_mask"] = legal_tiles(x["card"], x["towers"], self.cards) if play else np.ones_like(
             item["planes"][0], bool)
+        if play:  # what the player did was allowed: a label under a masked logit would blow the loss up (1e8 seen)
+            item["playable"][x["slot"] - 1] = True  # 15% of plays read 1-2 elixir short: pros drag as it comes in
+            if x["tile"]:
+                item["tile_mask"][x["tile"][1], x["tile"][0]] = True
         return item
