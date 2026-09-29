@@ -44,12 +44,44 @@ def test_the_check_scores_found_side_and_name_at_the_tile_on_val_matches_only():
         write_match(d, TRAIN, plays)  # a train match: not scored
         right = FakeUnits([Unit("Knight", 3, 18, True, False, False)])  # a tile below the feet: within reach
         m = check(d, right, ARENA)
-        assert m == {"n": 2, "found": 1.0, "ours": 1.0, "name": 1.0, "both": 1.0}, m  # 2 lags x 1 val troop play
+        assert m == {"n": 2, "found": 1.0, "ours": 1.0, "name": 1.0, "both": 1.0, "landed": 1.0}, m  # 2 lags x 1 play
         wrong = FakeUnits([Unit("Ice Golem", 3, 18, False, False, False), Unit("Knight", 14, 27, True, False, False)])
         m = check(d, wrong, ARENA)
         assert m["found"] == 1.0 and m["ours"] == 0.0 and m["name"] == 0.0, m  # the far Knight doesn't count
         assert check(d, FakeUnits([]), ARENA)["found"] == 0.0
     assert passes({"found": 0.7, "name": 0.7}) and not passes({"found": 0.9, "name": 0.5})
+
+
+class FakeDetector:
+    """A deploy clock at the tile for the first play's looks, then nothing: the second play never landed."""
+
+    def __init__(self, at, looks=6):
+        import numpy as np
+        import supervision as sv
+        from bot.units import DATASET_SIZE
+        W, H = DATASET_SIZE
+        cx, cy = at
+        self.names, self.calls, self.looks = {2: "clock"}, 0, looks
+        self.clock = sv.Detections(xyxy=np.array([[(cx - 0.025) * W, (cy - 0.025) * H, (cx + 0.025) * W,
+                                                    (cy + 0.025) * H]], np.float32),
+                                   class_id=np.array([2]), confidence=np.array([0.9], np.float32))
+        self.none = sv.Detections.empty()
+
+    def detect(self, v):
+        self.calls += 1
+        return self.clock if self.calls <= self.looks else self.none
+
+
+def test_plays_that_never_landed_are_left_out_when_a_detector_looks_for_the_clock():
+    from recording.bluestacks_units import tile_in_view
+    plays = [{"frame": 2, "t": 0.2, "slot": 0, "card": "Knight", "tile": [3, 17], "elixir": 9.0},
+             {"frame": 100, "t": 10.0, "slot": 0, "card": "Knight", "tile": [3, 17], "elixir": 9.0}]  # no clock ever
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, VAL, plays, frames=160)
+        right = FakeUnits([Unit("Knight", 3, 18, True, False, False)])
+        m = check(d, right, ARENA, detector=FakeDetector(tile_in_view((3, 17), ARENA)))
+        assert m["n"] == 2 and m["landed"] == 0.5 and m["found"] == 1.0, m  # the first play's 2 lags; half landed
+        assert check(d, right, ARENA)["landed"] == 1.0  # without a detector every play counts
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """How a unit detector reads our own troops on BlueStacks: at each logged troop play of the matches held out from
 the fine-tune (recording.bluestacks_units.split_of), at the spawn and 0.6 s later, is there a unit within 2 tiles
-of the tile, read as ours, with the card's name?
+of the tile, read as ours, with the card's name? Only plays that landed count (a deploy clock seen at the tile,
+then gone): 39% of the logged plays never did (a refused tap), and are nobody's miss.
 
     python -m recording.units_check                                                 # the settings' weights
     python -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt
@@ -16,7 +17,7 @@ import cv2
 
 from bot.brain import base, load_cards
 from bot.units import SIDES_MIN_CONF, UnitEyes
-from recording.bluestacks_units import CLASS, split_of
+from recording.bluestacks_units import CLASS, spawn_frame, split_of, tile_in_view
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
 from src.vision.ui_regions import ArenaCalibration
@@ -27,9 +28,10 @@ LAGS = (33, 39)  # frames after the logged one: the troop has just spawned (the 
 FOUND_FROM, NAME_FROM = 0.70, 0.70  # the gate: a unit at the tile this often, named right this often when found
 
 
-def check(matches, units, arena, lags=LAGS):
+def check(matches, units, arena, lags=LAGS, detector=None):
     """-> rates over the val matches' troop plays at each lag: found (a unit within 2 tiles of the tile), and of
-    those: ours, name (the card's), both."""
+    those: ours, name (the card's), both; landed: the share of plays kept. With a `detector`, a play with no deploy
+    clock (spawn_frame) is left out: the tap never landed."""
     n = Counter()
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
         if split_of(log.stem) != "val":
@@ -40,6 +42,10 @@ def check(matches, units, arena, lags=LAGS):
             card = base(play["card"] or "")
             if card not in CLASS:
                 continue
+            n["plays"] += 1
+            if detector and spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena) is None:
+                continue
+            n["landed"] += 1
             for lag in lags:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, play["frame"] + lag)
                 ok, f = cap.read()
@@ -58,7 +64,7 @@ def check(matches, units, arena, lags=LAGS):
         cap.release()
     f = max(1, n["found"])
     return {"n": n["n"], "found": n["found"] / max(1, n["n"]), "ours": n["ours"] / f, "name": n["name"] / f,
-            "both": n["both"] / f}
+            "both": n["both"] / f, "landed": n["landed"] / max(1, n["plays"])}
 
 
 def passes(m):
@@ -74,8 +80,10 @@ def main():
     cfg, cards = load_settings(args.settings), load_cards()
     arena, sides = ArenaCalibration(cfg["arena"]), CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF)
     for w in args.weights or [cfg["models"]["units"]]:
-        m = check(args.matches, UnitEyes(UnitDetector(w, cfg["models"]["unit_min_conf"]), sides, cards), arena)
-        print(f"{w}: {m['n']} play frames; found {m['found']:.2f}, of those ours {m['ours']:.2f}, "
+        detector = UnitDetector(w, cfg["models"]["unit_min_conf"])
+        m = check(args.matches, UnitEyes(detector, sides, cards), arena, detector=detector)
+        print(f"{w}: {m['landed']:.0%} of the plays landed, {m['n']} play frames; found {m['found']:.2f}, of those "
+              f"ours {m['ours']:.2f}, "
               f"name {m['name']:.2f}, both {m['both']:.2f} -> {'PASS' if passes(m) else 'FAIL'} "
               f"(found >= {FOUND_FROM}, name >= {NAME_FROM})")
 
