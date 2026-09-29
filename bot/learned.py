@@ -134,12 +134,14 @@ class LearnedBrain:
         """The loop says when a battle starts (a Play Again rematch can come sooner than NEW_BATTLE)."""
         self.start = self.last = t
 
-    def decide(self, state, t):
+    def decide(self, state, t, force=False):
         if self.last is None or t - self.last > self.NEW_BATTLE:
             self.start = t
         self.last = t
         return self.choose(state.hand, state.next_card, state.elixir, t - self.start,
-                           getattr(state, "towers", None) or {}, [(u.name, u.x, u.y, u.ours) for u in state.units])
+                           getattr(state, "towers", None) or {}, [(u.name, u.x, u.y, u.ours) for u in state.units],
+                           force)
+
 
     def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False):
         """-> Play, or None to wait. force: the best card to play, never a wait (None only when no card can be
@@ -160,3 +162,19 @@ class LearnedBrain:
             _, tile = self.net(**x, card=torch.tensor([self.enc.token(card)]), tile_mask=torch.as_tensor(ok)[None])
         y, tx = divmod(int(tile[0].argmax()), COLS)
         return Play(c - 1, (tx, y))
+
+
+class Hybrid:
+    """The deck's rule brain decides when to play, the learned brain what and where: the net alone barely knows when
+    (play-vs-wait from one snapshot is near chance) but picks the card and tile better than the rules."""
+
+    def __init__(self, rules, learned):
+        self.rules, self.learned = rules, learned
+
+    def new_battle(self, t):
+        self.learned.new_battle(t)
+
+    def decide(self, state, t):
+        if (play := self.rules.decide(state, t)) is None:
+            return None
+        return self.learned.decide(state, t, force=True) or play

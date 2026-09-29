@@ -6,7 +6,9 @@ import torch
 
 from bot.brain import COLS, ROWS, base, legal, load_cards
 from bot.eyes import State
-from bot.learned import BrainNet, Encoder, LearnedBrain, save
+from bot.brain import Play, RuleBrain
+from bot.learned import BrainNet, Encoder, Hybrid, LearnedBrain, save
+from bot.loop import make_brain
 
 CARDS = load_cards()
 VOCAB = ["<unk>", "Knight", "Minions", "Giant", "Cannon"]
@@ -89,6 +91,41 @@ def test_the_loop_can_restart_the_battle_clock_between_quick_rematches():
     brain.new_battle(110.0)  # Play Again: the next battle 10 s later, sooner than NEW_BATTLE
     brain.decide(State("battle", hand=["Knight"] * 4, elixir=5.0), 112.0)
     assert brain.start == 110.0, brain.start
+
+
+def shy_brain(d):
+    """A saved net that always waits unless forced."""
+    net = BrainNet(len(VOCAB))
+    torch.nn.init.constant_(net.wait.bias, 100.0)
+    save(net, VOCAB, Path(d) / "brain.pt")
+    return Path(d) / "brain.pt"
+
+
+def test_hybrid_plays_when_the_rule_brain_would_and_what_the_net_picks():
+    class Rules:
+        def __init__(self, play):
+            self.play = play
+
+        def decide(self, state, t):
+            return self.play
+
+    with tempfile.TemporaryDirectory() as d:
+        learned = LearnedBrain(shy_brain(d), CARDS)
+    state = State("battle", hand=["Knight", None, "Giant", "Minions"], elixir=3.0)
+    assert Hybrid(Rules(None), learned).decide(state, 1.0) is None  # the rule brain waits: so does it
+    p = Hybrid(Rules(Play(2, (3, 27))), learned).decide(state, 2.0)
+    assert p.slot in (0, 3), p  # the net's pick, though it would have waited; never the unaffordable Giant
+
+
+def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
+    with tempfile.TemporaryDirectory() as d:
+        model = shy_brain(d)
+        rules, deck = make_brain("rules", "giant", CARDS, model)
+        learned, ldeck = make_brain("learned", "giant", CARDS, model)
+        hybrid, hdeck = make_brain("hybrid", "logbait", CARDS, model)
+    assert isinstance(rules, RuleBrain) and deck == "giant"  # the rule brains keep their win rate as it is
+    assert isinstance(learned, LearnedBrain) and ldeck == "learned-giant"
+    assert isinstance(hybrid, Hybrid) and type(hybrid.rules).__name__ == "LogBaitBrain" and hdeck == "hybrid-logbait"
 
 
 if __name__ == "__main__":

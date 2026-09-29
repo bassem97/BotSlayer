@@ -281,11 +281,26 @@ class Loop:
                 self.recorder.close()
 
 
+def make_brain(name, deck, cards, model):
+    """--brain: "rules" (the deck's rule brain), "learned" (the net alone) or "hybrid" (the rules say when, the net
+    what and where). -> (brain, the deck name its results are kept under: the rule brains' win rate stays apart)."""
+    rules = BRAINS[deck](cards)
+    if name == "rules":
+        return rules, deck
+    from bot.learned import Hybrid, LearnedBrain  # torch: only loaded when a learned brain is asked for
+    learned = LearnedBrain(model, cards)
+    return (learned if name == "learned" else Hybrid(rules, learned)), f"{name}-{deck}"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
     ap.add_argument("--matches", type=int, default=1, help="battles to play before stopping at the menu")
     ap.add_argument("--deck", choices=BRAINS, default="giant", help="the deck set in the game (giant: the starter deck)")
+    ap.add_argument("--brain", choices=("rules", "learned", "hybrid"), default="rules",
+                    help="rules: the deck's rule brain; learned: the trained net alone; "
+                         "hybrid: rules say when, the net what and where")
+    ap.add_argument("--model", default="models/brain/best.pt", help="the learned brain (recording.train_brain)")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
@@ -304,8 +319,9 @@ def main():
                   (1, 1) if args.watch else screen_size(args.device, args.adb))
     stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
-    Loop(WindowCapture(), eyes, BRAINS[args.deck](load_cards()), hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=args.deck).run()
+    brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
+    Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
+         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck).run()
 
 
 if __name__ == "__main__":
