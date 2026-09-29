@@ -81,6 +81,16 @@ def test_a_forced_choice_picks_a_card_even_when_the_net_would_wait():
     assert brain.choose([None] * 4, None, 3.0, 10.0, {}, [], force=True) is None  # nothing to play at all
 
 
+def test_the_loop_can_restart_the_battle_clock_between_quick_rematches():
+    with tempfile.TemporaryDirectory() as d:
+        save(BrainNet(len(VOCAB)), VOCAB, Path(d) / "brain.pt")
+        brain = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    brain.decide(State("battle", hand=["Knight"] * 4, elixir=5.0), 100.0)
+    brain.new_battle(110.0)  # Play Again: the next battle 10 s later, sooner than NEW_BATTLE
+    brain.decide(State("battle", hand=["Knight"] * 4, elixir=5.0), 112.0)
+    assert brain.start == 110.0, brain.start
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

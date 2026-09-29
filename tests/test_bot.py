@@ -47,6 +47,21 @@ def test_eyes_finds_known_buttons_and_nothing_else():
     assert eyes.read(dimmed).screen == "other", eyes.read(dimmed)
 
 
+def test_eyes_read_the_towers_and_start_over_each_battle():
+    eyes = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {})
+    arena = ArenaCalibration(CFG["arena"])
+    assert set(eyes.read(synth_frame(), 0.0).towers.values()) == {"up"}
+    (x, y), (pw, ph) = arena.towers["friendly_left"], CFG["arena"]["tower_patch"]
+    rubble = synth_frame()
+    (x1, y1), (x2, y2) = arena.to_pixels(x - pw, y - ph, rubble.shape), arena.to_pixels(x + pw, y + ph, rubble.shape)
+    rubble[y1:y2, x1:x2] = (20, 20, 20)
+    eyes.read(rubble, 40.0)
+    towers = eyes.read(rubble, 49.0).towers  # looking like rubble for 9 s, past the 30 s settling time
+    assert towers["friendly_left"] == "destroyed" and towers["enemy_left"] == "up", towers
+    eyes.new_battle()
+    assert eyes.read(rubble, 60.0).towers["friendly_left"] == "up"  # a new battle: towers compared afresh
+
+
 def test_eyes_needs_the_elixir_drop_for_a_battle():
     """A menu with purple icons along the bottom is not a battle: the elixir bar's big drop must be where the layout
     puts it (BlueStacks' main menu and card-reveal screens fooled the card-panel check alone)."""
@@ -346,7 +361,7 @@ class Script:
     def grab(self):
         return np.full((8, 8, 3), 100, np.uint8)
 
-    def read(self, frame):
+    def read(self, frame, t=None):
         s = self.states[min(self.i, len(self.states) - 1)]
         self.i += 1
         return s
@@ -387,6 +402,25 @@ def drive(states, dt=0.1, hands=None, **kw):
             break
         clock.t += dt
     return hands, said, running
+
+
+def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
+    class Eyes_(Script):
+        started = []
+
+        def new_battle(self):
+            self.started.append("eyes")
+
+    class Brain(AlwaysPlay):
+        def new_battle(self, t):
+            Eyes_.started.append(("brain", t))
+
+    clock, script = Clock(), Eyes_([MENU, FIGHT, FIGHT, FIGHT])
+    loop = Loop(script, script, Brain(), FakeHands(), clock=clock, say=lambda m: None)
+    for _ in range(4):
+        loop.step()
+        clock.t += 0.5
+    assert Eyes_.started == ["eyes", ("brain", 0.5)], Eyes_.started  # once, when the battle began
 
 
 def test_loop_plays_with_a_cooldown():

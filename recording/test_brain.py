@@ -73,7 +73,7 @@ def test_every_slot_gets_the_same_elixir_slack_in_training_and_misreads_are_drop
     assert Encoder(vocab, CARDS).encode(hand, None, 3.2, 1.0, {}, [])["playable"][1] == False  # noqa: E712 live: strict
 
 
-def test_training_hides_the_towers_on_part_of_the_examples_the_live_bot_cannot_read_them_yet():
+def test_training_hides_the_towers_on_a_few_examples_as_live_reads_can_be_unknown():
     down = {"enemy_left": "destroyed", "enemy_king": "up", "enemy_right": "up", "friendly_left": "up",
             "friendly_king": "up", "friendly_right": "up"}
     lessons = []
@@ -83,7 +83,7 @@ def test_training_hides_the_towers_on_part_of_the_examples_the_live_bot_cannot_r
         lessons.append(x)
     ex = Examples(lessons, Encoder(build_vocab(lessons), CARDS), CARDS)
     hidden = sum(ex[i]["scalars"][3] == 0.5 for i in range(len(ex)))  # enemy_left read as "not known"
-    assert 0.3 * len(ex) < hidden < 0.5 * len(ex), hidden
+    assert 0.05 * len(ex) < hidden < 0.15 * len(ex), hidden  # ~10%: the live eyes read towers since M3 prep
     assert all(ex[i]["tile_mask"][12, 4] for i in range(len(ex)))  # the mask still knows the pocket is open
 
 

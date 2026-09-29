@@ -130,6 +130,10 @@ class LearnedBrain:
         self.net.eval()
         self.start = self.last = None
 
+    def new_battle(self, t):
+        """The loop says when a battle starts (a Play Again rematch can come sooner than NEW_BATTLE)."""
+        self.start = self.last = t
+
     def decide(self, state, t):
         if self.last is None or t - self.last > self.NEW_BATTLE:
             self.start = t

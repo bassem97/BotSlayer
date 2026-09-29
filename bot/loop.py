@@ -154,7 +154,7 @@ class Loop:
             self.say("stopped (F12)")
             return False
         frame, now = self.screen.grab(), self.clock()
-        state = self.eyes.read(frame) if frame is not None else State("other")
+        state = self.eyes.read(frame, now) if frame is not None else State("other")
         play = None
         self.progress = self.progress or now
         if state.screen == "battle":
@@ -164,6 +164,10 @@ class Loop:
                 if self.result_due:  # the result screen was never seen
                     self._result("unknown", None)
                 self.in_battle, self.battle_start, self.pressed = True, now, None
+                if hasattr(self.eyes, "new_battle"):
+                    self.eyes.new_battle()  # the towers are read against this battle's start
+                if hasattr(self.brain, "new_battle"):
+                    self.brain.new_battle(now)  # the learned brain's battle clock
                 self.say("battle started")
             self.last_battle = now
             if self.recorder:

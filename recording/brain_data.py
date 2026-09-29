@@ -12,8 +12,8 @@ from bot.brain import COLS
 from recording.lessons import legal_tiles
 
 ELIXIR_SLACK = 2.0  # 15% of plays are read 1-2 elixir short (pros drag as it comes in); more than this: a misread
-HIDE_TOWERS = 40  # % of examples whose towers the net doesn't see: the live eyes don't read towers yet (all "not
-# known" live), so that input must be one it trained on. The tile mask still uses the real towers.
+HIDE_TOWERS = 10  # % of examples whose towers the net doesn't see, like a live read that is still "unknown" (the
+# live eyes read towers since 2026-09-29; before that it was 40%). The tile mask still uses the real towers.
 
 
 def read(root):

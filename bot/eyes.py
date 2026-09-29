@@ -1,4 +1,5 @@
-"""What the bot sees: one frame -> State (which screen; in a battle: hand, next card, elixir, units, threats)."""
+"""What the bot sees: one frame -> State (which screen; in a battle: hand, next card, elixir, units, threats,
+towers)."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import yaml
 from bot.brain import COLS, ROWS, Threat
 from bot.units import enrich
 from src.vision.elixir_detector import ElixirDetector
+from src.vision.tower_detector import TowerDetector
 from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_visible
 
 TEMPLATES = Path(__file__).with_name("templates")
@@ -33,6 +35,7 @@ class State:
     name: str | None = None  # which template matched
     threats: list = field(default_factory=list)  # enemy groups on our half: [Threat]
     units: list = field(default_factory=list)  # every troop and building seen: [Unit]; empty without the detector
+    towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
@@ -64,6 +67,13 @@ class Eyes:
         x1, y1, _, y2 = cfg["ui"]["friendly"]["elixir"]
         self.drop = [max(0.0, x1 - 0.08), y1 - 0.01, x1, y2 + 0.01]
         self.arena = ArenaCalibration(cfg["arena"])
+        self.cfg = cfg
+        self.new_battle()
+
+    def new_battle(self):
+        """Towers are read against how they looked at the start of the battle (src/vision/tower_detector.py): a new
+        battle needs new references. Checked on 3 BlueStacks recordings: the tower that fell, when it fell."""
+        self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
 
     def _magenta(self, frame, box):
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
@@ -102,7 +112,7 @@ class Eyes:
                    for sx, sy, k, tank in groups]
         return sorted(threats, key=lambda th: -th[1])
 
-    def read(self, frame):
+    def read(self, frame, t=0.0):
         f = cv2.resize(frame, (self.width, round(frame.shape[0] * self.width / frame.shape[1])))
         if f.std() < 5:  # blank: minimised window, black loading frame
             return State("other")
@@ -112,7 +122,8 @@ class Eyes:
                 units = self.units.units(f, self.arena) if self.units else []
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
-                             threats=enrich(self._threats(f), units), units=units)
+                             threats=enrich(self._threats(f), units), units=units,
+                             towers=self.towers.update(f, t))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"
