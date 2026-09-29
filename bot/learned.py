@@ -63,15 +63,18 @@ RIVER = slice(15, 17)
 
 
 class BrainNet(nn.Module):
-    """Unit planes -> conv trunk; with the numbers, the opponent's cards and the next card -> a context. Choice head:
-    wait vs each hand card (its token + cost). Tile head: the trunk's map + the context and the chosen card -> a score
-    per tile."""
+    """Unit planes + each cell's position -> conv trunk; with the numbers, the opponent's cards and the next card -> a
+    context. Choice head: wait vs each hand card (its token + cost). Tile head: the trunk's map + the context and the
+    chosen card -> a score per tile, plus where that card usually goes (a learned map per card). Without the position
+    channels and that map the tile head can't tell one cell from another on an empty board."""
 
     def __init__(self, vocab_size, dim=64):
         super().__init__()
         self.dim = dim
         self.card = nn.Embedding(vocab_size, dim)
-        self.trunk = nn.Sequential(nn.Conv2d(PLANES, 32, 3, padding=1), nn.ReLU(),
+        ys, xs = torch.meshgrid(torch.linspace(0, 1, ROWS), torch.linspace(0, 1, COLS), indexing="ij")
+        self.register_buffer("coords", torch.stack([xs, ys])[None], persistent=False)
+        self.trunk = nn.Sequential(nn.Conv2d(PLANES + 2, 32, 3, padding=1), nn.ReLU(),
                                    nn.Conv2d(32, dim, 3, padding=1), nn.ReLU(),
                                    nn.Conv2d(dim, dim, 3, padding=2, dilation=2), nn.ReLU())  # sees ~4 tiles around
         self.theirs = nn.Linear(vocab_size, dim)
@@ -80,9 +83,11 @@ class BrainNet(nn.Module):
         self.slot = nn.Sequential(nn.Linear(2 * dim + 1, dim), nn.ReLU(), nn.Linear(dim, 1))
         self.cond = nn.Linear(2 * dim, dim)
         self.tile = nn.Conv2d(dim, 1, 1)
+        self.where = nn.Embedding(vocab_size, ROWS * COLS)
+        nn.init.zeros_(self.where.weight)
 
     def forward(self, planes, scalars, theirs, slots, costs, playable, card=None, tile_mask=None):
-        f = self.trunk(planes)
+        f = self.trunk(torch.cat([planes, self.coords.expand(len(planes), -1, -1, -1)], 1))
         ctx = self.context(torch.cat([f.mean((2, 3)), scalars, self.theirs(theirs), self.card(slots[:, 4])], 1))
         hand = self.card(slots[:, :4])
         s = self.slot(torch.cat([ctx[:, None].expand(-1, 4, -1), hand, costs[..., None]], 2)).squeeze(2)
@@ -91,7 +96,7 @@ class BrainNet(nn.Module):
         if card is None:
             return choice, None
         g = torch.relu(f + self.cond(torch.cat([ctx, self.card(card)], 1))[:, :, None, None])
-        tile = self.tile(g).flatten(1)
+        tile = self.tile(g).flatten(1) + self.where(card)
         if tile_mask is not None:
             tile = tile.masked_fill(~tile_mask.flatten(1), NEG)
         return choice, tile

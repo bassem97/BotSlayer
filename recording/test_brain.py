@@ -7,6 +7,7 @@ from pathlib import Path
 from bot.brain import COLS, load_cards
 from bot.learned import Encoder
 from recording.brain_data import Examples, build_vocab, read, split, video
+from recording.train_brain import train
 
 CARDS = load_cards()
 UP = {t: "up" for t in ("enemy_left", "enemy_king", "enemy_right", "friendly_left", "friendly_king", "friendly_right")}
@@ -53,6 +54,21 @@ def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_anothe
     assert giant["choice"] == 2 and giant["tile"] == 20 * COLS + 4 and giant["card"] == vocab.index("Giant")
     assert giant["tile_mask"][20, 4] and not giant["tile_mask"][5, 4]  # a troop: our half only
     assert minions["choice"] == 3 and minions["tile"] == -1  # a play without a tile still teaches the choice
+
+
+def test_training_learns_when_to_wait_and_where_the_giant_goes():
+    hand = ["Knight", "Giant", "Minions", "Cannon"]
+    lessons = []
+    for i in range(32):
+        lessons.append(lesson("wait", float(i), hand, 1.0 + (i % 3) * 0.3))  # little elixir: wait
+        # plenty of elixir: the Giant at the back left
+        lessons.append(lesson("play", i + 0.5, hand, 8.0 + (i % 3) * 0.5, "Giant", 2, [4, 27]))
+    for x in lessons:
+        x["clip"] = "C_m01"
+    vocab = build_vocab(lessons)
+    ex = Examples(lessons, Encoder(vocab, CARDS), CARDS)
+    net, m = train(ex, ex, vocab, epochs=40, batch=16, lr=3e-3, say=lambda *a: None)
+    assert m["val_choice"] == 1.0 and m["val_tile"] == 1.0, m
 
 
 if __name__ == "__main__":
