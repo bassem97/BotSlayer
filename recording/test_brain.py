@@ -7,6 +7,7 @@ from pathlib import Path
 from bot.brain import COLS, load_cards
 from bot.learned import Encoder
 from recording.brain_data import Examples, build_vocab, read, split, video
+from recording.eval_brain import evaluate, random_legal, rule
 from recording.train_brain import train
 
 CARDS = load_cards()
@@ -69,6 +70,23 @@ def test_training_learns_when_to_wait_and_where_the_giant_goes():
     ex = Examples(lessons, Encoder(vocab, CARDS), CARDS)
     net, m = train(ex, ex, vocab, epochs=40, batch=16, lr=3e-3, say=lambda *a: None)
     assert m["val_choice"] == 1.0 and m["val_tile"] == 1.0, m
+
+
+def test_offline_test_scores_a_perfect_player_a_random_one_and_the_rule_brain():
+    hand = ["Knight", "Giant", "Minions", "Arrows"]
+    lessons = [lesson("wait", 1.0, hand, 2.0), lesson("play", 2.0, hand, 9.0, "Giant", 2, [3, 27]),
+               lesson("play", 3.0, hand, 9.0, "Knight", 1, [14, 22], units=[("Minions", 14, 20, False)])]
+    for x in lessons:
+        x["clip"] = "C_m01"
+    perfect = evaluate(lessons, lambda x: (0, None) if x["kind"] == "wait" else (x["slot"], tuple(x["tile"])))
+    assert perfect["card"] == perfect["wait"] == perfect["card_tile1"] == 1.0 and perfect["plays"] == 2, perfect
+    assert perfect["starter_card"] == 1.0  # Giant and Knight are starter-deck cards
+    two_off = lambda x: (0, None) if x["kind"] == "wait" else (x["slot"], (x["tile"][0] + 2, x["tile"][1]))  # noqa
+    off = evaluate(lessons, two_off)
+    assert off["card"] == 1.0 and off["card_tile1"] == 0.0 and off["card_tile2"] == 1.0, off
+    for predict in (random_legal(CARDS), rule(CARDS)):
+        m = evaluate(lessons, predict)
+        assert 0.0 <= m["card"] <= 1.0 and m["plays"] == 2 and m["waits"] == 1, m
 
 
 if __name__ == "__main__":
