@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from torch.utils.data import Dataset
 
-from bot.brain import COLS
+from bot.brain import COLS, base
 from recording.lessons import legal_tiles
 
 ELIXIR_SLACK = 2.0  # 15% of plays are read 1-2 elixir short (pros drag as it comes in); more than this: a misread
@@ -46,8 +46,15 @@ def build_vocab(lessons):
 class Examples(Dataset):
     def __init__(self, lessons, encoder, cards):
         self.enc, self.cards = encoder, cards
-        self.lessons = [x for x in lessons if x["kind"] == "wait" or (
-            x["hand"][x["slot"] - 1] == x["card"] and self._reach(x))]
+        self.lessons = [x for x in lessons if self._hand_ok(x["hand"]) and (x["kind"] == "wait" or (
+            x["hand"][x["slot"] - 1] == x["card"] and self._reach(x)))]
+
+    @staticmethod
+    def _hand_ok(hand):
+        """A deck holds one of each card (an Evo or Hero form is the same card): a card read twice is a misread of the
+        hand (the full run: 1.9% of lessons, mostly Magic Archer read as Miner, Goblin Hut as Tornado)."""
+        names = [base(c) for c in hand if c]
+        return len(set(names)) == len(names)
 
     def _reach(self, x):
         cost = self.enc.cost(x["card"])

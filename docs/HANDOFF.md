@@ -169,6 +169,15 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
   back), and opens from the back (80% of first Giants in IL_Replay). Offline the rule brain barely moves (starter
   card 0.133 -> 0.135): too few such moments in the test clips, the live matches decide. It needs the unit
   detector to see our troops, which it does only now and then on BlueStacks (plan Task 4b).
+- **The full run's lessons on the other channels are usable.** Two sheets of 50 Mohamed Light plays
+  (`python -m recording.lesson_sheet --match Mohamed_Light --seed 0|1`, `data/plays/_gate/sheet_Mohamed_Light_*.png`),
+  counted by eye: tiles 100/100, cards 89/100 (the older clips: 92). The misses are the card model, not the tags:
+  it has **no Goblin Hut class** (read as Tornado) and reads **Magic Archer as Miner** in his layout (hands
+  showing "Miner, Miner"). A hand with a card twice is impossible in the game, so it marks a misread: 1.6% of
+  Ryley's lessons, 3.8% of Mohamed Light's, 0.5% elsewhere; `recording.brain_data.Examples` now leaves those
+  lessons out (1.9% of all). To fix the model itself: crops of Goblin Hut (a new class) and of Magic Archer from
+  Mohamed Light's clips (the lessons whose hand reads Miner twice give the clip and time), then a card retrain
+  (README step 5). The user decides when.
 
 0. When the detector has trained: `python -m bot.loop --watch` on a live battle to check the boxes and sides by
    eye (draw them if watch mode doesn't yet), then a few matches with `--deck logbait`.

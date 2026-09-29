@@ -57,6 +57,19 @@ def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_anothe
     assert minions["choice"] == 3 and minions["tile"] == -1  # a play without a tile still teaches the choice
 
 
+def test_a_hand_that_reads_the_same_card_twice_is_left_out():
+    # a deck holds one of each card: "Miner, Miner" is a misread (the full run: Magic Archer read as Miner in 2,357
+    # hands; Goblin Hut, which the card model has no class for, read as Tornado), so what was played from such a
+    # hand can't be trusted; an Evo or Hero form is the same card
+    lessons = [lesson("play", 1.0, ["Miner", "Skeletons", "Miner", "Bats"], 9.0, "Miner", 3, [9, 23]),
+               lesson("wait", 2.0, ["Miner", "Skeletons", "Miner (Evo)", "Bats"], 2.0),
+               lesson("play", 3.0, ["Miner", "Skeletons", "Magic Archer", "Bats"], 9.0, "Miner", 1, [9, 23])]
+    for x in lessons:
+        x["clip"] = "C_m01"
+    ex = Examples(lessons, Encoder(build_vocab(lessons), CARDS), CARDS)
+    assert len(ex) == 1 and ex[0]["choice"] == 1, len(ex)
+
+
 def test_every_slot_gets_the_same_elixir_slack_in_training_and_misreads_are_dropped():
     # pros drag a card as the elixir comes in: 15% of plays read 1-2 elixir short of the card's cost. Every slot gets
     # the same 2 elixir of slack (opening only the played one would leak the answer); a play more than 2 short is a
