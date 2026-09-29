@@ -5,6 +5,7 @@ box should sit where the card landed, under its tag, the name should match the t
 
     python -m recording.lesson_sheet                  # 50 plays from data/plays -> data/plays/_gate/sheet.png
     python -m recording.lesson_sheet --n 100 --seed 2
+    python -m recording.lesson_sheet --match Mohamed_Light   # one channel's clips only -> sheet_Mohamed_Light_0.png
 """
 import argparse
 import json
@@ -54,10 +55,12 @@ def cell(clip, lesson):
     return np.vstack([out, label])
 
 
-def sheet(plays_root, n=50, seed=0, clip_dirs=CLIP_DIRS, cols=10):
-    """-> image of n random plays that have a tile (fewer if there aren't n)."""
+def sheet(plays_root, n=50, seed=0, clip_dirs=CLIP_DIRS, cols=10, match=""):
+    """-> image of n random plays that have a tile (fewer if there aren't n), from the clips whose name has `match`."""
     found = []
     for f in sorted(Path(plays_root).glob("*/lessons.jsonl")):
+        if match not in f.parent.name:
+            continue
         clip = next((p for d in clip_dirs if (p := Path(d) / f"{f.parent.name}.mp4").exists()), None)
         if clip is not None:
             found += [(clip, lesson) for lesson in map(json.loads, f.read_text(encoding="utf-8").splitlines())
@@ -73,11 +76,12 @@ def main():
     ap.add_argument("--plays", default="data/plays")
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--match", default="", help="only clips whose name contains this (a channel)")
     args = ap.parse_args()
-    img = sheet(args.plays, args.n, args.seed)
+    img = sheet(args.plays, args.n, args.seed, match=args.match)
     if img is None:
         raise SystemExit(f"no plays with a tile in {args.plays}")
-    out = Path(args.plays) / "_gate" / f"sheet_{args.seed}.png"
+    out = Path(args.plays) / "_gate" / f"sheet_{args.match + '_' if args.match else ''}{args.seed}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), img)
     print(f"-> {out}: count the cells whose red box is not under the yellow tag, or whose name is wrong")
