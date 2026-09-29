@@ -166,6 +166,22 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
             pass
 
 
+def test_their_deploys_are_clocks_that_are_not_one_of_our_plays():
+    from recording.bluestacks_units import their_clocks
+    mine = (*tile_in_view((3, 17), ARENA), 0.05, 0.05, "clock", 0.9)  # our play, logged at frame 2
+    other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)  # on their half
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, "m", [], frames=60)
+        cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
+        plays = [{"frame": 2, "card": "Knight", "tile": [3, 17]}]
+        # looks every 10 frames: 0, 10, 20, 30 (theirs: a second look at 33), 40, 50; ours at 10 and 20 is skipped
+        det = FakeDetector([[], [mine], [mine], [other], [other], [], []])
+        got = their_clocks(cap, plays, det, ARENA)
+        assert got == [(33, (0.5, 0.25))] and det.calls == 7, (got, det.calls)  # theirs once, at its second look
+        assert their_clocks(cap, plays, FakeDetector([[], [], [], [other]]), ARENA) == []  # seen once: a flicker
+        cap.release()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

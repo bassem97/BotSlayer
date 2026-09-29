@@ -108,6 +108,38 @@ def last_lag(plays, i):
     return min(CLOCK_TO, min(later) - plays[i]["frame"] + CLOCK_FROM - 1) if later else CLOCK_TO
 
 
+THEIRS_SCAN = 10  # frames between looks for their clocks (a clock shows ~15 frames)
+OURS_FOR = CLOCK_FROM + 30  # frames after one of our logged plays during which a clock near its tile is ours
+
+
+def their_clocks(cap, plays, detector, arena, every=THEIRS_SCAN):
+    """Their deploys in a recording: a clock seen at two looks STEP apart that is not one of our logged plays
+    (within NEXT_NEAR tiles of its tile, up to OURS_FOR frames after it). -> [(frame of the second look, spot)]."""
+    ours = [(p["frame"], tile_in_view(p["tile"], arena)) for p in plays if p.get("tile")]
+    r = (NEXT_NEAR / COLS, NEXT_NEAR / ROWS)
+    got, frame, n = [], 0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    while frame < n:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
+        ok, f = cap.read()
+        if not ok:
+            break
+        clocks = [b for b in detections(view(cv2.resize(f, (540, 960)), arena), detector) if b[4] == "clock"
+                  and not any(0 <= frame - pf <= OURS_FOR and abs(b[0] - at[0]) <= r[0] and abs(b[1] - at[1]) <= r[1]
+                              for pf, at in ours)]
+        if clocks:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame + STEP)
+            ok, f = cap.read()
+            if not ok:
+                break
+            again = detections(view(cv2.resize(f, (540, 960)), arena), detector)
+            for c in clocks:
+                near = [b for b in _near(again, c[:2], (0.5 / COLS, 0.5 / ROWS)) if b[4] == "clock"]
+                if near:
+                    got.append((frame + STEP, near[0][:2]))
+        frame += every
+    return got
+
+
 def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO):
     """The frame where the card played at `at` (logged at `frame`) stands just spawned: the second look in a row,
     CLOCK_FROM to `until` frames later, with a deploy clock near the tile (the troop lands at the first look and
