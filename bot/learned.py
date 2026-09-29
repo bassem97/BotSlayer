@@ -120,6 +120,9 @@ def save(net, vocab, path, **extra):
 class LearnedBrain:
     """The trained net as a brain for bot.loop: decide(state, t) -> Play(slot 0-3, tile) or None (wait)."""
     NEW_BATTLE = 20.0  # s without a decision: a new battle, its clock restarts (the loop passes wall-clock t)
+    PLAY_FROM = 0.40  # P(play at all) from which it plays. Full-run net on the val split: it then plays on 62% of the
+    # moments the pros played and waits on 68% of their waits (plays on 45% of moments, pros 42%); the argmax alone,
+    # where one card must beat waiting, played on 8% and waited on 97%
 
     def __init__(self, path="models/brain/best.pt", cards=None):
         ck = torch.load(path, map_location="cpu", weights_only=False)
@@ -144,16 +147,18 @@ class LearnedBrain:
 
 
     def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False):
-        """-> Play, or None to wait. force: the best card to play, never a wait (None only when no card can be
-        played): the offline test scores the card choice apart from the timing."""
+        """-> Play, or None to wait: it plays its best card when playing at all is at least PLAY_FROM likely. force:
+        the best card to play, never a wait (None only when no card can be played): the offline test scores the card
+        choice apart from the timing."""
         x = {k: torch.as_tensor(v)[None] for k, v in self.enc.encode(hand, next_card, elixir, t_battle, towers,
                                                                        units).items()}
         with torch.no_grad():
             choice = self.net(**x)[0][0]
-            if force:
-                choice[0] = NEG
+            if not force and 1 - float(torch.softmax(choice, 0)[0]) < self.PLAY_FROM:
+                return None
+            choice[0] = NEG
             c = int(choice.argmax())
-            if c == 0 or choice[c] <= NEG / 2:
+            if choice[c] <= NEG / 2:
                 return None
             card = hand[c - 1]
             ok = strict_tiles(card, towers, self.cards)

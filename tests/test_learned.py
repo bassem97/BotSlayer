@@ -2,6 +2,7 @@
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from bot.brain import COLS, ROWS, base, legal, load_cards
@@ -81,6 +82,28 @@ def test_a_forced_choice_picks_a_card_even_when_the_net_would_wait():
     p = brain.choose(hand, None, 3.0, 10.0, {}, [], force=True)
     assert p is not None and p.slot in (0, 3), p  # Knight or Minions: the empty slot and the Giant (5) stay out
     assert brain.choose([None] * 4, None, 3.0, 10.0, {}, [], force=True) is None  # nothing to play at all
+
+
+def test_it_plays_when_playing_at_all_is_likely_not_only_when_one_card_beats_waiting():
+    # the full-run net ranks play moments well (val AUC 0.70) but its argmax almost never plays (8% of the pros'
+    # plays): their plays split over four slots, so "wait" tops any single slot. From P(play) 0.4 it plays
+    with tempfile.TemporaryDirectory() as d:
+        save(BrainNet(len(VOCAB)), VOCAB, Path(d) / "brain.pt")
+        brain = LearnedBrain(Path(d) / "brain.pt", CARDS)
+
+    def net(p_wait):
+        def forward(**x):
+            slots = torch.full((1, 4), float(np.log((1 - p_wait) / 4)))
+            choice = torch.cat([torch.tensor([[float(np.log(p_wait))]]), slots], 1)
+            return choice, torch.zeros(1, ROWS * COLS) if "card" in x else None
+        return forward
+
+    hand = ["Knight", "Minions", "Knight", "Minions"]
+    brain.net = net(0.5)  # wait 0.5 beats each card's 0.125, but playing at all is 0.5
+    assert brain.choose(hand, None, 9.0, 60.0, {}, []) is not None
+    brain.net = net(0.7)
+    assert brain.choose(hand, None, 9.0, 60.0, {}, []) is None
+    assert brain.choose(hand, None, 9.0, 60.0, {}, [], force=True) is not None
 
 
 def test_the_loop_can_restart_the_battle_clock_between_quick_rematches():
