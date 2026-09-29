@@ -2,9 +2,12 @@
 bot and the training share lives here, so the two can't see different inputs: the Encoder (a lesson or a live state
 -> unit planes on the 18x32 grid, a numbers vector, hand tokens), the net, and LearnedBrain.decide(state, t)."""
 import numpy as np
+import torch
+from torch import nn
 
-from bot.brain import COLS, ROWS, base
+from bot.brain import COLS, ROWS, Play, base, load_cards
 from bot.units import AIR, TANKS, card_name
+from recording.lessons import ANYWHERE, legal_tiles
 
 PLANES = 7  # 0/1 our/their troops, 2/3 our/their air, 4/5 our/their buildings, 6 their tanks
 MAX_COUNT = 3.0  # units per cell and plane: more counts as this many
@@ -53,3 +56,91 @@ class Encoder:
                 "costs": np.array([(c or 0) / 10 for c in costs], np.float32),
                 "playable": np.array([c is not None and (elixir is None or k is None or k <= elixir)
                                       for c, k in zip(hand, costs)], bool)}
+
+
+NEG = -1e9  # a masked logit
+RIVER = slice(15, 17)
+
+
+class BrainNet(nn.Module):
+    """Unit planes -> conv trunk; with the numbers, the opponent's cards and the next card -> a context. Choice head:
+    wait vs each hand card (its token + cost). Tile head: the trunk's map + the context and the chosen card -> a score
+    per tile."""
+
+    def __init__(self, vocab_size, dim=64):
+        super().__init__()
+        self.dim = dim
+        self.card = nn.Embedding(vocab_size, dim)
+        self.trunk = nn.Sequential(nn.Conv2d(PLANES, 32, 3, padding=1), nn.ReLU(),
+                                   nn.Conv2d(32, dim, 3, padding=1), nn.ReLU(),
+                                   nn.Conv2d(dim, dim, 3, padding=2, dilation=2), nn.ReLU())  # sees ~4 tiles around
+        self.theirs = nn.Linear(vocab_size, dim)
+        self.context = nn.Sequential(nn.Linear(3 * dim + SCALARS, dim), nn.ReLU(), nn.Linear(dim, dim), nn.ReLU())
+        self.wait = nn.Linear(dim, 1)
+        self.slot = nn.Sequential(nn.Linear(2 * dim + 1, dim), nn.ReLU(), nn.Linear(dim, 1))
+        self.cond = nn.Linear(2 * dim, dim)
+        self.tile = nn.Conv2d(dim, 1, 1)
+
+    def forward(self, planes, scalars, theirs, slots, costs, playable, card=None, tile_mask=None):
+        f = self.trunk(planes)
+        ctx = self.context(torch.cat([f.mean((2, 3)), scalars, self.theirs(theirs), self.card(slots[:, 4])], 1))
+        hand = self.card(slots[:, :4])
+        s = self.slot(torch.cat([ctx[:, None].expand(-1, 4, -1), hand, costs[..., None]], 2)).squeeze(2)
+        choice = torch.cat([self.wait(ctx), s], 1)
+        choice = choice.masked_fill(~torch.cat([torch.ones_like(playable[:, :1]), playable], 1), NEG)
+        if card is None:
+            return choice, None
+        g = torch.relu(f + self.cond(torch.cat([ctx, self.card(card)], 1))[:, :, None, None])
+        tile = self.tile(g).flatten(1)
+        if tile_mask is not None:
+            tile = tile.masked_fill(~tile_mask.flatten(1), NEG)
+        return choice, tile
+
+
+def strict_tiles(card, towers, cards):
+    """legal_tiles without the river rows for troops and buildings: the lessons allow row 16 (tags sit a little
+    high), the game refuses a tap there."""
+    ok = legal_tiles(card, towers, cards).copy()
+    if cards.get(base(card), (None, None))[1] not in (None, "Spell") and base(card) not in ANYWHERE:
+        ok[RIVER] = False
+    return ok
+
+
+def save(net, vocab, path, **extra):
+    torch.save({"model": net.state_dict(), "vocab": list(vocab), "dim": net.dim, **extra}, path)
+
+
+class LearnedBrain:
+    """The trained net as a brain for bot.loop: decide(state, t) -> Play(slot 0-3, tile) or None (wait)."""
+    NEW_BATTLE = 20.0  # s without a decision: a new battle, its clock restarts (the loop passes wall-clock t)
+
+    def __init__(self, path="models/brain/best.pt", cards=None):
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        self.cards = cards or load_cards()
+        self.enc = Encoder(ck["vocab"], self.cards)
+        self.net = BrainNet(len(ck["vocab"]), ck["dim"])
+        self.net.load_state_dict(ck["model"])
+        self.net.eval()
+        self.start = self.last = None
+
+    def decide(self, state, t):
+        if self.last is None or t - self.last > self.NEW_BATTLE:
+            self.start = t
+        self.last = t
+        return self.choose(state.hand, state.next_card, state.elixir, t - self.start,
+                           getattr(state, "towers", None) or {}, [(u.name, u.x, u.y, u.ours) for u in state.units])
+
+    def choose(self, hand, next_card, elixir, t_battle, towers, units):
+        x = {k: torch.as_tensor(v)[None] for k, v in self.enc.encode(hand, next_card, elixir, t_battle, towers,
+                                                                       units).items()}
+        with torch.no_grad():
+            c = int(self.net(**x)[0][0].argmax())
+            if c == 0:
+                return None
+            card = hand[c - 1]
+            ok = strict_tiles(card, towers, self.cards)
+            if not ok.any():
+                return None
+            _, tile = self.net(**x, card=torch.tensor([self.enc.token(card)]), tile_mask=torch.as_tensor(ok)[None])
+        y, tx = divmod(int(tile[0].argmax()), COLS)
+        return Play(c - 1, (tx, y))

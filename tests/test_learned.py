@@ -1,6 +1,12 @@
 """Checks for the learned brain's shared parts (bot/learned.py). Run: python -m tests.test_learned"""
-from bot.brain import load_cards
-from bot.learned import Encoder
+import tempfile
+from pathlib import Path
+
+import torch
+
+from bot.brain import COLS, ROWS, base, legal, load_cards
+from bot.eyes import State
+from bot.learned import BrainNet, Encoder, LearnedBrain, save
 
 CARDS = load_cards()
 VOCAB = ["<unk>", "Knight", "Minions", "Giant", "Cannon"]
@@ -10,7 +16,8 @@ def test_encoder_puts_units_on_their_cells_and_masks_what_cannot_be_played():
     enc = Encoder(VOCAB, CARDS)
     x = enc.encode(["Knight", None, "Giant", "Berserker"], "Minions", 4.0, 350.0,
                    {"enemy_left": "destroyed", "friendly_king": "unknown"},
-                   [("Minions", 3, 20, False), ("Giant", 9, 18, False), ("Cannon", 8, 24, True), ("Knight", 40, -3, True)])
+                   [("Minions", 3, 20, False), ("Giant", 9, 18, False), ("Cannon", 8, 24, True),
+                    ("Knight", 40, -3, True)])
     p = x["planes"]
     assert p.shape == (7, 32, 18)
     assert p[1, 20, 3] > 0 and p[3, 20, 3] > 0 and p[6, 20, 3] == 0  # their Minions: a troop, flying, no tank
@@ -19,10 +26,46 @@ def test_encoder_puts_units_on_their_cells_and_masks_what_cannot_be_played():
     assert list(x["slots"]) == [1, 0, 3, 0, 2]  # Berserker isn't in the vocabulary: <unk>
     assert list(x["playable"]) == [True, False, False, True]  # empty slot; Giant 5 > 4 elixir; unknown cost: allowed
     s = x["scalars"]
-    assert s[2] == 1.0 and s[3] == 0.0 and s[7] == 0.5 and s[4] == 0.5  # 300 s cap; enemy_left down; unknown; missing
-    assert x["theirs"][2] == 1 and x["theirs"][3] == 1 and x["theirs"][4] == 0  # their Minions and Giant, not our Cannon
+    assert s[2] == 1.0 and s[3] == 0.0  # 300 s cap; enemy_left down
+    assert s[7] == 0.5 and s[4] == 0.5  # friendly_king unknown; enemy_king not read
+    assert x["theirs"][2] == 1 and x["theirs"][3] == 1 and x["theirs"][4] == 0  # their Minions, Giant; not our Cannon
     y = enc.encode(["Knight", "Giant", "Minions", "Cannon"], None, None, 0.0, {}, [])
     assert all(y["playable"]) and y["scalars"][1] == 0.0  # elixir unread: nothing masked for cost
+
+
+def batch(x):
+    return {k: torch.as_tensor(v)[None] for k, v in x.items()}
+
+
+def test_the_net_never_chooses_what_cannot_be_played():
+    net = BrainNet(len(VOCAB))
+    x = batch(Encoder(VOCAB, CARDS).encode(["Knight", None, "Giant", "Minions"], "Cannon", 3.0, 10.0, {}, []))
+    choice, tile = net(**x)
+    assert choice.shape == (1, 5) and tile is None
+    assert choice[0, 2] < -1e8 and choice[0, 3] < -1e8  # slot 2 empty, Giant not affordable (choice = slot + 1)
+    mask = torch.zeros(1, ROWS, COLS, dtype=torch.bool)
+    mask[0, 20, 4] = True
+    _, tile = net(**x, card=torch.tensor([1]), tile_mask=mask)
+    assert tile.shape == (1, ROWS * COLS) and int(tile[0].argmax()) == 20 * COLS + 4
+
+
+def test_learned_brain_plays_only_legal_tiles_and_restarts_its_clock_each_battle():
+    with tempfile.TemporaryDirectory() as d:
+        net = BrainNet(len(VOCAB))
+        torch.nn.init.constant_(net.wait.bias, -100.0)  # always plays something
+        save(net, VOCAB, Path(d) / "brain.pt")
+        brain = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    for hand in (["Knight", "Giant", "Minions", "Cannon"], ["Fireball", "The Log", "Knight", "Archers"]):
+        p = brain.decide(State("battle", hand=hand, next_card="Knight", elixir=10.0), 100.0)
+        kind = CARDS[base(hand[p.slot])][1]
+        assert legal(kind, p.tile) and (kind == "Spell" or p.tile[1] >= 17), (hand, p)
+    assert brain.start == 100.0
+    brain.decide(State("battle", hand=["Knight"] * 4, elixir=5.0), 101.0)
+    assert brain.start == 100.0  # the same battle
+    brain.decide(State("battle", hand=["Knight"] * 4, elixir=5.0), 200.0)
+    assert brain.start == 200.0  # 99 s without a decision: a new battle
+    p = brain.decide(State("battle", hand=[None, None, None, "Knight"], elixir=5.0), 201.0)
+    assert p.slot == 3, p  # an unread slot is never chosen
 
 
 if __name__ == "__main__":
