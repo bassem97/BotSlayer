@@ -169,6 +169,11 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
   back), and opens from the back (80% of first Giants in IL_Replay). Offline the rule brain barely moves (starter
   card 0.133 -> 0.135): too few such moments in the test clips, the live matches decide. It needs the unit
   detector to see our troops, which it does only now and then on BlueStacks (plan Task 4b).
+- **The counter-push would fire as the eyes are.** The 74 recorded Giant matches replayed through the eyes with
+  the unit detector and a fresh giant-v2 brain (2 fps, a decision at most once a second;
+  `data/bot_matches/counter_check.log`): our troops are seen on 41% of battle frames, on our half on 30%; the Giant
+  would go to the bridge 1.4 times a match (wins 1.7, losses 1.1; never in 24 matches) and open from the back 0.8
+  times. The plays don't change the recording, so these are chances, not what would have followed.
 - **The full run's lessons on the other channels are usable.** Two sheets of 50 Mohamed Light plays
   (`python -m recording.lesson_sheet --match Mohamed_Light --seed 0|1`, `data/plays/_gate/sheet_Mohamed_Light_*.png`),
   counted by eye: tiles 100/100, cards 89/100 (the older clips: 92). The misses are the card model, not the tags:
