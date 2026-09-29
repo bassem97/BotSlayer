@@ -177,4 +177,13 @@ class Hybrid:
     def decide(self, state, t):
         if (play := self.rules.decide(state, t)) is None:
             return None
-        return self.learned.decide(state, t, force=True) or play
+        if (net := self.learned.decide(state, t, force=True)) is None:
+            return play
+        if not state.threats:
+            return net
+        # ponytail: defending, the net picks only the card and the rule brain's tile stays (the first model sent every
+        # card to one bridge and lost a tower that way). Try without this once a model trained on the full run exists.
+        tile_ok = strict_tiles(state.hand[net.slot], getattr(state, "towers", None) or {}, self.learned.cards)
+        if base(state.hand[play.slot]) == getattr(self.rules, "TANK_KILLER", None) or not tile_ok[play.tile[::-1]]:
+            return play  # a tank always gets the tank killer (user's rule); a card that can't go there: the rule's play
+        return Play(net.slot, play.tile)
