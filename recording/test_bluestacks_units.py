@@ -182,6 +182,34 @@ def test_their_deploys_are_clocks_that_are_not_one_of_our_plays():
         cap.release()
 
 
+def test_side_crops_are_our_labelled_boxes_and_the_units_over_their_clocks():
+    from recording.bluestacks_units import SIDE_SIZE, sides
+    match = next(f"bot_20260929_{i:06d}" for i in range(100) if split_of(f"bot_20260929_{i:06d}") == "train")
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "units_bs"
+        for sub in ("images/train", "labels/train"):
+            (out / sub).mkdir(parents=True)
+        write_match(d, match, [{"frame": 2, "card": "Knight", "tile": [3, 17]}])
+        cv2.imwrite(str(out / f"images/train/{match}_24.jpg"), np.full((896, 568, 3), 90, np.uint8))
+        (out / f"labels/train/{match}_24.txt").write_text(f"{IDS['knight']} 0.5 0.8 0.1 0.08\n"
+                                                          f"{IDS['clock']} 0.5 0.84 0.05 0.05\n")
+        (out / "data.yaml").write_text(yaml.safe_dump({"names": NAMES}))
+        other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)
+        unit = (0.5, 0.22, 0.06, 0.06, "skeleton", 0.6)  # its feet at 0.25: standing over their clock
+        # their_clocks looks at frames 0, 10, 13, 20, 30, 40, 50; then sides looks at 13 again for the unit
+        det = FakeDetector([[], [other, unit], [other, unit], [], [], [], [], [other, unit]])
+        got = sides(out, d, Path(d) / "sides_bs", det, ARENA)
+        assert got == {"ours": 1, "theirs": 1} and det.calls == 8, (got, det.calls)
+        for side in ("ours", "theirs"):
+            img, = (Path(d) / "sides_bs" / "train" / side).glob("*.jpg")
+            assert cv2.imread(str(img)).shape[:2] == (SIDE_SIZE, SIDE_SIZE)
+        try:
+            sides(out, d, Path(d) / "sides_bs", FakeDetector(), ARENA)
+            assert False, "cut over existing crops"
+        except FileExistsError:
+            pass
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

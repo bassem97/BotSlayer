@@ -227,6 +227,62 @@ def build(matches, out, detector, arena, say=print):
     return got
 
 
+SIDE_SIZE = 48  # the side model's crops: the box itself, resized (src/training/units_dataset.py's side_crops)
+
+
+def side_crop(img, box):
+    """A box (cx, cy, w, h in 0-1 of img) -> its crop at SIDE_SIZE, cut as the original side set and the live eyes
+    cut it, or None when it falls off the image."""
+    H, W = img.shape[:2]
+    cx, cy, w, h = box
+    crop = img[max(0, int((cy - h / 2) * H)):int((cy + h / 2) * H) + 1,
+               max(0, int((cx - w / 2) * W)):int((cx + w / 2) * W) + 1]
+    return cv2.resize(crop, (SIDE_SIZE, SIDE_SIZE)) if crop.size else None
+
+
+def sides(out, matches, to, detector, arena):
+    """Crops for the side model: ours from our labelled frames in `out` (the first label of each file), theirs from
+    the units standing over their deploy clocks in the recordings under `matches` (their_clocks). -> counts. `to`
+    must be fresh."""
+    out, to = Path(out), Path(to)
+    if any(to.glob("*/*/*")):
+        raise FileExistsError(f"{to} already holds crops: cut into a fresh folder")
+    got = Counter()
+    for f in sorted(out.glob("labels/*/*.txt")):
+        img = cv2.imread(str(out / "images" / f.parent.name / f"{f.stem}.jpg"))
+        c, cx, cy, w, h = f.read_text().splitlines()[0].split()
+        crop = side_crop(img, (float(cx), float(cy), float(w), float(h)))
+        if crop is None:
+            continue
+        (to / f.parent.name / "ours").mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(to / f.parent.name / "ours" / f"{f.stem}.jpg"), crop)
+        got["ours"] += 1
+    for log in sorted(Path(matches).glob("bot_*.jsonl")):
+        cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
+        if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT) < 1:
+            continue
+        plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        split = split_of(log.stem)
+        for k, (frame, spot) in enumerate(their_clocks(cap, plays, detector, arena)):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
+            ok, f = cap.read()
+            if not ok:
+                break
+            v = view(cv2.resize(f, (540, 960)), arena)
+            near = [b for b in detections(v, detector)
+                    if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, spot), NEAR))]
+            if not near:
+                continue
+            crop = side_crop(v, min(near, key=lambda b: sum(_stands(b, spot)))[:4])
+            if crop is None:
+                continue
+            (to / split / "theirs").mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(to / split / "theirs" / f"{log.stem}_{frame}_{k}.jpg"), crop)
+            got["theirs"] += 1
+        cap.release()
+    return dict(got)
+
+
 def sheet(out, n=50, seed=0, cols=10):
     """n random labelled frames with their boxes and class names drawn, for a check by eye."""
     out = Path(out)
@@ -255,10 +311,15 @@ def main():
     ap.add_argument("--settings", default=BLUESTACKS)
     ap.add_argument("--weights", default="models/units/best.pt",
                     help="the detector whose boxes become labels: the dataset model, which the fine-tune starts from")
+    ap.add_argument("--sides", action="store_true",
+                    help="no build: cut the side model's crops from the build in --out to <out>/../sides_bs")
     args = ap.parse_args()
     cfg = load_settings(args.settings)
-    detector = UnitDetector(args.weights, cfg["models"]["unit_min_conf"])
-    got = build(args.matches, args.out, detector, ArenaCalibration(cfg["arena"]))
+    detector, arena = UnitDetector(args.weights, cfg["models"]["unit_min_conf"]), ArenaCalibration(cfg["arena"])
+    if args.sides:
+        print("side crops:", sides(args.out, args.matches, Path(args.out).parent / "sides_bs", detector, arena))
+        return
+    got = build(args.matches, args.out, detector, arena)
     print(f"train {got['train']} frames, val {got['val']} frames, skipped {len(got['skipped'])} match(es) "
           f"-> {args.out}")
     print(f"our cards boxed: {dict(got['cards'])}; multi-unit plays left unboxed: {dict(got['unboxed'])}")
