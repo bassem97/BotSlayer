@@ -41,12 +41,13 @@ UNITS = {"knight": 1, "musketeer": 1, "giant": 1, "mini-pekka": 1, "archer": 2, 
 SPAWN = {"knight": (0.121, 0.076), "musketeer": (0.071, 0.067), "giant": (0.184, 0.107), "mini-pekka": (0.085, 0.058)}
 CLOCK_FROM, CLOCK_TO, STEP = 15, 45, 3  # frames after the logged one where the deploy clock is looked for
 NEXT_NEAR = 2  # tiles: a later play this close could show its own clock in the window, which then ends before it
+# Distances below are fractions of the view (568x896, the arena only): 1/COLS across and 1/ROWS down are about a tile.
 NEAR = (0.6 / COLS, 1.0 / ROWS)  # our card's units stand this close to the clock's spot: the centre across, the
 # feet down (wider, and a bystander took the label: 16 of 40 boxes wrong by eye on the first build)
-OVERLAP = 0.2  # a pseudo-label overlapping one of ours this much (IoU) is the same troop seen twice: dropped
+CLOCK_NEAR = (1.5 / COLS, 1.5 / ROWS)  # the deploy clock shows this close to the tapped tile
+OVERLAP = 0.2  # a pseudo-label of a unit overlapping one of ours this much (IoU) is the same troop seen twice: dropped
 PSEUDO_CONF = 0.5  # the detector's other boxes kept as labels, with its own class, from this confidence
 VAL_EVERY = 5  # matches: one in five to val, by a hash of the match's name
-_arena = None
 
 
 def split_of(match):
@@ -82,6 +83,11 @@ def _near(boxes, at, r):
     return [b for b in boxes if abs(b[0] - at[0]) <= r[0] and abs(b[1] - at[1]) <= r[1]]
 
 
+def _unit(name):
+    """A troop or building, as the live eyes count them (bot.units.UnitEyes.skip): not a tower, bar, clock, pad..."""
+    return name not in NOT_A_UNIT and not name.startswith("pad_")
+
+
 def _stands(b, at):
     """How far a box's feet (the bottom of the box, its centre across) stand from `at`: (across, down)."""
     return abs(b[0] - at[0]), abs(b[1] + b[3] / 2 - at[1])
@@ -102,24 +108,24 @@ def last_lag(plays, i):
     return min(CLOCK_TO, min(later) - plays[i]["frame"] + CLOCK_FROM - 1) if later else CLOCK_TO
 
 
-def spawn_frame(cap, frame, at, detector, arena=None, until=CLOCK_TO):
+def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO):
     """The frame where the card played at `at` (logged at `frame`) stands just spawned: the second look in a row,
     CLOCK_FROM to `until` frames later, with a deploy clock near the tile (the troop lands at the first look and
     stands over its clock until the clock goes; the first frame without the clock had it a tile away). The clock
     proves the tap landed and marks the deploy point. -> (frames after `frame`, the detections there, the clock's
-    spot), or None: no clock twice in a row (the tap didn't land, or a flicker), or the recording ended."""
-    global _arena
-    arena = arena or _arena or (_arena := ArenaCalibration(load_settings(BLUESTACKS)["arena"]))
+    spot, the view image there), or None: no clock twice in a row (the tap didn't land, or a flicker), or the
+    recording ended."""
     seen = False
     for lag in range(CLOCK_FROM, until + 1, STEP):
         cap.set(cv2.CAP_PROP_POS_FRAMES, frame + lag)
         ok, f = cap.read()
         if not ok:
             return None
-        boxes = detections(view(cv2.resize(f, (540, 960)), arena), detector)
-        clocks = [b for b in _near(boxes, at, (1.5 / COLS, 1.5 / ROWS)) if b[4] == "clock"]
+        v = view(cv2.resize(f, (540, 960)), arena)
+        boxes = detections(v, detector)
+        clocks = [b for b in _near(boxes, at, CLOCK_NEAR) if b[4] == "clock"]
         if clocks and seen:
-            return lag, boxes, min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2]
+            return lag, boxes, min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2], v
         seen = bool(clocks)
     return None
 
@@ -130,13 +136,13 @@ def label_spawn(at, cls, boxes, ids):
     its spawn box; a multi-unit card with fewer than two boxes there gives no labels at all (no frame: one box is a
     bystander, most likely). Every other box at PSEUDO_CONF+ keeps its class, unless it overlaps one of ours (the
     same troop seen twice)."""
-    near = sorted((b for b in boxes if b[4] not in NOT_A_UNIT and all(d <= r for d, r in zip(_stands(b, at), NEAR))),
+    near = sorted((b for b in boxes if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, at), NEAR))),
                   key=lambda b: sum(_stands(b, at)))[:UNITS[cls]]
     if UNITS[cls] > 1 and len(near) < 2:
         return []
     ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at))]
     return ours + [(ids[b[4]], *b[:4]) for b in boxes if b not in near and b[5] >= PSEUDO_CONF
-                   and not any(_iou(b, o[1:]) >= OVERLAP for o in ours)]
+                   and (not _unit(b[4]) or not any(_iou(b, o[1:]) >= OVERLAP for o in ours))]
 
 
 def build(matches, out, detector, arena, say=print):
@@ -166,19 +172,15 @@ def build(matches, out, detector, arena, say=print):
                                 last_lag(plays, i))
             if found is None:
                 continue
-            lag, boxes, spot = found
+            lag, boxes, spot, v = found
             labels = label_spawn(spot, cls, boxes, ids)
             if not labels:
                 got["unboxed"][cls] += 1
                 continue
-            cap.set(cv2.CAP_PROP_POS_FRAMES, play["frame"] + lag)
-            ok, f = cap.read()
-            if not ok:
-                continue
             stem = f"{match}_{play['frame'] + lag}"
             for sub in ("images", "labels"):
                 (out / sub / split).mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), view(cv2.resize(f, (540, 960)), arena))
+            cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), v)
             (out / "labels" / split / f"{stem}.txt").write_text(
                 "".join(f"{c} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}\n" for c, cx, cy, w, h in labels))
             got["cards"][cls] += 1
