@@ -46,11 +46,9 @@ the player saw, which card, which tile), then a model trains on them.
 
 ## Git
 
-- Current branch **`m2-lessons`** (39 commits ahead of `main`), working tree clean at handoff.
-- `bot-m1`: M1, reviewed and re-reviewed clean, **not merged** (the user hasn't chosen: merge locally / PR / keep).
-  `m2-lessons` sits on top of it.
-- `main` is 5 commits ahead of `origin/main` (https://github.com/bassem97/CRbot.git): **not pushed**. Push only when
-  the user asks.
+- Everything is on **`main`** since 2026-09-29 evening: `bot-m1` and `m2-lessons` were fast-forwarded into it and
+  deleted; `origin/main` (https://github.com/bassem97/CRbot.git) matches. Work on `main` or a new branch per
+  milestone; push only when the user asks.
 
 ## The bot today
 
@@ -267,9 +265,10 @@ The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matche
 
 ### Open decisions for the user
 
-- Merge `bot-m1` (and later `m2-lessons`): locally, as a PR, or keep. Use superpowers:finishing-a-development-branch.
+- ~~Merge `bot-m1` (and later `m2-lessons`)~~ Done 2026-09-29 evening: `main` fast-forwarded to `m2-lessons`
+  (eaf978b, all suites green), both branches deleted as fully merged, pushed to `origin/main`. Work on `main` now.
 - The 11 unsure card groups in `data/cards/_unsorted_m2/names.txt` (can wait; the gate shows if they matter).
-- Push to GitHub (5 local commits on `main`, plus the branches).
+- ~~Push to GitHub~~ Done 2026-09-29: `origin/main` = `main`. Push again after each session's commits (the user asks).
 - OCR of the tag text to label crops automatically (a new dependency; only if the gate keeps failing on cards).
 - **IL_Replay** (huggingface.co/datasets/VanguardX101/IL_Replay): **downloaded 2026-09-28** to `data/il_replay/`
   (1.8 GB parquet, checksums OK) and converted to `data/il_replay/jsonl/{replays,actions}/part-*.jsonl.gz` (3.4 GB,
