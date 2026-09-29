@@ -61,6 +61,14 @@ def tile_in_view(tile, arena):
     return (fx - x0) / (x1 - x0), (fy - y0) / (y1 - y0)
 
 
+def tile_of(at, arena):
+    """The inverse of tile_in_view: (x, y) in 0-1 of the view crop -> the tile it is on."""
+    (x0, y0), (x1, y1) = arena.to_frame(*DATASET_VIEW[:2]), arena.to_frame(*DATASET_VIEW[2:])
+    fx, fy = x0 + at[0] * (x1 - x0), y0 + at[1] * (y1 - y0)
+    ax, ay = (fx - arena.left) / (arena.right - arena.left), (fy - arena.top) / (arena.bottom - arena.top)
+    return min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
+
+
 def spawn_box(cls, at):
     """The box of a just-spawned troop of class `cls` whose feet stand at `at` (view coordinates), or None."""
     if cls not in SPAWN:

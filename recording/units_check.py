@@ -17,7 +17,7 @@ import cv2
 
 from bot.brain import base, load_cards
 from bot.units import SIDES_MIN_CONF, UnitEyes
-from recording.bluestacks_units import CLASS, last_lag, spawn_frame, split_of, tile_in_view
+from recording.bluestacks_units import CLASS, last_lag, spawn_frame, split_of, their_clocks, tile_in_view, tile_of
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
 from src.vision.ui_regions import ArenaCalibration
@@ -26,6 +26,7 @@ from src.vision.unit_detector import UnitDetector
 LAGS = (33, 39)  # frames after the logged one: the troop has just spawned (the taps land ~1.5 s after the frame, the
 # deploy clock then shows ~1.5 s), and 0.6 s later
 FOUND_FROM, NAME_FROM = 0.70, 0.70  # the gate: a unit at the tile this often, named right this often when found
+SIDES_FROM = 0.85  # the gate for a side model: our troops read as ours, theirs as theirs, this often
 
 
 def check(matches, units, arena, lags=LAGS, detector=None):
@@ -73,6 +74,36 @@ def passes(m):
     return m["found"] >= FOUND_FROM and m["name"] >= NAME_FROM
 
 
+def check_theirs(matches, units, arena, detector, lags=(0, 6)):
+    """-> over the val matches' deploys of theirs (their_clocks): n frames, found (a unit within 2 tiles of the
+    clock's tile at the second look with the clock and 0.6 s later), of those theirs (read as not ours)."""
+    n = Counter()
+    for log in sorted(Path(matches).glob("bot_*.jsonl")):
+        if split_of(log.stem) != "val":
+            continue
+        cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
+        plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        for frame, spot in their_clocks(cap, plays, detector, arena):
+            tx, ty = tile_of(spot, arena)
+            for lag in lags:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, frame + lag)
+                ok, f = cap.read()
+                if not ok:
+                    break
+                near = [u for u in units.units(cv2.resize(f, (540, 960)), arena)
+                        if abs(u.x - tx) <= 2 and abs(u.y - ty) <= 2.5]
+                n["n"] += 1
+                if near:
+                    n["found"] += 1
+                    n["theirs"] += not min(near, key=lambda u: abs(u.x - tx) + abs(u.y - ty)).ours
+        cap.release()
+    return {"n": n["n"], "found": n["found"] / max(1, n["n"]), "theirs": n["theirs"] / max(1, n["found"])}
+
+
+def passes_sides(ours, theirs):
+    return ours >= SIDES_FROM and theirs >= SIDES_FROM
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--matches", default="data/bot_matches")
@@ -83,11 +114,15 @@ def main():
     arena, sides = ArenaCalibration(cfg["arena"]), CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF)
     for w in args.weights or [cfg["models"]["units"]]:
         detector = UnitDetector(w, cfg["models"]["unit_min_conf"])
-        m = check(args.matches, UnitEyes(detector, sides, cards), arena, detector=detector)
+        eyes = UnitEyes(detector, sides, cards)
+        m = check(args.matches, eyes, arena, detector=detector)
         print(f"{w}: {m['landed']:.0%} of the plays landed, {m['n']} play frames; found {m['found']:.2f}, of those "
               f"ours {m['ours']:.2f}, "
               f"name {m['name']:.2f}, both {m['both']:.2f} -> {'PASS' if passes(m) else 'FAIL'} "
               f"(found >= {FOUND_FROM}, name >= {NAME_FROM})")
+        t = check_theirs(args.matches, eyes, arena, detector)
+        print(f"  theirs, at their deploys: {t['n']} frames; found {t['found']:.2f}, of those theirs {t['theirs']:.2f} "
+              f"-> side model {'PASS' if passes_sides(m['ours'], t['theirs']) else 'FAIL'} (ours and theirs >= {SIDES_FROM})")
 
 
 if __name__ == "__main__":
