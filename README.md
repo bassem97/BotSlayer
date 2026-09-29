@@ -21,13 +21,22 @@ open (it may be behind others, not minimised).
 ```
 
 After every match it prints the result and the win rate (this run and all time). Results are kept in
-`data/bot_matches/results.csv`, each with its result screen in `data/bot_matches/results/` to check by eye. The
-winner is read from where "WINNER!" sits (over our banner or the opponent's); `unknown` (a draw, or the screen was
-missed) is left out of the rate.
+`data/bot_matches/results.csv` under the brain's label (`giant-v2` for the current Giant rules, `logbait`,
+`hybrid-giant-v2`, `learned-giant`), so each version keeps its own win rate; each row has its result screen in
+`data/bot_matches/results/` to check by eye. The winner is read from where "WINNER!" sits (over our banner or the
+opponent's); `unknown` (a draw, or the screen was missed) is left out of the rate.
 
-Battles are saved to `data/bot_matches/`. Unknown screens between matches are never tapped: tap through them
-yourself when it asks; their screenshots land in `data/bot_matches/unknown/` to be added to
-`bot/templates/screens.yaml`. Closing BlueStacks stops the run.
+Battles are saved to `data/bot_matches/`, each with the plays the bot made next to it (`bot_<time>.jsonl`: frame,
+time, slot, card, tile, elixir). Unknown screens between matches are never tapped: tap through them yourself when it
+asks; their screenshots land in `data/bot_matches/unknown/` to be added to `bot/templates/screens.yaml`. Closing
+BlueStacks stops the run.
+
+```bash
+.venv/Scripts/python.exe -m recording.review_matches               # the recordings read again: wins against losses
+.venv/Scripts/python.exe -m recording.review_matches --deck giant-v2
+```
+Per match (`data/bot_matches/review.csv`): elixir wasted at 10, plays a minute, seconds to answer an attack, when
+the first tower fell and when the first was taken; then the medians for wins and for losses.
 
 Lessons for its learned brain (M2), from the match clips: every play the recording player made (card, tile) with
 what they saw just before it.
@@ -36,6 +45,7 @@ what they saw just before it.
 .venv/Scripts/python.exe -m recording.lessons --jobs 4    # data/matches -> data/plays/<clip>/ (hours; resumable)
 .venv/Scripts/python.exe -m recording.lessons --summary   # plays, share with a tile, per starter card
 .venv/Scripts/python.exe -m recording.lesson_sheet        # quality gate: 50 random plays drawn on their clips
+.venv/Scripts/python.exe -m recording.lesson_sheet --match Mohamed_Light   # one channel's clips only
 ```
 
 ## Setup
