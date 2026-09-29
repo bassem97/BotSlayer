@@ -583,6 +583,12 @@ Expected: `ok  test_the_check_scores_found_side_and_name_at_the_tile_on_val_matc
 .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt > runs/units_bs/check.log 2>&1
 ```
 Expected: two lines; the fine-tuned one PASS. FAIL on `found`: more frames (the next matches) or a lower `unit_min_conf` in the settings (0.25) checked the same way; FAIL on `name` with `found` fine: the labels (Task 1's sheet) or more epochs. Record both lines here and in the handoff.
+  Done 2026-09-29 (`runs/units_bs/check.log`; the check counts landed plays only, see the ledger: 61% of the
+  logged plays landed, 482 play frames): dataset model found 0.57, ours 0.56, name 0.48, both 0.40; **fine-tuned
+  (the last epoch, not the trainer's pick) found 0.60, ours 0.68, name 0.62, both 0.53**: FAIL on the 0.70 gates,
+  better on every count; original val mAP50 0.945 (dataset model 0.953). A 0.25 cut raised found to 0.41 (over
+  all plays) for every model alike and lowered name: not taken. Next round: more logged matches (Archers 27 and
+  Minions 48 labels), and the gate.
 
 - [ ] **Step 6: Commit**
 

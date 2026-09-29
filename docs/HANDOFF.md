@@ -137,6 +137,17 @@ card, 0.067 vs 0.078 card + tile): **mostly the metric, see "After Task 7" below
 itself (8.4% of the pros' plays): fixed after, see below. Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
 (plan Task 7 Step 4b), then M3.
 
+**2026-09-29, 21:45-23:30: the unit detector fine-tuned on BlueStacks (plan `docs/superpowers/plans/2026-09-29-units-bluestacks.md`,
+branch `units-bluestacks`).** The bot's play logs label our own troops for free: the troop stands at the deploy
+clock's spot the frame the clock goes (`recording/bluestacks_units.py`; the tapped tile at 1.2-2.0 s was the clock,
+a bystander or a tower bar: 16 of 40 boxes wrong, then 7 of 40 with the clock anchor). 943 frames from 50
+matches, mixed with the dataset, 15 epochs from `best.pt` -> `models/units/bluestacks.pt` (the last epoch: the
+trainer's pick was chosen by the pseudo-labelled towers). On held-out matches (`recording/units_check.py`, plays
+that landed only: 39% of the logged plays never did): found 0.57 -> 0.60, read as ours 0.56 -> 0.68, named right
+0.48 -> 0.62, both 0.40 -> 0.53; the original dataset's val mAP50 0.945. Short of the plan's 0.70 gate, better on
+every count, so `settings_bluestacks.yaml` uses it (the YouTube layouts keep the dataset model). Next round when
+more matches are logged: Archers and Minions have 27 and 48 labels. Task 5 (the side model) follows.
+
 **2026-09-29, 20:00-21:33: the ranking run, 10 more matches per brain (run by Claude, `data/bot_matches/rank_run.log`).**
 `giant-v2` 5-5 (7-8 all time, 47%), `hybrid-giant-v2` 4-6 (7-8, 47%), **`learned-giant` 6-4 (9-4 all time, 69%)**.
 The learned brain leads by a margin 13 matches can show; the two rule-based brains sit at the old Giant rules'

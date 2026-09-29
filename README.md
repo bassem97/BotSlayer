@@ -91,6 +91,15 @@ uv run python -m tests.test_smoke
    .venv/Scripts/python.exe -m src.training.train_cards --data data/datasets/sides --out models/sides/best.pt --imgsz 48 --project runs/sides
    ```
    To label your own frames instead: `dataset_builder label-units` then `dataset_builder units`.
+   On BlueStacks the dataset model misnames most troops (Knight as Ice Golem, Minions as Ice Golem). The bot's own
+   matches label them: every play it makes is logged with its tile, and the troop stands there once the deploy
+   clock goes.
+   ```bash
+   .venv/Scripts/python.exe -m recording.bluestacks_units                  # play logs -> data/datasets/units_bs (+ sheet.png to check by eye)
+   .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --project runs/units_bs --out models/units/bluestacks.pt --export ""
+   .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name
+   ```
+   `settings_bluestacks.yaml` points at `bluestacks.pt`; the YouTube layouts keep the dataset model.
 
 ## What needs data
 
