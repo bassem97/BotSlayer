@@ -228,6 +228,10 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
   (Path of Legends). Use: tile and timing priors for the learned brain's card-and-tile head, after the video
   lessons, and only if tile choice turns out weak. No licence, scraped through RoyaleAPI collector accounts: local
   use only, never redistribute it or a model trained mainly on it.
+- **Counting the opponent's elixir** (asked 2026-09-29): researched, see `docs/elixir-counting.md`. The rules are
+  confirmed (5 to start, cap 10, 2.8 s per elixir, x2 at 2:00, x3 at 4:00); a counter that sees only the plays
+  reproduces the game on 98% of 25k IL_Replay plays; the work is in seeing the opponent's plays live (the deploy
+  name tags the tag finder already sees, plus a tag reader trained on our lessons). Nothing built yet.
 - Other finds worth a look later (research 2026-09-28): RoyaleGym/RoyaleSim (MIT Rust engine, 132 cards, one
   week old) for offline tests of a learned brain; Keschler/cr-bot (CC BY-NC, ideas only): confirm a play only when
   the hand slot changes, elixir drops by the card's cost and a deploy clock or spell ellipse appears; scrcpy or

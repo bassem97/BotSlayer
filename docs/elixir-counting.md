@@ -1,0 +1,125 @@
+# Counting the opponent's elixir
+
+Research note, 2026-09-29. The opponent's elixir bar is hidden in a live 1v1 (it shows only in replays and when
+spectating), so a bot has to count it the way good players do. This note has the game's rules, how players count,
+what the existing tools do, what our own data says a counter can achieve, and how it would fit this bot.
+
+## The rules of the game
+
+- Both players start a battle with **5 elixir** and hold at most **10**.
+- Elixir regenerates continuously, **1 every 2.8 s** (0.357/s). From **2:00 elapsed** (the last minute of regular
+  time) it is doubled, 1 every 1.4 s; from **4:00 elapsed** (the second minute of overtime) it is tripled, about
+  1 every 0.93 s. Overtime only happens when the crowns are level after 3:00.
+- Anything regenerated past 10 is **leaked** (RoyaleAPI reports it per player as "elixir leaked").
+- 2v2 regenerates 30% slower (3.6 / 1.8 / 1.2 s); the Infinite Elixir mode 7x faster (0.4 s).
+- Both players regenerate at the same rate. So the **difference** between the two bars changes only when
+  someone spends or leaks: that's what makes counting possible from the plays alone.
+
+Sources: the Clash Royale Wiki's Elixir page; hasty-cr's simulator uses the same constants (`sim/match.py`,
+`scripts/brain/economy.py`: "elixir regenerates every 2.8s, halving to 1.4s at 2:00 and about 0.9s at 4:00").
+
+## How players count
+
+From RoyaleAPI's coltonw83 guide and the usual guides (Playbite, Sportskeeda, Ian77):
+
+1. Start both at 5. Every time the opponent plays a card, subtract its cost; add the regeneration back at the
+   same rate as yours. In practice players track the difference: "I spent 3 on their 5, I'm +2".
+2. Rules of thumb that fix the count: a card played **at the back** means they were at or near 10 (nothing to
+   defend, spending to avoid a leak); a spell thrown **late** (Arrows a few seconds after your Goblin Barrel) means
+   they were short when the Barrel landed (at 3 when the Arrows came); **no answer** to a push means they are
+   low; a **big play right after yours** means they had it saved.
+3. Track their **cycle**: 8 cards, 4 in hand; after 4 plays the first card is back in hand, so from the fifth play
+   on you know what they hold and what they can afford.
+4. Use it: attack when they are low (they can't answer), hold when they are at 10 (whatever you place, they have
+   the full answer), and never let yourself leak while they don't.
+
+## What the existing tools do
+
+- The counters people use are **manual**: elixircounter.com, `chrischae2020/elixir-counter`,
+  `k3ntako/Clash-Royale-Elixir-Counter`, `xmauricioo/elixir-counter` (tap the card they played, it does the
+  arithmetic and regeneration), `NezarAli/ElixirCounter` (an Android app that also fetches their deck and tracks
+  the rotation), `MatthiasLing/clashCounter` (say the troop's name out loud).
+- `JustinAngara/Clash-Royale-Enemy-Elixir-Tracker` (MIT) reads the **elixir bars** off a BlueStacks window with
+  OpenCV colour filtering and shows a "winning status" from the difference. That needs the opponent's bar on
+  screen, so it is for replays and spectating, not a live 1v1.
+- `AmarSaini/Clash-Royale-AI-Card-Tracker` (Apache-2.0) trains two CNNs to predict the opponent's deck, cycle and
+  current elixir live from the screen; the README gives neither the inputs nor the accuracy (the code is "not
+  commented very well", a report is referenced).
+- The bots don't do it: hasty-cr withholds the opponent's elixir from its agent as "not observable in the real
+  game"; KataCR (wty-yy, MIT) reads only its own side (hand, elixir, time, units).
+
+So a live counter that works from **what the opponent plays** is not something to copy; it has to be built.
+
+## What our data says a counter can do
+
+IL_Replay (`data/il_replay/`) has both players' plays with the time and card for 252,238 matches, and
+RoyaleAPI's leaked elixir per player. A counter that sees only the plays (5 at the start, the regeneration above,
+minus each card's cost, capped at 10) run over 300 matches, 25,554 plays:
+
+- **98.1% of plays are affordable by the count** (the elixir it holds for the player is at least the card's
+  cost); 98.9% when neither deck has an Elixir Collector, an Elixir Golem or a Mirror, the three cards that
+  change elixir outside the rules (a Collector makes elixir, a killed Elixir Golem gives it to the other player,
+  a Mirror costs one more than the copied card). The rest is the champions' abilities (1-3 elixir, costs guessed)
+  and the 20 Hz tick.
+- The counter's leaked total is at or below RoyaleAPI's in 87% of player-sides (it stops at the last play,
+  RoyaleAPI counts to the end).
+- 13 cards newer than `data/cards/_reference/cards.json` had no cost; derived from IL_Replay's deck averages
+  (8 x average minus the seven known cards, the mode over thousands of decks): Berserker 2, Vines 3,
+  Goblinstein 5, Void 5, Boss Bandit 6, Spirit Empress 6, Goblin Curse 2, Little Prince 3, Ronin 5, Suspicious
+  Bush 2, Goblin Demolisher 4, Rune Giant 4, Goblin Machine 5. RoyaleAPI's published `cards.json` (119 cards) is
+  older than these too.
+
+So: **knowing each opponent play (card and moment) gives their elixir almost exactly.** The problem is entirely
+in seeing the plays.
+
+## What the bot can see live
+
+1. **Our own elixir**: read from the bar (`src/vision/elixir_detector.py`), within about half an elixir.
+2. **The opponent's plays.** Every deployment, ours and theirs, troop or spell, shows a **name tag** ("Fireball
+   lvl 3") over the spot for about a second. The tag finder in `recording/lessons.py` already finds them on the
+   pro footage and on BlueStacks (they show on the lesson sheets and on our own match strips). A tag gives the
+   moment and the place of a play; it doesn't read the name.
+3. **The name of the play**, three ways:
+   - the unit detector names the troop that appears there (`bot/units.py`, 201 classes with spells and
+     buildings); on BlueStacks the names are unreliable until it is fine-tuned on our frames (plan Task 4b);
+   - a **tag reader**: a small classifier from the tag's crop to the card name, trained on what we already have:
+     200,000+ tagged plays in `data/plays` where the name is known from the hand. Same recipe as the card model
+     (`src/training/train_cards.py` on crops), no OCR package needed. The font is the game's own, only the size
+     varies with the layout;
+   - their deck, once known (a friendly against a known deck, or the first 8 plays), pins the cost of every
+     later play through the cycle.
+4. **The battle clock**: the loop's `battle_start` (from "FIGHT!"); the phase changes at 2:00 and 4:00 elapsed.
+   The HUD's "Time left" isn't read yet; the clock is enough.
+
+## How it would fit the bot
+
+`bot/elixir.py`, `OpponentElixir`:
+
+- `new_battle(t)`: 5.0.
+- `update(t)`: add the regeneration for the phase since the last update, cap at 10 (and note when the cap was
+  hit: a leak, so the count is exact again at 10).
+- `played(t, card)`: subtract the card's cost (an unknown card: the deck's average, 3.5 when nothing is known; an
+  ability 1-3). A play the eyes missed leaves the count too high, so the estimate is a **ceiling**: what they
+  have at most. That's the safe side for "can they answer this?".
+- `advantage(ours)`: ours minus the estimate; `they_are_low = estimate <= 3`, `they_are_full = estimate >= 9`.
+
+Where the rules would use it: a Giant at the bridge when they are low and we have 6+ (they can't answer for
+8 s); hold the 8-elixir opening while they sit at 10 (they have the full answer); spend on defence in proportion
+to what they still have left to add to the push. The learned brain gets it as one more scalar; and the lessons
+could carry the pro's opponent's elixir too (both players' tags are in the footage), which is the input the net
+lacks most for **when** to play: pros time on the opponent's elixir, and the net's timing is near chance today.
+
+## How to check it before trusting it
+
+- The arithmetic: IL_Replay, as above (`scratchpad/elixir_sim.py` held the check; recreate from this note).
+- The vision: footage where the **opponent's bar is visible**: the user's 4 replay recordings (1080x2340) and the
+  8 YouTube replays of group A, both with `ui.enemy` in their settings. Run the tag finder and the detector over
+  them, count, and compare with the bar read frame by frame: the error of the live counter, in elixir.
+- Live: the 12 spectator-style replays cover the general case; on BlueStacks, the bot's own matches with the
+  play log (`bot_<time>.jsonl`) give our side's ground truth for the tag reader.
+
+## Effort
+
+The counter with its tests: a day. The tag reader (crops from the lessons, a training run, a check on the
+replays): one to two days. Wiring it into the rules and the lessons: a day. It sits after M3's live test of the
+learned brain; the biggest payoff may be the lessons carrying the opponent's elixir for the net's timing.
