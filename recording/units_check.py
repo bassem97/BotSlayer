@@ -33,7 +33,8 @@ def check(matches, units, arena, lags=LAGS, detector=None):
     """-> rates over the val matches' troop plays at each lag: found (a unit within 2 tiles of the tile), and of
     those: ours, name (the card's), both; landed: the share of plays kept. With a `detector`, a play with no deploy
     clock (spawn_frame) is left out: the tap never landed (its window ends where a neighbouring play could show
-    its own clock, as in the build)."""
+    its own clock, as in the build). The CLI passes one reference detector here for every weights it checks, so a
+    model that misses clocks cannot shrink its own denominator."""
     n = Counter()
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
         if split_of(log.stem) != "val":
@@ -109,18 +110,22 @@ def main():
     ap.add_argument("--matches", default="data/bot_matches")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--weights", nargs="*", default=None)
+    ap.add_argument("--reference", default="models/units/best.pt",
+                    help="the detector that finds the deploy clocks (which plays landed, their deploys): the same "
+                         "frames for every weights checked")
     args = ap.parse_args()
     cfg, cards = load_settings(args.settings), load_cards()
     arena, sides = ArenaCalibration(cfg["arena"]), CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF)
+    reference = UnitDetector(args.reference, cfg["models"]["unit_min_conf"])
     for w in args.weights or [cfg["models"]["units"]]:
         detector = UnitDetector(w, cfg["models"]["unit_min_conf"])
         eyes = UnitEyes(detector, sides, cards)
-        m = check(args.matches, eyes, arena, detector=detector)
+        m = check(args.matches, eyes, arena, detector=reference)
         print(f"{w}: {m['landed']:.0%} of the plays landed, {m['n']} play frames; found {m['found']:.2f}, of those "
               f"ours {m['ours']:.2f}, "
               f"name {m['name']:.2f}, both {m['both']:.2f} -> {'PASS' if passes(m) else 'FAIL'} "
               f"(found >= {FOUND_FROM}, name >= {NAME_FROM})")
-        t = check_theirs(args.matches, eyes, arena, detector)
+        t = check_theirs(args.matches, eyes, arena, reference)
         print(f"  theirs, at their deploys: {t['n']} frames; found {t['found']:.2f}, of those theirs {t['theirs']:.2f} "
               f"-> side model {'PASS' if passes_sides(m['ours'], t['theirs']) else 'FAIL'} (ours and theirs >= {SIDES_FROM})")
 
