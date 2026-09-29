@@ -84,6 +84,18 @@ def test_plays_that_never_landed_are_left_out_when_a_detector_looks_for_the_cloc
         assert check(d, right, ARENA)["landed"] == 1.0  # without a detector every play counts
 
 
+def test_a_refused_play_retried_next_to_it_does_not_count_as_landed_on_the_retrys_clock():
+    from recording.bluestacks_units import tile_in_view
+    plays = [{"frame": 2, "t": 0.2, "slot": 0, "card": "Knight", "tile": [3, 17], "elixir": 9.0},  # refused, and
+             {"frame": 5, "t": 0.5, "slot": 0, "card": "Knight", "tile": [3, 18], "elixir": 9.0}]  # retried a tile off
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, VAL, plays)
+        det = FakeDetector(tile_in_view((3, 17), ARENA), looks=7)  # the clock from the retry on: 1 + 6 looks, then gone
+        m = check(d, FakeUnits([Unit("Knight", 3, 18, True, False, False)]), ARENA, detector=det)
+        assert m["n"] == 2 and m["landed"] == 0.5, m  # the retry landed; the first play never did
+        assert det.calls == 8, det.calls  # the first play looked once: its window ended where the retry could clock
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

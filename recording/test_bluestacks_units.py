@@ -10,8 +10,8 @@ import supervision as sv
 import yaml
 
 from bot.units import DATASET_SIZE
-from recording.bluestacks_units import (CLOCK_FROM, CLOCK_TO, SPAWN, STEP, build, label_spawn, sheet, spawn_box,
-                                        spawn_frame, split_of, tile_in_view)
+from recording.bluestacks_units import (CLOCK_FROM, CLOCK_TO, SPAWN, STEP, build, label_spawn, last_lag, sheet,
+                                        spawn_box, spawn_frame, split_of, tile_in_view)
 from src.config import load_settings
 from src.vision.ui_regions import ArenaCalibration
 
@@ -66,42 +66,50 @@ def test_the_tile_maps_into_the_view_where_the_live_detector_looks():
     assert x < 0.1 and y > 0.9, (x, y)
 
 
-def test_our_card_is_the_unit_that_appeared_at_the_tile_not_one_that_was_already_there():
+def test_our_card_is_the_unit_standing_on_the_spot_by_its_feet():
     at = (0.5, 0.5)
-    there = (0.56, 0.49, 0.05, 0.04, "skeleton", 0.7)  # standing a tile from the spot before the spawn
-    clock = (0.5, 0.5, 0.05, 0.05, "clock", 0.9)
-    new = (0.51, 0.48, 0.07, 0.07, "musketeer", 0.3)  # our Knight, misnamed, unsure
-    labels = label_spawn(at, "knight", [there, clock], [there, new, (0.2, 0.2, 0.05, 0.04, "text", 0.8)], IDS)
-    assert sorted(labels) == sorted([(IDS["knight"], *new[:4]), (IDS["skeleton"], *there[:4]),
-                                     (IDS["text"], 0.2, 0.2, 0.05, 0.04)]), labels
-    assert label_spawn(at, "knight", [clock], [clock], IDS) == [(IDS["knight"], *spawn_box("knight", at)),
-                                                                (IDS["clock"], *clock[:4])]  # missed: the spawn box
-    assert label_spawn(at, "archer", [], [], IDS) == []  # two archers the detector missed: nothing to box
-    two = [(0.48, 0.48, 0.05, 0.04, "skeleton", 0.3), (0.52, 0.48, 0.05, 0.04, "giant", 0.3)]
-    assert [l[0] for l in label_spawn(at, "archer", [], two, IDS)] == [IDS["archer"]] * 2  # whatever it called them
+    giant = (0.5, 0.4465, 0.184, 0.107, "musketeer", 0.8)  # feet on the spot, centre 48 px above: our Giant, misnamed
+    assert label_spawn(at, "giant", [giant], IDS) == [(IDS["giant"], *giant[:4])]  # ours once, not a musketeer too
+    stand = (0.56, 0.49, 0.05, 0.04, "skeleton", 0.7)  # a tile away: not what we played; kept as what it is
+    assert label_spawn(at, "knight", [stand], IDS) == [(IDS["knight"], *spawn_box("knight", at)),
+                                                        (IDS["skeleton"], *stand[:4])]  # missed: the spawn box
+    low = (0.5, 0.505, 0.121, 0.076, "skeleton", 0.9)  # feet a row and a half under the spot, on top of the guess
+    assert label_spawn(at, "knight", [low], IDS) == [(IDS["knight"], *spawn_box("knight", at))]  # one troop, one box
+    assert label_spawn(at, "archer", [], IDS) == []  # two archers the detector missed: nothing to box, no frame
+    assert label_spawn(at, "archer", [stand], IDS) == []  # a bystander only: the same
+    pair = [(0.48, 0.48, 0.05, 0.04, "skeleton", 0.3), (0.52, 0.48, 0.05, 0.04, "giant", 0.3)]
+    assert [l[0] for l in label_spawn(at, "archer", pair, IDS)] == [IDS["archer"]] * 2  # whatever it called them
     three = [(0.48, 0.48, 0.05, 0.04, "skeleton", 0.6), (0.52, 0.48, 0.05, 0.04, "giant", 0.6),
              (0.5, 0.45, 0.05, 0.04, "skeleton", 0.6)]
-    assert len(label_spawn(at, "knight", [], three, IDS)) == 3  # one Knight; the other two, sure, keep their class
-    assert sum(l[0] == IDS["knight"] for l in label_spawn(at, "knight", [], three, IDS)) == 1
-    far = [(0.56, 0.48, 0.05, 0.04, "skeleton", 0.3)]  # a tile away: not what we just played
-    assert label_spawn(at, "knight", [], far, IDS) == [(IDS["knight"], *spawn_box("knight", at))]
+    labels = label_spawn(at, "knight", three, IDS)
+    assert len(labels) == 3 and [l[0] for l in labels].count(IDS["knight"]) == 1  # the nearest; the others, sure, stay
 
 
 def test_the_spawn_frame_is_the_first_without_the_deploy_clock_after_one_was_seen():
     at = (0.5, 0.5)
-    clock = (0.5, 0.5, 0.05, 0.05, "clock", 0.9)
     with tempfile.TemporaryDirectory() as d:
         write_match(d, "m", [])
         cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
         looks = len(range(CLOCK_FROM, 31, STEP))  # the clock at the tile from +1.5 s to +3.0 s: 6 looks
         clock = (0.51, 0.49, 0.05, 0.05, "clock", 0.9)  # a little off the tile: the exact deploy point
-        lag, before, after, spot = spawn_frame(cap, 2, at, FakeDetector([[clock]] * looks))
-        assert lag == 33 and before == [clock] and after == [] and spot == (0.51, 0.49), (lag, before, after, spot)
-        assert spawn_frame(cap, 2, at, FakeDetector()) is None  # no clock ever: the tap didn't land, or a miss
+        lag, after, spot = spawn_frame(cap, 2, at, FakeDetector([[clock]] * looks))
+        assert lag == 33 and after == [] and spot == (0.51, 0.49), (lag, after, spot)
+        far = (0.56, 0.46, 0.05, 0.05, "clock", 0.95)  # another clock a tile off, surer: the nearer one is ours
+        assert spawn_frame(cap, 2, at, FakeDetector([[far, clock]] * looks))[2] == (0.51, 0.49)
+        assert spawn_frame(cap, 2, at, FakeDetector()) is None  # no clock ever: the tap did not land, or a miss
         every = len(range(CLOCK_FROM, CLOCK_TO + 1, STEP))
         assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * every)) is None  # never left: no spawn to label
-        assert spawn_frame(cap, 50, at, FakeDetector()) is None  # past the recording's end
-        cap.release()  # Windows won't delete the temp video while it is open
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * looks), until=30) is None  # not gone in the window
+        assert spawn_frame(cap, 50, at, FakeDetector()) is None  # past the end of the recording
+        cap.release()  # Windows will not delete the temp video while it is open
+
+
+def test_a_plays_window_ends_before_a_neighbouring_plays_clock_can_show():
+    plays = [{"frame": 10, "tile": [3, 17]}, {"frame": 20, "tile": [4, 18]}, {"frame": 30, "tile": [14, 5]}]
+    assert last_lag(plays, 0) == 24  # the next play, a tile away, shows its own clock from frame 35
+    assert last_lag(plays, 1) == CLOCK_TO  # the play after it is across the arena
+    assert last_lag(plays, 2) == CLOCK_TO
+    assert last_lag([plays[0], dict(plays[0])], 0) < CLOCK_FROM  # a double tap: nothing to look at
 
 
 def test_matches_split_by_name_one_in_five_to_val():
@@ -112,9 +120,10 @@ def test_matches_split_by_name_one_in_five_to_val():
 
 def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_cannot_use():
     with tempfile.TemporaryDirectory() as d:
-        plays = [{"frame": 2, "t": 0.2, "slot": 0, "card": "Knight", "tile": [3, 17], "elixir": 9.0},
+        plays = [{"frame": 2, "t": 0.2, "slot": 0, "card": "Knight", "tile": [3, 17], "elixir": 9.0},  # refused...
                  {"frame": 5, "t": 0.5, "slot": 1, "card": "Arrows", "tile": [13, 12], "elixir": 6.0},  # a spell
-                 {"frame": 8, "t": 0.8, "slot": 2, "card": None, "tile": [3, 17], "elixir": 6.0},  # unread
+                 {"frame": 6, "t": 0.6, "slot": 0, "card": "Knight", "tile": [3, 18], "elixir": 9.0},  # ...and retried
+                 {"frame": 8, "t": 0.8, "slot": 2, "card": None, "tile": [13, 17], "elixir": 6.0},  # unread
                  {"frame": 50, "t": 5.0, "slot": 3, "card": "Giant", "tile": [14, 27], "elixir": 5.0}]  # past the end
         write_match(d, "bot_20260929_000001", plays)
         write_match(d, "bot_20260929_000002", [])  # no plays
@@ -122,12 +131,14 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
         out = Path(d) / "units_bs"
         at = tile_in_view((3, 17), ARENA)
         clock = (*at, 0.05, 0.05, "clock", 0.9)
-        got = build(d, out, FakeDetector([[clock]] * 6), ARENA, say=lambda m: None)  # the Knight's clock, 6 looks
+        det = FakeDetector([[clock]] * 8)  # the first Knight: 2 looks, the clock stays; the retry: 6 looks, then gone
+        got = build(d, out, det, ARENA, say=lambda m: None)
         assert got["skipped"] == ["bot_20260929_000003"], got
-        assert got["train"] + got["val"] == 1, got  # the Knight at its spawn frame; the Giant is past the end
+        assert got["train"] + got["val"] == 1 and det.calls == 9, (got, det.calls)  # the retry, at its spawn frame
+        assert got["cards"] == {"knight": 1} and not got["unboxed"], got
         split = "val" if got["val"] else "train"
         img, = (out / "images" / split).glob("*.jpg")
-        assert img.stem == "bot_20260929_000001_35"  # logged at 2, the clock gone at +33
+        assert img.stem == "bot_20260929_000001_39"  # logged at 6, the clock gone at +33
         line, = (out / "labels" / split / f"{img.stem}.txt").read_text().splitlines()
         cls, *box = line.split()
         assert int(cls) == 37 and len(box) == 4 and all(0 <= float(b) <= 1 for b in box), line
@@ -135,22 +146,11 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
         assert data["names"][37] == "knight" and len(data["train"]) == 3 and data["val"] == "images/val"
         assert cv2.imread(str(img)).shape[:2] == (896, 568)
         assert sheet(out, n=5).shape[2] == 3
-
-
-def test_side_crops_come_from_our_labelled_boxes_and_from_boxes_on_their_half():
-    from recording.bluestacks_units import sides
-    with tempfile.TemporaryDirectory() as d:
-        out = Path(d) / "units_bs"
-        for sub in ("images/train", "labels/train"):
-            (out / sub).mkdir(parents=True)
-        cv2.imwrite(str(out / "images/train/m_12.jpg"), np.full((896, 568, 3), 90, np.uint8))
-        (out / "labels/train/m_12.txt").write_text(f"{IDS['knight']} 0.5 0.8 0.1 0.08\n"
-                                                    f"{IDS['skeleton']} 0.3 0.2 0.05 0.04\n"
-                                                    f"{IDS['skeleton']} 0.6 0.7 0.05 0.04\n")
-        (out / "data.yaml").write_text(yaml.safe_dump({"names": {37: "knight", 15: "skeleton"}}))
-        got = sides(out, Path(d) / "sides_bs", ours={"knight"})
-        assert got == {"ours": 1, "theirs": 1}, got  # our Knight; the skeleton on their half; not the one on ours
-        assert cv2.imread(str(next((Path(d) / "sides_bs/train/ours").glob("*.jpg")))).shape[:2] == (48, 48)
+        try:
+            build(d, out, FakeDetector(), ARENA, say=lambda m: None)
+            assert False, "built over an existing set: the old frames would stay"
+        except FileExistsError:
+            pass
 
 
 if __name__ == "__main__":

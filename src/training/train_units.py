@@ -15,6 +15,12 @@ from ultralytics import YOLO
 TARGET_MAP50 = 0.85
 
 
+def fine_tune(lr0):
+    """Trainer options for a fine-tune at the learning rate lr0 (None: the trainer's own choice). Ultralytics'
+    'optimizer=auto' ignores lr0 and picks its own rate, so a given rate names the optimizer too."""
+    return {"lr0": lr0, "optimizer": "SGD"} if lr0 is not None else {}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default="data/datasets/units/data.yaml")
@@ -25,17 +31,19 @@ def main():
     ap.add_argument("--project", default="runs/units")
     ap.add_argument("--out", default="models/units/best.pt")
     ap.add_argument("--export", default="torchscript", help="export format after training; '' to skip")
-    ap.add_argument("--lr0", type=float, default=None, help="first learning rate; 0.002 to fine-tune given weights")
+    ap.add_argument("--lr0", type=float, default=None, help="first learning rate (SGD); 0.002 to fine-tune given weights")
+    ap.add_argument("--keep", choices=("best", "last"), default="best",
+                    help="the epoch copied to --out: the trainer's best by its fitness, or the last")
     args = ap.parse_args()
 
     model = YOLO(args.model)
     model.train(data=args.data, epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
                 flipud=0.0,  # up/down flips would swap the two players' halves
                 project=str(Path(args.project).resolve()), name="train", exist_ok=True, plots=True,
-                **({"lr0": args.lr0} if args.lr0 else {}))
+                **fine_tune(args.lr0))
     run_dir = Path(model.trainer.save_dir)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(model.trainer.best, args.out)
+    shutil.copy(model.trainer.last if args.keep == "last" else model.trainer.best, args.out)
 
     map50 = model.trainer.metrics["metrics/mAP50(B)"]
     verdict = "[green]meets target" if map50 >= TARGET_MAP50 else "[red]below target"

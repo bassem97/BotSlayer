@@ -17,7 +17,7 @@ import cv2
 
 from bot.brain import base, load_cards
 from bot.units import SIDES_MIN_CONF, UnitEyes
-from recording.bluestacks_units import CLASS, spawn_frame, split_of, tile_in_view
+from recording.bluestacks_units import CLASS, last_lag, spawn_frame, split_of, tile_in_view
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
 from src.vision.ui_regions import ArenaCalibration
@@ -31,19 +31,21 @@ FOUND_FROM, NAME_FROM = 0.70, 0.70  # the gate: a unit at the tile this often, n
 def check(matches, units, arena, lags=LAGS, detector=None):
     """-> rates over the val matches' troop plays at each lag: found (a unit within 2 tiles of the tile), and of
     those: ours, name (the card's), both; landed: the share of plays kept. With a `detector`, a play with no deploy
-    clock (spawn_frame) is left out: the tap never landed."""
+    clock (spawn_frame) is left out: the tap never landed (its window ends where a neighbouring play could show
+    its own clock, as in the build)."""
     n = Counter()
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
         if split_of(log.stem) != "val":
             continue
         cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
-        for line in log.read_text(encoding="utf-8").splitlines():
-            play = json.loads(line)
+        plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        for i, play in enumerate(plays):
             card = base(play["card"] or "")
             if card not in CLASS:
                 continue
             n["plays"] += 1
-            if detector and spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena) is None:
+            if detector and spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena,
+                                        last_lag(plays, i)) is None:
                 continue
             n["landed"] += 1
             for lag in lags:
