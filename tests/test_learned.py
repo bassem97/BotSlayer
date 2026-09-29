@@ -147,7 +147,7 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         rules, deck = make_brain("rules", "giant", CARDS, model)
         learned, ldeck = make_brain("learned", "giant", CARDS, model)
         hybrid, hdeck = make_brain("hybrid", "logbait", CARDS, model)
-    assert isinstance(rules, RuleBrain) and deck == "giant"  # the rule brains keep their win rate as it is
+    assert isinstance(rules, RuleBrain) and deck == "giant-v2"  # each version of the rules keeps its own win rate
     assert isinstance(learned, LearnedBrain) and ldeck == "learned-giant"
     assert isinstance(hybrid, Hybrid) and type(hybrid.rules).__name__ == "LogBaitBrain" and hdeck == "hybrid-logbait"
 

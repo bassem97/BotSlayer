@@ -298,10 +298,10 @@ def make_brain(name, deck, cards, model):
     what and where). -> (brain, the deck name its results are kept under: the rule brains' win rate stays apart)."""
     rules = BRAINS[deck](cards)
     if name == "rules":
-        return rules, deck
+        return rules, rules.LABEL
     from bot.learned import Hybrid, LearnedBrain  # torch: only loaded when a learned brain is asked for
     learned = LearnedBrain(model, cards)
-    return (learned if name == "learned" else Hybrid(rules, learned)), f"{name}-{deck}"
+    return (learned if name == "learned" else Hybrid(rules, learned)), f"{name}-{deck if name == 'learned' else rules.LABEL}"
 
 
 def main():

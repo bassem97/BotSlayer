@@ -180,6 +180,23 @@ def test_rule_brain_pushes_with_the_giant_then_supports_it():
     assert q == Play(0, (RuleBrain.LANES[0], RuleBrain.BACK)), q  # support follows the Giant's lane
 
 
+def test_rule_brain_counter_pushes_with_the_giant_at_the_bridge():
+    # 74 of our matches: the losses almost never took a tower (1 of 41). Pros put a Giant at the back to open (80%)
+    # but at the bridge later (51%), in front of the troops left from a defence
+    left = [Unit("Knight", 4, 24, True, False, False), Unit("Musketeer", 3, 26, True, False, False)]
+    s = State("battle", hand=["Knight", "Giant", "Arrows", "Musketeer"], elixir=5.0, units=left)
+    brain = RuleBrain(CARDS)
+    brain.lane = 1
+    p = brain.decide(s, 10.0)
+    assert p == Play(1, (RuleBrain.LANES[0], RuleBrain.BRIDGE)), p  # their lane, 5 elixir is enough
+    q = brain.decide(battle(["Knight", "Minions", "Arrows", "Musketeer"], 4.0), 13.0)
+    assert q == Play(0, (RuleBrain.LANES[0], RuleBrain.BRIDGE + 3)), q  # support right behind it
+    theirs = [Unit("Knight", 4, 24, False, False, False), Unit("Archers", 14, 12, True, False, False)]
+    r = RuleBrain(CARDS).decide(State("battle", hand=["Knight", "Giant", "Arrows", "Musketeer"], elixir=5.0,
+                                      units=theirs), 10.0)
+    assert r is None, r  # only their troop on our half, ours across the river: no counter-push, 5 < 8 elixir
+
+
 def test_rule_brain_spends_before_elixir_overflows():
     brain = RuleBrain(CARDS)
     p = brain.decide(battle(["Musketeer", "Knight", "Fireball", "Arrows"], 9.5), 0.0)

@@ -159,6 +159,16 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
   1,423 plays the rule brain made: card 0.401 vs 0.337, card + tile 0.075 vs 0.022, **but on starter-deck cards the
   rule brain is better: card 0.679 vs 0.382, card + tile 0.083 vs 0.065**. Expect the hybrid not to beat the Giant
   rules yet on the deck the account plays.
+- **Why the Giant rules lose** (`python -m recording.review_matches`, 74 of our recorded matches read again;
+  per match in `data/bot_matches/review.csv`): wins and losses waste no elixir (0% of the time at 10), play as often
+  (8.8 vs 8.6 cards a minute; pros 11.2) and answer an attack as fast (1.5 s). The difference is attack: the losses
+  took a tower in 1 of 41 (wins 24 of 32), and lost one before 1:30 in 25 of 41 (wins 7 of 32).
+- **So the rules changed (label `giant-v2`, results apart from the old `giant`):** with our troops standing on our
+  half and the Giant affordable, the Giant goes to the bridge in that lane and support follows 3 rows behind it.
+  Pros: a Giant goes to the bridge in 69% of the plays where their own troops stand on their half (7% at the
+  back), and opens from the back (80% of first Giants in IL_Replay). Offline the rule brain barely moves (starter
+  card 0.133 -> 0.135): too few such moments in the test clips, the live matches decide. It needs the unit
+  detector to see our troops, which it does only now and then on BlueStacks (plan Task 4b).
 
 0. When the detector has trained: `python -m bot.loop --watch` on a live battle to check the boxes and sides by
    eye (draw them if watch mode doesn't yet), then a few matches with `--deck logbait`.

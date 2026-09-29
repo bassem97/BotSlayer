@@ -42,9 +42,11 @@ def legal(card_type, tile):
 
 
 class RuleBrain:
-    """M1: plays the starter deck without seeing troops. A Giant from the back of a lane when elixir allows, support
-    troops behind it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
+    """M1: plays the starter deck without seeing troops. A Giant from the back of a lane when elixir allows, or at the
+    bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
+    it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
+    LABEL = "giant-v2"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5
@@ -59,6 +61,7 @@ class RuleBrain:
 
     def __init__(self, cards):
         self.cards, self.lane, self.push_until, self.defended_at = cards, 0, float("-inf"), float("-inf")
+        self.push_row = self.BACK  # where support goes behind the Giant
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
 
     def decide(self, state, t):
@@ -71,15 +74,25 @@ class RuleBrain:
                                 {base(c) for c in state.hand if c})
         return self._attack(state, options, t)
 
+    def _counter_lane(self, state):
+        """The lane (0 left, 1 right) where our troops are still standing on our half after a defence, or None."""
+        lanes = [int(u.x >= COLS / 2) for u in getattr(state, "units", ()) if u.ours and u.y >= OWN_FIRST_ROW]
+        return max((0, 1), key=lanes.count) if lanes else None
+
     def _attack(self, state, options, t):
         troops = [(i, c) for i, c in options if self.cards[c][1] == "Troop" and c not in self.TANKS]
-        x = self.LANES[self.lane]
         for i, c in options:
-            if c in self.TANKS and state.elixir >= 8:  # enough left over to support it
+            if c in self.TANKS and (lane := self._counter_lane(state)) is not None:
+                # a counter-push: our troops left from a defence walk behind it (pros: 51% of later Giants)
+                self.lane, self.push_row = lane, self.BRIDGE + 3
                 self.push_until = t + self.PUSH_SECONDS
-                return Play(i, (x, self.BACK))
+                return Play(i, (self.LANES[lane], self.BRIDGE))
+            if c in self.TANKS and state.elixir >= 8:  # enough left over to support it
+                self.push_until, self.push_row = t + self.PUSH_SECONDS, self.BACK
+                return Play(i, (self.LANES[self.lane], self.BACK))
+        x = self.LANES[self.lane]
         if t < self.push_until and troops:
-            return Play(troops[0][0], (x, self.BACK))
+            return Play(troops[0][0], (x, self.push_row))
         return self._overflow(state, options, troops, x)
 
     def _overflow(self, state, options, troops, x):
@@ -142,6 +155,7 @@ class LogBaitBrain(RuleBrain):
     both are in hand), Rocket on the tower with elixir to spare, the Princess at the bridge; while defending, elixir
     piling up goes into a Barrel or Rocket on the other lane. A Barrel or Rocket kept back clogs the 4-card hand: the
     first Log Bait batch never threw one and lost 0-3 with 2 cards to play."""
+    LABEL = "logbait"
     DECK = ("Goblin Barrel", "Princess", "Goblin Gang", "Knight", "Inferno Tower", "Rocket", "The Log", "Ice Spirit")
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
