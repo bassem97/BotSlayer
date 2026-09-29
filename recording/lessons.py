@@ -27,7 +27,7 @@ from src.capture.frame_extractor import find_videos
 from src.capture.video_reader import VideoReader
 from src.config import load_settings, settings_for
 from src.game.event_detector import Hand
-from src.game.tags import COLS, StaticSpots, TagTracker, find_tags, tag_tile
+from src.game.tags import COLS, ROWS, StaticSpots, TagTracker, find_tags, tag_tile
 from src.vision.card_detector import CardDetector
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.tower_detector import TowerDetector
@@ -65,6 +65,21 @@ def placeable(card, tile, towers, cards):
     side = "enemy_left" if x < COLS / 2 else "enemy_right"
     return y >= OWN_ROWS or (towers.get(side) == "destroyed" and y >= POCKET_ROWS)
 
+
+def legal_tiles(card, towers, cards):
+    """placeable() for every tile at once -> bool array (ROWS, COLS)."""
+    kind = cards.get(base(card), (None, None))[1]
+    ok = np.zeros((ROWS, COLS), bool)
+    if kind in (None, "Spell") or base(card) in ANYWHERE:
+        ok[:] = True
+        return ok
+    ok[OWN_ROWS:] = True
+    if towers.get("enemy_left") == "destroyed":
+        ok[POCKET_ROWS:, :COLS // 2] = True
+    if towers.get("enemy_right") == "destroyed":
+        ok[POCKET_ROWS:, COLS // 2:] = True
+    ok[KING[1].start:KING[1].stop, KING[0].start:KING[0].stop] = False
+    return ok
 
 def match_tags(plays, tags):
     """Give each play the tag it made: one that started within [t - TAG_BEFORE, t + TAG_AFTER] of the moment its card

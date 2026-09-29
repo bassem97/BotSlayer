@@ -8,7 +8,7 @@ import numpy as np
 
 from bot.brain import load_cards
 from recording.lesson_sheet import CELL, cell, sheet
-from recording.lessons import extract, match_tags, placeable
+from recording.lessons import extract, legal_tiles, match_tags, placeable
 from src.game.tags import COLS, OFFSET, ROWS, Tag
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, synth_frame, write_video
@@ -128,6 +128,14 @@ def test_quick_plays_get_their_own_tags_and_a_play_without_one_gets_none():
     match_tags(plays, [b, drag, late, a, banner, real])
     assert [p["tag"] for p in plays] == [a, b, None, drag, None, late, real], [p["tag"] for p in plays]
 
+
+def test_legal_tiles_is_placeable_on_every_tile():
+    for card in ("Knight", "Cannon", "Fireball", "Miner", "Berserker"):  # troop, building, spell, anywhere, unknown
+        for towers in ({}, {"enemy_left": "destroyed"}, {"enemy_left": "destroyed", "enemy_right": "destroyed"}):
+            ok = legal_tiles(card, towers, CARDS)
+            assert ok.shape == (ROWS, COLS), ok.shape
+            assert all(ok[y, x] == placeable(card, (x, y), towers, CARDS)
+                       for y in range(ROWS) for x in range(COLS)), (card, towers)
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
