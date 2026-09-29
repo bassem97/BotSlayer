@@ -146,7 +146,11 @@ trainer's pick was chosen by the pseudo-labelled towers). On held-out matches (`
 that landed only: 39% of the logged plays never did): found 0.57 -> 0.60, read as ours 0.56 -> 0.68, named right
 0.48 -> 0.62, both 0.40 -> 0.53; the original dataset's val mAP50 0.945. Short of the plan's 0.70 gate, better on
 every count, so `settings_bluestacks.yaml` uses it (the YouTube layouts keep the dataset model). Next round when
-more matches are logged: Archers and Minions have 27 and 48 labels. Task 5 (the side model) follows.
+more matches are logged: Archers and Minions have 27 and 48 labels. The side model too (Task 5): `sides()` cuts
+48 px crops from the labelled frames (our cards' boxes as ours, boxes on their half as theirs: 1,267 / 5,591),
+`train_cards` 10 epochs from `models/sides/best.pt` -> `models/sides/bluestacks.pt` (val top-1 0.986); on the
+held-out matches our found troops read as ours 0.68 -> 0.87 (named right 0.62 as before, both 0.53 -> 0.62), so
+the BlueStacks settings use it as well.
 
 **2026-09-29, 20:00-21:33: the ranking run, 10 more matches per brain (run by Claude, `data/bot_matches/rank_run.log`).**
 `giant-v2` 5-5 (7-8 all time, 47%), `hybrid-giant-v2` 4-6 (7-8, 47%), **`learned-giant` 6-4 (9-4 all time, 69%)**.

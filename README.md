@@ -98,8 +98,9 @@ uv run python -m tests.test_smoke
    .venv/Scripts/python.exe -m recording.bluestacks_units                  # play logs -> data/datasets/units_bs (+ sheet.png to check by eye)
    .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --project runs/units_bs --out models/units/bluestacks.pt --export ""
    .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name
+   .venv/Scripts/python.exe -m src.training.train_cards --data data/datasets/sides_bs --model models/sides/best.pt --imgsz 48 --epochs 10 --project runs/sides_bs --out models/sides/bluestacks.pt --export ""   # the side model, on the crops bluestacks_units cut
    ```
-   `settings_bluestacks.yaml` points at `bluestacks.pt`; the YouTube layouts keep the dataset model.
+   `settings_bluestacks.yaml` points at both `bluestacks.pt` files; the YouTube layouts keep the dataset models.
 
 ## What needs data
 

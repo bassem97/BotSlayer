@@ -50,7 +50,7 @@
   - `sheet(out, n=50, seed=0) -> image` of n random labelled frames, boxes and class names drawn.
   - CLI: `python -m recording.bluestacks_units [--matches data/bot_matches] [--out data/datasets/units_bs] [--weights <from settings>]`.
 
-- [ ] **Step 1: Write the failing tests** (`recording/test_bluestacks_units.py`)
+- [x] **Step 1: Write the failing tests** (`recording/test_bluestacks_units.py`)
 
 ```python
 """Checks for the BlueStacks labels from the play logs (recording/bluestacks_units.py).
@@ -170,12 +170,12 @@ if __name__ == "__main__":
             print(f"ok  {name}")
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: `ModuleNotFoundError: No module named 'recording.bluestacks_units'`
 
-- [ ] **Step 3: Implement** (`recording/bluestacks_units.py`)
+- [x] **Step 3: Implement** (`recording/bluestacks_units.py`)
 
 ```python
 """Labelled frames of our own troops from the bot's matches, for a fine-tune of the unit detector on BlueStacks.
@@ -338,12 +338,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: five `ok  test_...` lines.
 
-- [ ] **Step 5: Build the real set and check the sheet by eye** (after the ranking run has ended: the detector shares the GPU with the live eyes)
+- [x] **Step 5: Build the real set and check the sheet by eye** (after the ranking run has ended: the detector shares the GPU with the live eyes)
 
 ```bash
 .venv/Scripts/python.exe -u -m recording.bluestacks_units > data/datasets/units_bs.log 2>&1
@@ -354,7 +354,7 @@ Follow: `Get-Content data\datasets\units_bs.log -Wait -Tail 5`. Expected: one li
   50 matches, 7 of 40 boxes wrong by eye**. Labels of ours: Musketeer 469, Giant 323, Knight 291, Mini P.E.K.K.A 109,
   Minions 48, Archers 27 (multi-unit cards get a box only when the detector sees them).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add recording/bluestacks_units.py recording/test_bluestacks_units.py
@@ -372,7 +372,7 @@ git commit -m "bluestacks_units: labelled frames of our own troops from the play
 - Consumes: `data/datasets/units_bs/data.yaml` from Task 1.
 - Produces: `models/units/bluestacks.pt`; `runs/units_bs/train/` (curves, confusion matrix).
 
-- [ ] **Step 1: Add `--lr0`** (no test: a pass-through of one option to ultralytics)
+- [x] **Step 1: Add `--lr0`** (no test: a pass-through of one option to ultralytics)
 
 In `main()`, after the `--export` argument:
 
@@ -386,21 +386,21 @@ and the `model.train(...)` call gains, after `plots=True`:
                 **({"lr0": args.lr0} if args.lr0 else {})
 ```
 
-- [ ] **Step 2: Train** (only once no match is running; background, log in the repo)
+- [x] **Step 2: Train** (only once no match is running; background, log in the repo)
 
 ```bash
 .venv/Scripts/python.exe -u -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --project runs/units_bs --out models/units/bluestacks.pt --export "" > runs/units_bs/train.log 2>&1
 ```
 Follow: `Get-Content runs\units_bs\train.log -Wait -Tail 5`. Expected: 15 epochs (~4 min each on the RTX 5070 Ti at 960 px with ~8,500 images), `val mAP50` on `units_bs/val` printed at the end; `models/units/bluestacks.pt` written. `models/units/best.pt` untouched.
 
-- [ ] **Step 3: The dataset model's own val, for the regression** (the fine-tune must not forget the other 195 classes)
+- [x] **Step 3: The dataset model's own val, for the regression** (the fine-tune must not forget the other 195 classes)
 
 ```bash
 .venv/Scripts/python.exe -c "from ultralytics import YOLO; print('original val mAP50', round(YOLO('models/units/bluestacks.pt').val(data='data/datasets/units/data.yaml', imgsz=896, batch=8, workers=0, verbose=False, plots=False, project='runs/units_bs', name='original_val', exist_ok=True).box.map50, 3))"
 ```
 Expected: >= 0.90 (the dataset model: 0.953). Below 0.90: rerun Task 2 Step 2 with `--lr0 0.001 --epochs 10`.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/training/train_units.py
@@ -419,7 +419,7 @@ git commit -m "train_units: --lr0, to fine-tune given weights"
 - Consumes: `recording.bluestacks_units.split_of, CLASS, LAGS`; `bot.units.UnitEyes(detector, sides, cards).units(f, arena) -> [Unit(name, x, y, ours, air, tank)]`; `bot.units.SIDES_MIN_CONF`; `src.vision.card_detector.CardDetector`.
 - Produces: `check(matches, units, arena, lags=LAGS[:2]) -> {"n": int, "found": float, "ours": float, "name": float, "both": float}` over the val matches' troop plays; `passes(m) -> bool` (found >= 0.70 and name >= 0.70). CLI: `python -m recording.units_check [--weights W ...]` prints one line per weights and PASS / FAIL; the settings' weights by default.
 
-- [ ] **Step 1: Write the failing test** (`recording/test_units_check.py`)
+- [x] **Step 1: Write the failing test** (`recording/test_units_check.py`)
 
 ```python
 """Checks for the detector check on the bot's matches (recording/units_check.py). Run: python -m recording.test_units_check"""
@@ -482,12 +482,12 @@ if __name__ == "__main__":
             print(f"ok  {name}")
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `.venv/Scripts/python.exe -m recording.test_units_check`
 Expected: `ModuleNotFoundError: No module named 'recording.units_check'`
 
-- [ ] **Step 3: Implement** (`recording/units_check.py`)
+- [x] **Step 3: Implement** (`recording/units_check.py`)
 
 ```python
 """How a unit detector reads our own troops on BlueStacks: at each logged troop play of the matches held out from
@@ -572,12 +572,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
 Run: `.venv/Scripts/python.exe -m recording.test_units_check`
 Expected: `ok  test_the_check_scores_found_side_and_name_at_the_tile_on_val_matches_only`
 
-- [ ] **Step 5: Score both models on the held-out matches**
+- [x] **Step 5: Score both models on the held-out matches**
 
 ```bash
 .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt > runs/units_bs/check.log 2>&1
@@ -590,7 +590,7 @@ Expected: two lines; the fine-tuned one PASS. FAIL on `found`: more frames (the 
   all plays) for every model alike and lowered name: not taken. Next round: more logged matches (Archers 27 and
   Minions 48 labels), and the gate.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add recording/units_check.py recording/test_units_check.py
@@ -606,11 +606,11 @@ git commit -m "units_check: how a detector reads our own troops at the bot's log
 - Modify: `README.md` (step 5: the fine-tune commands)
 - Modify: `docs/superpowers/plans/2026-09-28-m2-lessons.md` (Task 4b's open item), `docs/HANDOFF.md`
 
-- [ ] **Step 1: Point the BlueStacks settings at the fine-tuned model** (only after Task 3's PASS)
+- [x] **Step 1: Point the BlueStacks settings at the fine-tuned model** (only after Task 3's PASS)
 
 In `src/config/settings_bluestacks.yaml`, `models.units: models/units/best.pt` becomes `models/units/bluestacks.pt`. The YouTube layouts (`settings_ryley.yaml` and the others) keep `best.pt`: the lessons come from YouTube footage.
 
-- [ ] **Step 2: README step 5, after the three training commands**
+- [x] **Step 2: README step 5, after the three training commands**
 
 ```markdown
    On BlueStacks the dataset model misnames most troops (Knight as Ice Golem, Minions as Ice Golem). The bot's own
@@ -623,9 +623,9 @@ In `src/config/settings_bluestacks.yaml`, `models.units: models/units/best.pt` b
    `settings_bluestacks.yaml` points at `bluestacks.pt`; the YouTube layouts keep the dataset model.
 ```
 
-- [ ] **Step 3: Tick Task 4b in part 1's plan and note it in the handoff**, with Task 3's two lines. Then the user checks a live battle in `--watch` (dots on our troops with their names) and plays a few matches: `hybrid-giant-v2` and `giant-v2` both use the units (the counter-push and the threats' air/tank).
+- [x] **Step 3: Tick Task 4b in part 1's plan and note it in the handoff**, with Task 3's two lines. Then the user checks a live battle in `--watch` (dots on our troops with their names) and plays a few matches: `hybrid-giant-v2` and `giant-v2` both use the units (the counter-push and the threats' air/tank).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/config/settings_bluestacks.yaml README.md docs
@@ -645,7 +645,7 @@ The side model (ours / theirs, 48 px crops, `models/sides/best.pt`) was trained 
 **Interfaces:**
 - Produces: `data/datasets/sides_bs/{train,val}/{ours,theirs}/*.jpg` (48 px crops); `models/sides/bluestacks.pt`.
 
-- [ ] **Step 1: Write the failing test** (append to `recording/test_bluestacks_units.py`)
+- [x] **Step 1: Write the failing test** (append to `recording/test_bluestacks_units.py`)
 
 ```python
 def test_side_crops_come_from_our_labelled_boxes_and_from_boxes_on_their_half():
@@ -662,12 +662,12 @@ def test_side_crops_come_from_our_labelled_boxes_and_from_boxes_on_their_half():
         assert cv2.imread(str(next((Path(d) / "sides_bs/train/ours").glob("*.jpg")))).shape[:2] == (48, 48)
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: `ImportError: cannot import name 'sides'` (add `sides` to the test's import line first)
 
-- [ ] **Step 3: Implement** (in `recording/bluestacks_units.py`, after `build`)
+- [x] **Step 3: Implement** (in `recording/bluestacks_units.py`, after `build`)
 
 ```python
 THEIR_HALF = 0.45  # a box whose centre is above this (in 0-1 of the view) stands on their half: theirs
@@ -703,19 +703,23 @@ with `from collections import Counter` added to the imports, and in `main()` aft
     print("sides:", sides(args.out, Path(args.out).parent / "sides_bs"))
 ```
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: six `ok` lines.
 
-- [ ] **Step 5: Fine-tune the side model and check** (no match running)
+- [x] **Step 5: Fine-tune the side model and check** (no match running)
 
 ```bash
 .venv/Scripts/python.exe -u -m src.training.train_cards --data data/datasets/sides_bs --model models/sides/best.pt --imgsz 48 --epochs 10 --project runs/sides_bs --out models/sides/bluestacks.pt --export "" > runs/sides_bs/train.log 2>&1
 ```
 Follow: `Get-Content runs\sides_bs\train.log -Wait -Tail 5`. Then `models.sides: models/sides/bluestacks.pt` in `settings_bluestacks.yaml` and Task 3's check again (`--weights models/units/bluestacks.pt`): `ours` should pass 0.85. Record the line.
+  Done 2026-09-29 (`runs/sides_bs/train.log`, `runs/sides_bs/check.log`): crops ours 1,267 / theirs 5,591; the side
+  model's val top-1 0.986 (dataset model 0.983 on its own crops); the check with it, same 482 play frames:
+  **found 0.60, ours 0.87 (was 0.68), name 0.62, both 0.62 (was 0.53)**: `ours` passes 0.85; the settings keep
+  `models/sides/bluestacks.pt`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add recording/bluestacks_units.py recording/test_bluestacks_units.py src/config/settings_bluestacks.yaml docs

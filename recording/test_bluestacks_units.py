@@ -137,6 +137,22 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
         assert sheet(out, n=5).shape[2] == 3
 
 
+def test_side_crops_come_from_our_labelled_boxes_and_from_boxes_on_their_half():
+    from recording.bluestacks_units import sides
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "units_bs"
+        for sub in ("images/train", "labels/train"):
+            (out / sub).mkdir(parents=True)
+        cv2.imwrite(str(out / "images/train/m_12.jpg"), np.full((896, 568, 3), 90, np.uint8))
+        (out / "labels/train/m_12.txt").write_text(f"{IDS['knight']} 0.5 0.8 0.1 0.08\n"
+                                                    f"{IDS['skeleton']} 0.3 0.2 0.05 0.04\n"
+                                                    f"{IDS['skeleton']} 0.6 0.7 0.05 0.04\n")
+        (out / "data.yaml").write_text(yaml.safe_dump({"names": {37: "knight", 15: "skeleton"}}))
+        got = sides(out, Path(d) / "sides_bs", ours={"knight"})
+        assert got == {"ours": 1, "theirs": 1}, got  # our Knight; the skeleton on their half; not the one on ours
+        assert cv2.imread(str(next((Path(d) / "sides_bs/train/ours").glob("*.jpg")))).shape[:2] == (48, 48)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

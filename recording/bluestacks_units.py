@@ -16,6 +16,7 @@ import argparse
 import json
 import random
 import zlib
+from collections import Counter
 from pathlib import Path
 
 import cv2
@@ -161,6 +162,33 @@ def build(matches, out, detector, arena, say=print):
     return got
 
 
+THEIR_HALF = 0.45  # a box whose centre is above this (in 0-1 of the view) stands on their half: theirs
+
+
+def sides(out, to, ours=frozenset(CLASS.values()), size=48):
+    """48 px crops for the side model from the labelled frames: our cards' boxes as ours, boxes on their half as
+    theirs (our troops rarely stand there). -> counts."""
+    out, to = Path(out), Path(to)
+    names = yaml.safe_load((out / "data.yaml").read_text(encoding="utf-8"))["names"]
+    got = Counter()
+    for f in sorted(out.glob("labels/*/*.txt")):
+        img = cv2.imread(str(out / "images" / f.parent.name / f"{f.stem}.jpg"))
+        H, W = img.shape[:2]
+        for k, line in enumerate(f.read_text().splitlines()):
+            c, cx, cy, w, h = line.split()
+            side = "ours" if names[int(c)] in ours else "theirs" if float(cy) < THEIR_HALF else None
+            if side is None:
+                continue
+            x, y = round(float(cx) * W), round(float(cy) * H)
+            crop = img[max(0, y - size // 2):y + size // 2, max(0, x - size // 2):x + size // 2]
+            if crop.shape[0] < size // 2 or crop.shape[1] < size // 2:
+                continue
+            (to / f.parent.name / side).mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(to / f.parent.name / side / f"{f.stem}_{k}.jpg"), cv2.resize(crop, (size, size)))
+            got[side] += 1
+    return dict(got)
+
+
 def sheet(out, n=50, seed=0, cols=10):
     """n random labelled frames with their boxes and class names drawn, for a check by eye."""
     out = Path(out)
@@ -198,6 +226,7 @@ def main():
     if img is not None:
         cv2.imwrite(str(Path(args.out) / "sheet.png"), img)
         print(f"-> {Path(args.out) / 'sheet.png'}: check by eye that the boxes sit on the troops with the right names")
+    print("side crops:", sides(args.out, Path(args.out).parent / "sides_bs"))
 
 
 if __name__ == "__main__":
