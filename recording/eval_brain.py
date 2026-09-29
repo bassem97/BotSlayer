@@ -1,8 +1,10 @@
 """The learned brain's offline test (spec: before BlueStacks): on videos it never trained on, how often it picks the
 card the player picked and puts it within 1 / 2 tiles of theirs, against a random legal move and the rule brain;
-also for the starter deck's cards alone. Timing (play when they played, wait when they waited) is scored apart: one
-snapshot says little about when to play (the first brain: AUC 0.54), and a brain that waits whenever unsure would
-otherwise score 0 on card choice however well it picks cards.
+also for the starter deck's cards alone, and on the hands that hold 3-4 starter-deck cards, like the bot's own (the
+starter-card numbers over all hands flatter the rule brain: in a pro's mixed hand the one starter card is the only
+card it knows how to play, so it is "right" whenever the pro played that card). Timing (play when they played,
+wait when they waited) is scored apart: a brain that waits whenever unsure would otherwise score 0 on card choice
+however well it picks cards.
 
     python -m recording.eval_brain                   # test split -> table + models/brain/eval.json
 
@@ -118,9 +120,14 @@ def main():
     # the rule brain can't be made to pick a card, so it's compared where it did pick one
     on_rule = {"learned": evaluate(lessons, brain, rule_brain.played),
                "rule brain": evaluate(lessons, rule_brain, rule_brain.played)}
+    heavy = [x for x in lessons if sum(1 for c in x["hand"] if c and base(c) in STARTER) >= 3]
+    own = {"learned": evaluate(heavy, brain), "rule brain": evaluate(heavy, rule_brain),
+           "random legal": evaluate(heavy, random_legal(cards))}
     keys = ("card", "card_tile1", "card_tile2", "starter_card", "starter_card_tile1", "play", "wait")
     for title, table in ((f"{args.split}: {rows['learned']['plays']} plays, {rows['learned']['waits']} waits", rows),
-                         (f"on the {on_rule['rule brain']['plays']} plays where the rule brain played", on_rule)):
+                         (f"on the {on_rule['rule brain']['plays']} plays where the rule brain played", on_rule),
+                         (f"on the {own['learned']['plays']} plays and {own['learned']['waits']} waits from hands "
+                          "holding 3-4 starter-deck cards, like the bot's own", own)):
         print(title)
         print(f"{'':14s}" + "".join(f"{k:>20s}" for k in keys))
         for name, m in table.items():
@@ -130,7 +137,8 @@ def main():
     print("PASS: beats a random legal move, and the rule brain where it played" if ok
           else "FAIL: doesn't beat both baselines")
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(json.dumps({"split": args.split, "pass": ok, **rows, "on_rule_plays": on_rule}, indent=2))
+    Path(args.out).write_text(json.dumps({"split": args.split, "pass": ok, **rows, "on_rule_plays": on_rule,
+                                          "starter_hands": own}, indent=2))
 
 
 if __name__ == "__main__":

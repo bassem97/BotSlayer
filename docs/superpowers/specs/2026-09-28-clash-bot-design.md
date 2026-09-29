@@ -112,15 +112,20 @@ twice (1.9% of lessons) are left out of training.
 
   | | card | card+tile ±1 | ±2 | starter card | starter card+tile ±1 | play | wait |
   |---|---|---|---|---|---|---|---|
-  | learned | **0.353** | **0.073** | **0.107** | **0.251** | **0.035** | 0.084 | 0.973 |
+  | learned | **0.353** | **0.073** | **0.107** | **0.251** | **0.035** | 0.509 | 0.727 |
   | rule brain | 0.037 | 0.003 | 0.004 | 0.149 | 0.016 | 0.103 | 0.933 |
   | random legal | 0.264 | 0.007 | 0.018 | 0.193 | 0.003 | 0.665 | 0.267 |
 
   On the 2,642 plays where the rule brain played: learned card 0.412 / card+tile ±1 0.093 vs the rule brain's
-  0.359 / 0.028, **but on starter-deck cards the rule brain is better: card 0.701 vs 0.417, card+tile ±1 0.078 vs
-  0.067.** **PASS** (beats a random legal move everywhere, and the rule brain where it played). 16x more data than
-  the 3,511-clip model moved card 0.332 -> 0.353 and card+tile ±1 0.066 -> 0.073: the net is near what its inputs
-  allow. It still almost never decides to play by itself (0.084): M3 needs a "when".
+  0.359 / 0.028; on starter-deck cards the rule brain scores higher (card 0.701 vs 0.417, card+tile ±1 0.078 vs
+  0.067), **but that is mostly the metric**: in a pro's mixed hand the starter card is the only card the rule brain
+  knows how to play, so it is "right" whenever the pro played it (81% with one starter card in hand). On hands
+  holding 3-4 starter cards, like the bot's own (128 plays, 144 waits: few, noisy): learned card 0.250 /
+  card+tile ±1 0.033, rule brain 0.070 / 0.000, random 0.203 / 0.016. **PASS** (beats a random legal move
+  everywhere, and the rule brain where it played). 16x more data than the 3,511-clip model moved card 0.332 ->
+  0.353 and card+tile ±1 0.066 -> 0.073: the net is near what its inputs allow. Timing: it ranks play moments at
+  AUC 0.697 (val), but played only when one card beat waiting (8.4% of the pros' plays); since 2026-09-29 it plays
+  when playing at all is 40%+ likely (`LearnedBrain.PLAY_FROM`): the play / wait columns above (0.509 / 0.727).
 - Optional prior, only if tile choice turns out weak: IL_Replay (`data/il_replay/jsonl`, 17.8M real plays with
   card, side, time and tile, no board) to pretrain the tile head. Local use only: no licence.
 - Known gap: lessons are mostly high-level players, the bot plays low arenas. Arena-1-deck clips (Dan, Ian77,

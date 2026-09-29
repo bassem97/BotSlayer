@@ -134,10 +134,26 @@ itself (timing from one snapshot is near chance): see the plan's M3 section.
 (151,599 with a tile), 299,839 waits. The brain trained on all of it (`models/brain/best.pt`, best epoch 4 of 10;
 the 3,511-clip model kept as `best_morning.pt`) **passes the offline test**: card 0.353, card + tile within 1 0.073
 on unseen videos (rule brain 0.037 / 0.003, random 0.264 / 0.007); on the plays the rule brain made it beats it
-overall (0.412 vs 0.359 card, 0.093 vs 0.028 card + tile) **but not on the starter deck's cards (0.417 vs 0.701
-card, 0.067 vs 0.078 card + tile)**, the only cards the account has. It still rarely decides to play by itself
-(8.4% of the pros' plays). Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
+overall (0.412 vs 0.359 card, 0.093 vs 0.028 card + tile) but not on the starter deck's cards (0.417 vs 0.701
+card, 0.067 vs 0.078 card + tile): **mostly the metric, see "After Task 7" below**. It rarely decided to play by
+itself (8.4% of the pros' plays): fixed after, see below. Tables in the spec's "Brain (M2-M3)". Left for the user: the live hybrid test
 (plan Task 7 Step 4b), then M3.
+
+**After Task 7 (17:00-17:30, the user out):**
+- **Timing is learned now.** The full-run net ranks play moments at AUC 0.697 on the val split (0.53 on a tenth of
+  the data; a logistic on elixir, threats and time: 0.687; both averaged 0.703). It rarely played only because
+  it played when one card beat waiting, and the pros' plays split over four cards. **Since 7e2d07e it plays when
+  playing at all is 40%+ likely** (`LearnedBrain.PLAY_FROM`, picked on val: best balanced agreement): on the test
+  split it now plays on 51% of the pros' plays (was 8.4%) and waits on 73% of their waits (was 97%). So
+  `--brain learned` can play whole matches by itself; the hybrid is unchanged (it always forces a card).
+- **The "rule brain leads on starter cards" number was mostly the metric.** In a pro's mixed hand the rule brain
+  can play only the starter card(s) in it, so it is "right" whenever the pro played that card: with one starter
+  card in hand it scores 81%, the net 46%. On hands like the bot's own (3-4 starter cards: only 272 test lessons,
+  128 plays, so noisy) the net picks the pro's card more often: 0.250 vs 0.078 (random 0.203), and 0.375 vs
+  0.250 on the 85 plays where the rule brain played. The offline test now prints this slice as its own table.
+  Offline can't settle it: the live matches do (hybrid-giant-v2 and learned-giant against giant-v2).
+- Tried and dropped: training with the starter-heavy lessons (2+ starter cards, 22,697) shown 8 times as often:
+  worse on the starter-hands slice (0.195 vs 0.250) and on val (loss 5.778 vs 5.733); it overfits them.
 
 **2026-09-29, 02:00-03:00 (the user asleep until ~09:30):**
 - The full run restarted at 01:50 (the previous session had ended and killed it); ~8 clips/min, done ~14:45.
