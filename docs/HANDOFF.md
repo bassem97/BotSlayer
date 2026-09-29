@@ -142,6 +142,11 @@ itself (8.4% of the pros' plays): fixed after, see below. Tables in the spec's "
 The learned brain leads by a margin 13 matches can show; the two rule-based brains sit at the old Giant rules'
 level. The broken run's 0-5 is kept apart as `learned-giant-wall`. Open for the user: make `learned` the default
 `--brain` (bot/loop.py's argparse default), or keep `rules` and choose per run.
+How they differ (`review_matches`, play logs): the learned brain plays at 7.0 elixir (the rules at 4.8), pushes with
+the Giant (38 plays vs the hybrid's 12), hardly uses the Mini P.E.K.K.A (3 vs 27-43), throws fewer spells (1.2 a
+match vs 2.0-2.5), answers an attack later (3.0 s vs 1.5-2.8) and leaks a little (9% of plays at a full bar). It
+**took a tower in every win (9 of 9)**, the rule-based brains in 5 of 7; it loses a tower first in most matches
+(7 of 9 wins, at 71 s) and wins the trade; its 4 losses lost the first tower at 35 s.
 
 **2026-09-29, 18:45-19:30: the first live test of the three brains, 5 matches each (the user).**
 `giant-v2` 2-3, `hybrid-giant-v2` 3-2, `learned-giant` 0-5 (two of them 3-crown losses in about a minute).
