@@ -13,10 +13,10 @@ open (it may be behind others, not minimised).
 ```bash
 .venv/Scripts/python.exe -m bot.screen             # check: captures the game window, prints the frame rate
 .venv/Scripts/python.exe -m bot.loop --watch       # shows what it reads and would tap; never taps
-.venv/Scripts/python.exe -m bot.loop --matches 3   # plays 3 matches with the learned brain; F12 stops it at once
+.venv/Scripts/python.exe -m bot.loop --matches 3   # 3 matches with the guarded brain (the learned brain, but a tank always gets the Mini P.E.K.K.A and a swarm the spell); F12 stops it
+.venv/Scripts/python.exe -m bot.loop --matches 3 --brain learned  # the learned brain alone (8-7; guarded 9-6, 2026-09-30)
 .venv/Scripts/python.exe -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (7-8; learned 9-4, 2026-09-29)
 .venv/Scripts/python.exe -m bot.loop --matches 3 --brain hybrid   # rules say when, the learned brain what and where
-.venv/Scripts/python.exe -m bot.loop --matches 3 --brain guarded  # the learned brain, but a tank always gets the Mini P.E.K.K.A and a swarm the spell
 .venv/Scripts/python.exe -m bot.loop --matches 3 --deck logbait   # Log Bait set in the game (default: giant)
 .venv/Scripts/python.exe -m bot.loop --stats       # win rate per day and all time
 ```

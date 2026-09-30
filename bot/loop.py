@@ -1,8 +1,8 @@
 """The bot: BlueStacks screen -> eyes -> brain -> hands, match after match.
 
     python -m bot.loop --watch        # shows what it reads and would tap; never taps
-    python -m bot.loop --matches 3    # plays 3 matches with the learned brain, then stops at the menu
-    python -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (or hybrid)
+    python -m bot.loop --matches 3    # plays 3 matches with the guarded brain, then stops at the menu
+    python -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (or learned, hybrid)
     python -m bot.loop --matches 3 --deck logbait   # the deck set in the game: giant (starter, default) or logbait
 
 F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
@@ -330,10 +330,11 @@ def main():
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
     ap.add_argument("--matches", type=int, default=1, help="battles to play before stopping at the menu")
     ap.add_argument("--deck", choices=BRAINS, default="giant", help="the deck set in the game (giant: the starter deck)")
-    ap.add_argument("--brain", choices=("learned", "rules", "hybrid", "guarded"), default="learned",
-                    help="learned: the trained net (the default since 2026-09-29: 9-4 against the others' 7-8); "
-                         "rules: the deck's rule brain; hybrid: rules say when, the net what and where; guarded: the "
-                         "net, but a tank always gets the tank killer and a swarm the spell (untested live)")
+    ap.add_argument("--brain", choices=("learned", "rules", "hybrid", "guarded"), default="guarded",
+                    help="guarded: the trained net, but a tank always gets the tank killer and a swarm the spell (the "
+                         "default since 2026-09-30: 9-6 against learned's 8-7, with half as many plays made at full "
+                         "elixir); learned: the net alone; rules: the deck's rule brain; hybrid: rules say when, the "
+                         "net what and where")
     ap.add_argument("--model", default="models/brain/best.pt", help="the learned brain (recording.train_brain)")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")

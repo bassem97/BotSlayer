@@ -216,7 +216,8 @@ counted. The day: 31-34 (48%); all time 87-106 (45%) over 194 matches.
 merged): 1-4 as first written (`punish-early-giant-v2`), then 4-6 fixed to fire only after their push is beaten
 (`punish-giant-v2`; it fired in 7 of the 10 and won 2 of those): shelved on the user's word. Guarded against learned
 in alternating blocks of 5: guarded 6-4 (3-2, 3-2), learned 5-5 (2-3, 3-2); with the morning's 5 each, the day's 15:
-**guarded 9-6, learned 8-7**, one match apart, so no default was picked (`--brain learned` stays the default). Five
+**guarded 9-6, learned 8-7**, one match apart; the learned brain made 12.9% of its plays at full elixir (guarded
+5.6%): **guarded is the default since** (the user's "do them all", 13:30; `--brain learned` for the net alone). Five
 losses were 3-crowns in 37-122 s (learned 3, guarded 2) by much stronger players: no brain wins those.
 
 **2026-09-30, 08:34-09:26: 5 matches each for the guarded brain and the learned brain with the new eyes (run by
@@ -417,8 +418,8 @@ The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matche
 
 ### Open decisions for the user
 
-- **The default brain** (2026-09-30): guarded 9-6 against learned 8-7 over the day's 15 each, a toss-up;
-  `--brain learned` stays the default until the user picks.
+- ~~The default brain~~ Done 2026-09-30: `--brain guarded` (9-6 against learned's 8-7, half the plays at full
+  elixir).
 - **Branch `punish-rule`** (not merged): 1-4, then 4-6 fixed; shelved. Merge or leave it (the user's call).
 
 - ~~Merge `bot-m1` (and later `m2-lessons`)~~ Done 2026-09-29 evening: `main` fast-forwarded to `m2-lessons`
