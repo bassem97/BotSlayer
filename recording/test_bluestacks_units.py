@@ -43,6 +43,19 @@ class FakeDetector:
         return det(self.per_call[self.calls - 1] if self.calls <= len(self.per_call) else self.always)
 
 
+class FrameDetector(FakeDetector):
+    """Answers by the frame it is shown (write_match's frames are grey, 60 + their index; read back 57 + the index,
+    mp4v's colour conversion takes 3 off): `at(i)` -> box list."""
+
+    def __init__(self, at):
+        super().__init__()
+        self.at = at
+
+    def detect(self, v):
+        self.calls += 1
+        return det(self.at(round(float(np.median(v[:8, :8]))) - 57))
+
+
 RED, BLUE = (0, 0, 255), (255, 0, 0)  # BGR: their deploy clock is red, ours blue
 
 
@@ -196,6 +209,18 @@ def test_their_deploys_are_the_red_clocks_seen_twice():
         near = (round(close[0], 6), round(close[1], 6))  # detections round to 6 places
         assert got == [(33, (0.5, 0.25)), (43, near)] and det.calls == 8, (got, det.calls)
         assert their_clocks(cap, FakeDetector([[], [], [], [other]]), ARENA) == []  # seen once: a flicker
+        cap.release()
+
+
+def test_a_red_clock_that_two_looks_catch_is_one_deploy():
+    from recording.bluestacks_units import their_clocks
+    other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)  # theirs: red, on their half
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, "m", [], frames=90, paint=[(other[:4], RED)])
+        cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
+        shows = lambda i: [other] if 8 <= i <= 25 or 48 <= i <= 65 else []  # noqa: E731  two deploys, 18 frames each
+        got = their_clocks(cap, FrameDetector(shows), ARENA)
+        assert [f for f, _ in got] == [13, 53], got  # the looks at 20 and 60 see the same clocks again
         cap.release()
 
 

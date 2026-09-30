@@ -126,8 +126,8 @@ def _xyxy(b):
 
 
 def their_clocks(cap, detector, arena, every=THEIRS_SCAN):
-    """Their deploys in a recording: a red clock (theirs; ours is blue) seen at two looks STEP apart.
-    -> [(frame of the second look, spot)]."""
+    """Their deploys in a recording: a red clock (theirs; ours is blue) seen at two looks STEP apart, once (a clock
+    shows ~15 frames: the next scan look can see it again). -> [(frame of the second look, spot)]."""
     got, frame, n = [], 0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     while frame < n:
         cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
@@ -135,7 +135,9 @@ def their_clocks(cap, detector, arena, every=THEIRS_SCAN):
         if not ok:
             break
         v = view(cv2.resize(f, (540, 960)), arena)
-        clocks = [b for b in detections(v, detector) if b[4] == "clock" and clock_theirs(v, _xyxy(b))]
+        clocks = [b for b in detections(v, detector) if b[4] == "clock" and clock_theirs(v, _xyxy(b))
+                  and not any(frame - f <= 2 * every and abs(b[0] - s[0]) <= 1 / COLS and abs(b[1] - s[1]) <= 1 / ROWS
+                              for f, s in got)]  # listed at the last look: the same deploy
         if clocks:
             cap.set(cv2.CAP_PROP_POS_FRAMES, frame + STEP)
             ok, f = cap.read()
