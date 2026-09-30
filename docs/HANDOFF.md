@@ -183,9 +183,13 @@ the last 4.5 s); `TheirDeploys` counts each once while it shows, matched once wi
 or behind their tank is a play of its own (the review's I3, commit b9a8c35); the loop feeds it every frame, puts the
 count on the state (`State.their_elixir`), logs it with every play (`theirs` in the play log) and `--watch` shows it
 on a line of its own, `theirs ~`. Checked on IL_Replay, where both sides' plays are known (`recording/elixir_replay.py`, 300 matches, 22,377
-plays): 94.7% of plays affordable by the count strictly, 98.8% within one elixir. Run offline on two recorded matches
-through the live eyes: 28 and 15 deploys of theirs against our 35 and 22 plays, the count 5 -> 0 -> 9.8 over a match;
-the truth would need a replay with their bar on screen. No brain uses it yet: `docs/superpowers/plans/2026-09-30-opponent-elixir.md`
+plays): 94.7% of plays affordable by the count strictly, 98.8% within one elixir. Run offline on every frame of two
+recorded matches through the live eyes (scratchpad `live_count.py`, `runs/elixir/live_count_votes.log`): 32 and 16
+deploys of theirs against our 35 and 22 plays; 16 is what the second match holds, counted by hand from its clock
+boxes. Our own blue clock reads red on its first frame and on its pulse a second later, so a clock's side is the
+majority of its looks: counted look by look, those flashes made 38 and 58 "deploys" and held the count near 0. The
+count now runs 5 -> 5.5 (1:00) -> 8.7 (2:00) -> 9.8 on the second match (the AI sits near full); the truth would
+need a replay with their bar on screen. No brain uses it yet: `docs/superpowers/plans/2026-09-30-opponent-elixir.md`
 Task 4 lists the candidates (hold the Giant opening while they sit at 9+, go when they are at 3 or less, counter-push
 only after a won trade, one more scalar for the net); the choice needs live matches. The research note
 `docs/elixir-counting.md` gained "Trades and the advantage" from the guides.

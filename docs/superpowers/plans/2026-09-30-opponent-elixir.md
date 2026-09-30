@@ -88,6 +88,12 @@
   132 clock boxes, our 22 plays, theirs 15, the count 5.0 -> 6.7 (1:30) -> 10.0 (2:30). Plausible against what a
   3-minute match holds (25-35 plays a side); the truth would need a replay with their bar on screen (the note's
   "How to check it": the user's 4 replay recordings).
+  Redone after the final review, on every frame (the loop's 10 a second) with the colour (scratchpad
+  `live_count.py`, `runs/elixir/live_count.log` and `live_count_votes.log`): look by look, the old rule counted 58
+  and 38 deploys of theirs and the first fix of I3 90 and 61, because our own blue clock reads red on its first
+  frame (one or two) and on its pulse a second later; with a clock's side the majority of its looks, 32 and 16, and
+  16 is exactly the red clocks `bot_20260929_212335` holds (counted by hand from scratchpad `clock_dump.py`). The
+  count on that match: 5.0 -> 5.5 (1:00) -> 8.7 (2:00) -> 9.8 (the end).
 
 ---
 
