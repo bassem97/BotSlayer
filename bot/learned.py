@@ -162,6 +162,11 @@ class LearnedBrain:
             self.last_play = (play.slot, state.hand[play.slot], play.tile, t)
         return play
 
+    def overruled(self):
+        """Its last play was not made (a brain above played another): the card staying in its slot says nothing of
+        whether the game refused the tile."""
+        self.last_play = None
+
 
     def choose(self, hand, next_card, elixir, t_battle, towers, units, force=False, refused=()):
         """-> Play, or None to wait: it plays its best card when playing at all is at least PLAY_FROM likely. force:
@@ -251,7 +256,11 @@ class Guarded:
             if (c and base(c) in self.rules.cards and (spare or base(c) != self.rules.TANK_KILLER)
                     and self.rules.cards[base(c)][0] <= (state.elixir or 0)):
                 slot.setdefault(base(c), i)
-        return self.rules.defender(push, slot) or net
+        if (play := self.rules.defender(push, slot)) is None:
+            return net
+        if net:
+            self.learned.overruled()
+        return play
 
     def _net(self, state, t):
         """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops

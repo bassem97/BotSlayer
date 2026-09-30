@@ -199,6 +199,9 @@ class NetPlays:
         self.asked += 1
         return Play(0, (9, 24))
 
+    def overruled(self):
+        pass
+
     def new_battle(self, t):
         pass
 
@@ -214,6 +217,9 @@ class NetSpells:
         if "Arrows" in state.hand:
             return Play(state.hand.index("Arrows"), (9, 20))
         return Play(0, (9, 24))
+
+    def overruled(self):
+        pass
 
     def new_battle(self, t):
         pass
@@ -300,6 +306,9 @@ class NetWaits:
     def decide(self, state, t, force=False):
         return None
 
+    def overruled(self):
+        pass
+
     def new_battle(self, t):
         pass
 
@@ -338,6 +347,26 @@ def test_guarded_sends_the_tank_killer_to_a_lane_once_they_show_nothing_it_is_ke
     assert Guarded(RuleBrain(CARDS), NetPlays()).decide(push, 1.0) == Play(0, (9, 24))  # their Hog Rider: kept
     push.their_cards = {"Goblins": 1, "Knight": 2, "Bomber": 1, "Skeletons": 1}
     assert Guarded(RuleBrain(CARDS), NetPlays()).decide(push, 1.0) == Play(1, (4, 22))  # half their deck, no tank
+
+
+def test_guarded_never_leaves_the_net_to_take_a_play_it_overruled_for_a_refused_tile():
+    """The lane rule plays the rules' defender instead of the net's play: the net's card stays in its slot, which the
+    net would read as the game refusing its tile, masked for the rest of the battle."""
+    with tempfile.TemporaryDirectory() as d:
+        net = BrainNet(len(VOCAB))
+        torch.nn.init.constant_(net.wait.bias, -100.0)  # always plays
+        save(net, VOCAB, Path(d) / "brain.pt")
+        learned = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    hand = ["Knight", "Musketeer", "Archers", "Minions"]
+    learned.new_battle(0.0)
+    own = learned.choose(hand, None, 6.0, 1.0, {}, [])  # where the net plays
+    x = 3 if own.tile[0] >= COLS / 2 else 14  # a push in the other lane
+    brain = Guarded(RuleBrain(CARDS), learned)
+    brain.new_battle(0.0)
+    p = brain.decide(State("battle", hand=hand, elixir=6.0, threats=[(x, 20, 2, False, False)]), 1.0)
+    assert (p.tile[0] >= COLS / 2) == (x >= COLS / 2), (own, p)  # the rules' defender, in the push's lane
+    brain.decide(State("battle", hand=hand, elixir=6.0), 2.5)
+    assert not learned.refused, learned.refused
 
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
