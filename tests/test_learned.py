@@ -232,6 +232,20 @@ def test_guarded_saves_the_elixir_for_the_tank_killer_it_holds():
     assert Guarded(RuleBrain(CARDS), net).decide(tank, 1.0) is None and net.asked == 0  # wait for it, spend nothing
 
 
+def test_guarded_keeps_the_tank_killers_elixir_inside_the_rules_defence_gap():
+    rules, net = RuleBrain(CARDS), NetPlays()
+    brain = Guarded(rules, net)
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    swarm = State("battle", hand=hand, elixir=6.0, threats=[(4, 22, 4, False, False)])
+    assert base(hand[brain.decide(swarm, 1.0).slot]) == "Arrows"  # the rules' spell: their defence gap starts
+    hand = ["Knight", "Mini P.E.K.K.A", "Fireball", "Minions"]
+    for elixir in (3.0, 6.0):  # a tank a second later, the Mini P.E.K.K.A short of elixir, then affordable
+        tank = State("battle", hand=hand, elixir=elixir, threats=[(14, 20, 1, True, False)])
+        assert brain.decide(tank, 2.0) is None and net.asked == 0, elixir  # the net spends none of it
+    tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
+    assert base(hand[brain.decide(tank, 5.5).slot]) == "Mini P.E.K.K.A"  # the gap over: the tank killer goes
+
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)

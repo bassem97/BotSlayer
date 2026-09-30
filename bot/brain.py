@@ -115,28 +115,29 @@ class RuleBrain:
         it is big enough for, never a tank's group; otherwise the first defender in DEFENDERS goes 2 tiles in front of
         the attacker nearest our king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a
         tank coming and the Mini P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending
-        it on something else."""
+        it on something else; inside the gap too, with it affordable, `saving` says so (the Guarded brain waits)."""
         lane = lambda x: int(x >= COLS / 2)  # noqa: E731
         for th in threats:
             if th.tank:
                 self.tank_seen[lane(th.x)] = t
         threats = [th._replace(tank=th.tank or 0 <= t - self.tank_seen.get(lane(th.x), float("-inf"))
                                <= self.TANK_MEMORY) for th in threats]
-        if t - self.defended_at < self.DEFEND_GAP:
-            return None
         slot = {}
         for i, c in options:
             slot.setdefault(c, i)
         tanks = [th for th in threats if th.tank]
+        gap = t - self.defended_at < self.DEFEND_GAP
+        if tanks and self.TANK_KILLER in in_hand and (gap or self.TANK_KILLER not in slot):
+            self.saving = t  # the Guarded brain waits too
+            return None  # the Mini P.E.K.K.A is coming, or goes once the last defender has worked: save the elixir
+        if gap:
+            return None
         group = max((th for th in threats if not th.tank), key=lambda th: th.n, default=None)
         spell = group and next((s for s, n in self.SPELLS if s in slot and group.n >= n
                                 and not (group.air and s in GROUND_ONLY)), None)
         x, y = max(tanks or threats, key=lambda th: th.y)[:2]
         x = min(max(x, 0), COLS - 1)
         play = None
-        if tanks and self.TANK_KILLER in in_hand and self.TANK_KILLER not in slot:
-            self.saving = t  # the Guarded brain waits too
-            return None  # the Mini P.E.K.K.A is coming: save the elixir for it
         if tanks and self.TANK_KILLER in slot:
             play = Play(slot[self.TANK_KILLER], self._tank_tile(x, y))
         elif spell:
