@@ -80,6 +80,11 @@ the player saw, which card, which tile), then a model trains on them.
   `-finish` labels): the eyes read the enemy towers' HP numbers (`State.tower_hp`), and a spell goes on a tower the
   spells in hand can take (Fireball 75 + Arrows 42 on a tower at our level 5, measured) once nothing of ours has
   hit it for 2 s. Each play's note in the match's `.jsonl` keeps the towers' HP. Details below (2026-09-30, 11:14).
+  In the last 8 s of overtime every spell goes on their weakest tower (the lower one loses a draw); the eyes read
+  the match clock for it (`State.time_left`, `State.overtime`; noted as `left`, `ot`).
+- **Spells only where they kill** (rules and guarded, since 2026-09-30 15:20; results under `giant-v3`): with the
+  unit detector's names a spell needs 3 (Arrows) or 2 (Fireball) enemy troops it kills under it where they will be
+  (1.5 tiles on toward our tower), and the net never sees a spell without such a target. Details below (13:30).
 
 ## M2 (lessons) status
 
@@ -186,6 +191,28 @@ opponents on the user's custom server are already real players (the user's bot-t
 to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is against humans. Humans punish a
 leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
 below by what a human would exploit.
+
+**2026-09-30, 13:30-15:20: what loses matches, the overtime tiebreak, spells only where they kill (commits 305497e,
+15445e3, 3d0316a, 743821d; the user's "do them all").** `--brain guarded` is the default. **The review**
+(`runs/review/autopsy_0930.log`: the day's 65 matches again through the live eyes and the unit detector): in 30 of 34
+losses we lost a princess tower first, 18 of them in the first minute (median 50 s), either lane, with 5.2 elixir
+held on average; in the 20 s before, spells were our commonest plays (Fireball in 16 losses, Arrows in 15; in wins
+Knight and Musketeer); at the tower: Barbarians, Goblins, Giant pushes, Hog Rider, Miner (the side model's 60-90%
+makes Knight and Mini P.E.K.K.A unsure). **Our spells** (`spell_aim_0930.log`): of the day's 257 defensive spells,
+Barbarians were under 40 Arrows and 24 Fireballs (both outlive them at our level); counted 0.3 s before landing
+(`spell_rule2_0930.log`), the ones the new rule keeps had 1.29 troops they kill under them, the ones it drops 0.41
+(70% none); aiming 1.5 tiles ahead caught 10% more. **The tiebreak:** `read_clock` reads the clock's M:SS (templates
+in row 2 of `bot/templates/digits.png`, from 30 readings labelled by eye; the box's pink edge says overtime),
+`MatchClock` takes a reading once an older one agrees and runs down between (the last 30 s flash red, unread): on 5
+unseen recordings 92-96% of frames read, no jump. It has not fired live yet (no match reached overtime's last 8 s).
+**The A/B** (`run_spells_0930.log`, alternating blocks of 5, the old rules from a worktree at 3d0316a): new 4-6, old
+4-6; the new threw 4.1 defensive spells a match against 5.8 with 42% more enemy troops under each (1.15 against
+0.81; `ab_spells_0930.log`), and lost its first tower later (median 71 s against 59 s, 8 of 10 each). Its first
+match had the finisher's first real kill: a tower at 43 HP, a Fireball, the tower down (the video), a win. Still:
+half the new rule's spells find nothing they kill on landing (the troops die to our towers or turn to our troops);
+next, a spell only on troops not already fighting ours. The deck's plays (guarded, 814): Knight 19%, Archers 18%,
+Musketeer 15%, Fireball 13%, Arrows and Mini P.E.K.K.A 10%, Minions 8%, Giant 7%: upgrades would pay most there
+(the user's call: the bot never spends gold). The day: 39-46 (46%); all time 95-118 (45%) over 214 matches.
 
 **2026-09-30, 11:14-13:01: the tower finisher (commits f7e1150, 3ea1625, e463df7; the user's call, after a king
 sat at 164 HP while the Fireball and the Arrows went on troops).** The eyes read the enemy towers' HP numbers
