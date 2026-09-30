@@ -28,6 +28,16 @@ SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the s
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
+KILL_ROW = 21  # a defender meets a push no further out than this: inside our princess tower's reach
+BEHIND_ROW = 27  # a ranged defender stands behind its lane's princess tower (rows 24-26)
+# Their troops that can't hit air: a push of only these gets our air troop first (it can't be touched).
+NO_AIR = frozenset({"Barbarians", "Elite Barbarians", "Knight", "Mini P.E.K.K.A", "P.E.K.K.A", "Skeletons",
+                    "Skeleton Army", "Goblins", "Bomber", "Giant", "Hog Rider", "Ice Golem", "Valkyrie",
+                    "Prince", "Dark Prince", "Miner", "Mighty Miner", "Royal Giant", "Golem", "Battle Ram",
+                    "Mega Knight", "Lumberjack", "Bandit", "Goblin Cage", "Giant Skeleton", "Tombstone"})
+# A lone one of these on our half is left to the tower: a defender for it costs more than it does.
+LONE_OK = frozenset({"Skeletons", "Goblins", "Spear Goblins", "Bats", "Ice Spirit", "Fire Spirit",
+                     "Electro Spirit", "Heal Spirit"})
 KING_TILES = (range(7, 11), range(26, 32))  # our king tower and the wall behind it: no troop lands (lessons.KING)
 
 # A group of enemy troops on our half: tile of its centre, how many, a tank among them, all of them flying. The
@@ -101,11 +111,12 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v5"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v6"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
-    # and (guarded) no counter-push
+    # and (guarded) no counter-push; "giant-v5" up to 2026-09-30 21:30: defenders met a push 2 tiles on wherever it
+    # was (the bridge: beyond our tower's reach), ranged ones in front of it, the Knight first over melee
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5
@@ -113,6 +124,8 @@ class RuleBrain:
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
     DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
     AIR_DEFENDERS = ("Musketeer", "Archers", "Minions")  # those of them that hit an air group
+    RANGED = ("Musketeer", "Archers")  # they stand behind the lane's tower
+    OVER_MELEE = ("Minions",)  # first over a push that can't hit air
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
     # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
     # TheirDeploys; the Hog Rider in 24 of 2026-09-30's 85 matches). KEPT_FOR: what it is kept for.
@@ -141,7 +154,7 @@ class RuleBrain:
             named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
             return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
                                 spell_units(units, getattr(state, "our_cards", None), t) if named else None,
-                                self._rushers(state))
+                                self._rushers(state), units, getattr(state, "towers", None) or {})
         return self._attack(state, options, t)
 
     def _rushers(self, state):
@@ -184,7 +197,7 @@ class RuleBrain:
     def _tank_tile(self, x, y):
         return placeable(x, max(OWN_FIRST_ROW, y + 1))  # right at it
 
-    def _defend(self, threats, options, t, in_hand, units=None, rushers=()):
+    def _defend(self, threats, options, t, in_hand, units=None, rushers=(), seen=(), towers=None):
         """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
         it is big enough for, never a tank's group (with the unit detector's names: the first spell with SPELL_NEEDS
         troops it kills on our half, where they will be when it lands, aimed there); otherwise the first defender in
@@ -230,7 +243,7 @@ class RuleBrain:
             play, why = Play(slot[self.TANK_KILLER], self._tank_tile(min(max(target.x, 0), COLS - 1), target.y)), "tank"
         elif spell:
             play, why = Play(slot[spell], spell_tile), "spell"
-        elif defender := self.defender(target, slot):
+        elif defender := self.defender(target, slot, seen, towers):
             play, why = defender, "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
@@ -238,13 +251,23 @@ class RuleBrain:
             self.defended_at, self.answer = t, why
         return play
 
-    def defender(self, threat, slot):
-        """The first of DEFENDERS in `slot` ({card: slot}) for `threat` (for an air group, one that hits air) 2 tiles in
-        front of it on our half -> Play, or None."""
-        card = next((d for d in (self.AIR_DEFENDERS if threat.air else self.DEFENDERS) if d in slot), None)
+    def defender(self, threat, slot, units=(), towers=None):
+        """The first of DEFENDERS in `slot` ({card: slot}) for `threat` -> Play, or None. For an air group one that
+        hits air; for a push of only troops that can't hit air (NO_AIR, the enemy units within 3 tiles), OVER_MELEE
+        first. A RANGED one stands behind the lane's princess tower while it stands; any other 2 tiles in front of the
+        push but no further out than KILL_ROW, in the tower's reach (v5, 2026-09-30: a Knight met on the bridge while a
+        troop walked past it onto the tower)."""
+        near = {u.name for u in units if not u.ours and abs(u.x - threat.x) <= 3 and abs(u.y - threat.y) <= 3}
+        order = self.AIR_DEFENDERS if threat.air else self.DEFENDERS
+        if not threat.air and near and near <= NO_AIR:
+            order = self.OVER_MELEE + order
+        card = next((d for d in order if d in slot), None)
         if card is None:
             return None
-        return Play(slot[card], placeable(min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, threat.y + 2)))
+        lane = int(threat.x >= COLS / 2)
+        if card in self.RANGED and (towers or {}).get(("friendly_left", "friendly_right")[lane]) != "destroyed":
+            return Play(slot[card], placeable(self.LANES[lane], BEHIND_ROW))
+        return Play(slot[card], placeable(min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, KILL_ROW, threat.y + 2)))
 
 
 class LogBaitBrain(RuleBrain):
@@ -259,6 +282,7 @@ class LogBaitBrain(RuleBrain):
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
     AIR_DEFENDERS = ("Goblin Gang", "Ice Spirit", "Princess")  # the Spear Goblins among the gang hit air
+    RANGED, OVER_MELEE = ("Princess",), ()
     TANK_KILLER = "Inferno Tower"
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower

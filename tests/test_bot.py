@@ -306,7 +306,7 @@ def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
     p = brain.decide(battle(["Knight", "Arrows", "Musketeer", "Giant"], 5.0, [(13, 20, 5, False), (4, 25, 1, False)]), 0.0)
     assert p == Play(1, (13, 20)), p  # swarm: Arrows right on it (the other threat is nearer our king but single)
     q = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(9, 15, 1, False)]), 0.0)
-    assert q == Play(0, (9, 17)), q  # an attacker on the bridge: meet it on our first row, never on the river
+    assert q == Play(0, (9, 21)), q  # an attacker on the bridge: met in our tower's reach, never on the river
 
 
 def test_rule_brain_fireballs_a_pair_and_keeps_arrows_for_swarms():
@@ -338,7 +338,8 @@ def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be
 def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
     p = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Musketeer", "Giant"], 8.0,
                                        [(4, 22, 3, False, True)]), 0.0)
-    assert p == Play(2, (4, 24)), p  # Minions overhead: the Knight first in line can't touch them, the Musketeer can
+    assert p == Play(2, (3, 27)), p  # Minions overhead: the Knight first in line can't touch them, the Musketeer can
+    # (from behind the lane's tower)
     q = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Giant", None], 8.0, [(4, 22, 3, False, True)]), 0.0)
     assert q is None, q  # nothing in hand hits air: no troop thrown under them
 
@@ -386,8 +387,32 @@ def test_rule_brain_never_spells_troops_like_ours_while_ours_may_be_about():
     s = battle(hand, 6.0, [(13, 19, 3, False, True)])
     s.units = [Unit("Minions", 13 + i % 2, 19, False, True, False) for i in range(3)]
     s.our_cards = {"Minions": 10.0}  # ours went down at 10 s
-    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (13, 21))  # 5 s on: likely ours, read as theirs; the Musketeer
+    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (14, 27))  # 5 s on: likely ours, read as theirs; the Musketeer
     assert hand[RuleBrain(CARDS).decide(s, 31.0).slot] == "Arrows"  # 21 s on: ours are gone, these are theirs
+
+
+def test_rule_brain_meets_a_push_inside_our_towers_range():
+    """v5, 2026-09-30: our Knight met their Knight and Bomber on the bridge, beyond our tower's reach, while one of
+    them walked past it onto the tower (1453 to 86 in 12 s)."""
+    p = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(13, 16, 2, False)]), 0.0)
+    assert p == Play(0, (13, 21)), p  # it comes to us, into the tower's range
+
+
+def test_rule_brain_puts_a_ranged_defender_behind_the_lanes_tower():
+    s = battle(["Musketeer", "Giant", None, None], 5.0, [(4, 18, 2, False)])
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (3, 27))  # the tower takes the hits, she shoots over it
+    s.towers = {"friendly_left": "destroyed"}
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # no tower left there: in front of the push
+
+
+def test_rule_brain_sends_minions_over_a_push_that_cannot_hit_air():
+    """v5: Barbarians took a tower in 14 s through a Musketeer, a Knight and Archers placed one after another."""
+    hand = ["Knight", "Minions", "Musketeer", "Giant"]
+    s = battle(hand, 6.0, [(4, 18, 5, False)])
+    s.units = [Unit("Barbarians", 4 + i % 2, 18, False, False, False) for i in range(5)]
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (4, 21))  # nothing of theirs there hits air
+    s.units.append(Unit("Spear Goblins", 4, 17, False, False, False))
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # the Spear Goblins would: the Knight
 
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
@@ -487,7 +512,7 @@ def test_watch_shows_their_elixir_on_a_line_of_its_own_as_an_estimate():
 def test_log_bait_never_logs_an_air_swarm():
     hand = ["Knight", "Inferno Tower", "The Log", "Princess"]
     p = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [Threat(13, 20, 4, False, air=True)]), 0.0)
-    assert p == Play(3, (13, 22)), p  # Minions: the Princess under them, never a Log they fly over nor a Knight
+    assert p == Play(3, (14, 27)), p  # Minions: the Princess (behind the tower), never a Log they fly over nor a Knight
 
 
 def test_units_become_threats_with_air_and_tanks_known():

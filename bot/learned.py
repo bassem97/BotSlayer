@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from bot.brain import (COLS, OWN_FIRST_ROW, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, Threat, base, load_cards,
+from bot.brain import (COLS, LONE_OK, OWN_FIRST_ROW, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, Threat, base, load_cards,
                        spell_catch, spell_target, spell_units)
 from bot.units import AIR, TANKS, card_name
 from recording.lessons import ANYWHERE, legal_tiles
@@ -281,6 +281,10 @@ class Guarded:
         the net before this too)."""
         push = max((Threat(*th) for th in state.threats), key=lambda th: th.y)
         lane = int(push.x >= COLS / 2)
+        units = getattr(state, "units", None) or []
+        near = {u.name for u in units if not u.ours and abs(u.x - push.x) <= 2 and abs(u.y - push.y) <= 2}
+        if push.n == 1 and not push.tank and near and near <= LONE_OK:
+            return net  # a leftover Skeleton or a spirit: the tower's, cheaper than any troop of ours
         if (t - self.held.get(lane, float("-inf")) < self.LANE_HOLD
                 or net and self._holds(state, net) and int(net.tile[0] >= COLS / 2) == lane):
             return net
@@ -291,7 +295,7 @@ class Guarded:
             if (c and base(c) in self.rules.cards and (spare or base(c) != self.rules.TANK_KILLER)
                     and self.rules.cards[base(c)][0] <= (state.elixir or 0)):
                 slot.setdefault(base(c), i)
-        if (play := self.rules.defender(push, slot)) is None:
+        if (play := self.rules.defender(push, slot, units, getattr(state, "towers", None) or {})) is None:
             return net
         if net:
             self.learned.overruled()

@@ -467,6 +467,16 @@ def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_
     brain.held[0] = 3.5  # a troop of ours sent there after the push went: it was met all the same
     assert brain.decide(quiet, 4.0) == Play(1, (3, 18))
 
+
+def test_guarded_leaves_a_lone_cheap_troop_to_the_tower():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    lone = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 1, False, False)],
+                 units=[Unit("Skeletons", 4, 20, False, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(lone, 1.0) is None  # a leftover Skeleton: the tower's
+    knight = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 1, False, False)],
+                   units=[Unit("Knight", 4, 20, False, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(knight, 1.0) == Play(3, (4, 22))  # a Knight: Minions over it
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)
@@ -476,8 +486,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v5-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v5-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v6-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v6-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
