@@ -327,6 +327,13 @@ def make_brain(name, deck, cards, model):
     return Finisher(brain, cards), f"{label}-finish"
 
 
+def live_eyes(cfg):
+    """The eyes the bot plays with: its hand and elixir, the towers, and every unit with its side."""
+    units = UnitEyes(UnitDetector(cfg["models"]["units"], cfg["models"]["unit_min_conf"]),
+                     CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF), load_cards())
+    return Eyes(cfg, CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"]), load_templates(), units=units)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
@@ -346,10 +353,7 @@ def main():
     if args.stats:
         return stats()
     cfg = load_settings(args.settings)
-    units = UnitEyes(UnitDetector(cfg["models"]["units"], cfg["models"]["unit_min_conf"]),
-                     CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF), load_cards())
-    cards_model = CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"])
-    eyes = Eyes(cfg, cards_model, load_templates(), units=units)
+    eyes = live_eyes(cfg)
     if not args.watch:
         connect(args.device, args.adb)  # BlueStacks drops adb when it restarts
     hands = Hands(None if args.watch else AdbShell(args.device, args.adb), cfg,

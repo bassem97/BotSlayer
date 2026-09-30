@@ -12,7 +12,7 @@ from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enr
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, Overlay, Recorder, read_results
 from src.vision.ui_regions import ArenaCalibration
-from tests.test_smoke import CFG, H, W, synth_frame
+from tests.test_smoke import CFG, H, W, synth_frame, write_video
 
 
 class FakeDetector:
@@ -524,6 +524,39 @@ def test_log_bait_plays_only_known_affordable_cards_on_legal_tiles():
             cost, kind = CARDS[base(hand[p.slot])]
             assert cost <= s.elixir and legal(kind, p.tile), (hand, s.elixir, p)
 
+
+
+def test_scorecard_times_each_push_until_our_answer():
+    from bot.scorecard import answer_times, pushes
+    assert pushes([10.0, 10.5, 12.0, 20.0, 20.5, 30.0]) == [(10.0, 12.0), (20.0, 20.5), (30.0, 30.0)]  # 3 s apart: new
+    plays = [(9.0, 20), (11.0, 5), (12.3, 22), (20.2, 18), (29.0, 25)]  # (s, tile row): too early, on their half, ...
+    assert answer_times([(10.0, 12.0), (20.0, 20.5), (30.0, 30.0)], plays) == [2.3, 0.2, None]
+
+
+def test_scorecard_scores_a_brain_over_its_matches():
+    from bot.scorecard import score
+    rows = [{"result": "win"}, {"result": "loss"}]
+    recs = [{"lost": 50.0, "took": None, "spells": [["Arrows", 2, 1], ["Fireball", 1, 0]], "full": 0.2, "plays": 10,
+             "plays_full": 1, "answers": [1.0, None]},
+            {"lost": None, "took": 90.0, "spells": [], "full": 0.4, "plays": 10, "plays_full": 3, "answers": [2.0, 3.0]}]
+    sc = score(rows, recs)
+    assert sc["result"] == "1-1 (50%)" and (sc["n"], sc["lost"], sc["lost_s"], sc["lost_60"]) == (2, 1, 50.0, 1)
+    assert (sc["took"], sc["took_s"], sc["spells"]) == (1, 90.0, 1.0)
+    assert (sc["under"], sc["kills"], sc["none"]) == (1.5, 0.5, 0.5)
+    assert abs(sc["full"] - 0.3) < 1e-9 and sc["at_full"] == 0.2 and (sc["answer"], sc["unanswered"]) == (2.0, 0.25)
+
+
+def test_scorecard_reads_a_recorded_battle():
+    from bot.scorecard import read_clip
+    eyes = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {})
+    with tempfile.TemporaryDirectory() as d:
+        mp4 = Path(d) / "bot.mp4"
+        write_video(mp4, [synth_frame(elixir=10.0 if i < 10 else 5.0) for i in range(20)])
+        notes = [{"frame": 2, "card": "Arrows", "tile": [9, 20], "elixir": 10.0},  # lands 1.3 s later: frame 15
+                 {"frame": 12, "card": "Knight", "tile": [3, 18], "elixir": 5.0}]
+        rec = read_clip(mp4, notes, eyes)
+    assert rec["seconds"] == 2.0 and rec["full"] == 0.5 and (rec["plays"], rec["plays_full"]) == (2, 1), rec
+    assert rec["spells"] == [("Arrows", 0, 0)] and rec["answers"] == [] and rec["lost"] is rec["took"] is None, rec
 
 class FakeShell:
     def __init__(self):

@@ -19,6 +19,7 @@ open (it may be behind others, not minimised).
 .venv/Scripts/python.exe -m bot.loop --matches 3 --brain hybrid   # rules say when, the learned brain what and where
 .venv/Scripts/python.exe -m bot.loop --matches 3 --deck logbait   # Log Bait set in the game (default: giant)
 .venv/Scripts/python.exe -m bot.loop --stats       # win rate per day and all time
+.venv/Scripts/python.exe -m bot.scorecard --since "2026-09-30 14:13"  # per brain: when our first tower fell, what our spells caught, elixir wasted, time to answer a push
 ```
 
 After every match it prints the result and the win rate (this run and all time). Results are kept in
