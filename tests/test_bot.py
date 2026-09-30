@@ -563,12 +563,14 @@ def test_log_bait_plays_only_known_affordable_cards_on_legal_tiles():
 
 def test_scorecard_times_each_push_until_our_answer():
     from bot.scorecard import answer_times, pushes
-    seen = [(10.0, 0), (10.5, 0), (12.0, 1), (20.0, 1), (20.5, 1), (30.0, 0)]  # (s, lane of the one nearest our king)
-    assert pushes(seen) == [(10.0, 12.0, 0), (20.0, 20.5, 1), (30.0, 30.0, 0)]  # 3 s without one: a new push
-    plays = [(9.0, 3, 20, "Knight"), (11.0, 3, 5, "Knight"), (11.5, 3, 20, "Arrows"), (11.8, 3, 20, "Giant"),
-             (12.3, 4, 22, "Knight"), (20.1, 3, 18, "Archers"), (20.2, 14, 18, "Minions"), (29.0, 3, 25, "Knight")]
-    # too early, on their half, a spell, a Giant (walks past the push), the answer; the other lane, the answer; early
-    assert answer_times([(10.0, 12.0, 0), (20.0, 20.5, 1), (30.0, 30.0, 0)], plays, CARDS) == [2.3, 0.2, None]
+    seen = [(10.0, {0}), (10.5, {0, 1}), (12.0, {1}), (20.0, {1}), (20.5, {1}), (30.0, {0})]  # (s, lanes with some)
+    lane_pushes = [(10.0, 10.5, 0), (10.5, 12.0, 1), (20.0, 20.5, 1), (30.0, 30.0, 0)]
+    assert pushes(seen) == lane_pushes  # lane by lane; 3 s without one there: a new push
+    plays = [(3.0, 3, 20, "Knight"), (5.0, 4, 26, "Archers"), (11.0, 14, 5, "Knight"), (11.5, 14, 20, "Arrows"),
+             (11.8, 14, 20, "Giant"), (12.3, 14, 22, "Knight"), (26.0, 3, 25, "Knight")]
+    # 7 s before the first (too early), 5 s before it (sent already: 0 s); on their half, a spell, a Giant (it walks
+    # past the push), then the second's answer; none for the third; the fourth's sent 4 s before it
+    assert answer_times(lane_pushes, plays, CARDS) == [0.0, 1.8, None, 0.0]
 
 
 def test_scorecard_scores_a_brain_over_its_matches():
