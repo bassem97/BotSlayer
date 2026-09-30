@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from bot.brain import COLS, ROWS, Finisher, LogBaitBrain, Play, RuleBrain, Threat, base, legal, load_cards
-from bot.eyes import WINNER, Eyes, State, TowerHP, read_hp, read_winner
+from bot.eyes import WINNER, Eyes, MatchClock, State, TowerHP, read_clock, read_hp, read_winner
 from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enrich, threats as unit_threats
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, Overlay, Recorder, read_results
@@ -85,6 +85,33 @@ def test_eyes_never_read_a_tower_lower_than_it_is():
         lost = frame.copy()
         lost[126:142, x1:x2] = 0
         assert read_hp(lost)["enemy_right"] is None, (x1, read_hp(lost))
+
+
+def timer_frame(k):
+    """tests/timer.png: the match clock's box (x 440-540, y 0-56) from a BlueStacks battle: 2:48, overtime 1:40,
+    then 0:24 in red (the last 30 s flash red)."""
+    frame = np.zeros((960, 540, 3), np.uint8)
+    frame[:56, 440:540] = cv2.imread(str(Path(__file__).with_name("timer.png")))[56 * k:56 * (k + 1)]
+    return frame
+
+
+def test_eyes_read_the_match_clock():
+    assert read_clock(timer_frame(0)) == (168, False)
+    assert read_clock(timer_frame(1)) == (100, True)  # overtime: the box turns pink
+    assert read_clock(timer_frame(2)) is None  # red digits are not read: the clock runs on from the last white ones
+    assert read_clock(np.zeros((960, 540, 3), np.uint8)) is None
+
+
+def test_the_clock_runs_down_between_readings_and_ignores_a_misread():
+    clock = MatchClock()
+    assert clock.update((168, False), 0.0) == (None, False)  # one reading alone doesn't count
+    assert clock.update((167, False), 1.0) == (167, False)  # the next agrees with it
+    assert clock.update(None, 11.5) == (156.5, False)  # unread (red, a flash): it runs down with the loop's clock
+    assert clock.update((105, False), 12.0) == (156, False)  # a misread nothing earlier agrees with is ignored
+    clock.update((119, True), 30.0)
+    assert clock.update((118, True), 31.0) == (118, True)  # overtime
+    clock.new_battle()
+    assert clock.update(None, 32.0) == (None, False)
 
 
 def test_eyes_tell_the_brain_each_enemy_towers_trusted_hp():
@@ -199,10 +226,23 @@ class Knights:
         self.battles.append(t)
 
 
-def finish_state(hp, elixir=10.0, threats=(), towers=None, hit=None):
-    s = battle(["Knight", "Fireball", "Arrows", "Giant"], elixir, threats)
-    s.tower_hp, s.towers, s.tower_hit = hp, towers or {}, hit or {}
+def finish_state(hp, elixir=10.0, threats=(), towers=None, hit=None, hand=("Knight", "Fireball", "Arrows", "Giant"),
+                 time_left=None, overtime=False):
+    s = battle(list(hand), elixir, threats)
+    s.tower_hp, s.towers, s.tower_hit, s.time_left, s.overtime = hp, towers or {}, hit or {}, time_left, overtime
     return s
+
+
+def test_finisher_spends_every_spell_on_their_weakest_tower_as_overtime_ends():
+    """Crowns level at the end of overtime: the side whose weakest tower has less HP loses."""
+    brain, hp = Finisher(Knights(), load_cards()), {"enemy_left": 900, "enemy_right": 1500}
+    end = finish_state(hp, time_left=6.0, overtime=True, hit={"enemy_left": 99.5})  # hit just now: no matter
+    assert brain.decide(end, 100.0) == Play(1, Finisher.TOWERS["enemy_left"])  # the Fireball first: slower to land
+    after = finish_state(hp, time_left=5.0, overtime=True, hand=("Knight", "Minions", "Arrows", "Giant"))
+    assert brain.decide(after, 101.0) == Play(2, Finisher.TOWERS["enemy_left"])  # the Arrows right behind it
+    assert brain.decide(finish_state(hp, time_left=30.0, overtime=True), 102.0) == Play(0, (3, 17))  # not yet
+    assert brain.decide(finish_state(hp, time_left=6.0), 103.0) == Play(0, (3, 17))  # normal time: crowns decide
+    assert brain.decide(finish_state(hp, time_left=0.0, overtime=True), 104.0) == Play(1, (3, 5))  # 0.0 is a time
 
 
 def test_finisher_leaves_a_tower_to_the_troops_still_hitting_it():

@@ -217,7 +217,9 @@ class Finisher:
     (2026-09-30). The cheapest spell that takes it alone, else the biggest affordable; short of elixir it waits for a
     king (its fall ends the battle) and for a princess tower unless a defence is on. A tower whose HP went down in the
     last QUIET seconds is left to what is hitting it: at 12:14 a Fireball thrown at 104 landed on the rubble our
-    troops had just made. The tower's HP is the eyes' trusted reading (State.tower_hp, State.tower_hit)."""
+    troops had just made. In the last TIEBREAK seconds of overtime (crowns level, or it would be over) every spell
+    goes on their weakest tower, taken or not: the side whose weakest tower has less HP loses the draw. The tower's
+    HP and the clock are the eyes' (State.tower_hp, State.tower_hit, State.time_left, State.overtime)."""
     # Our level-5 spells on this server's crown towers, read off the HP numbers in our recordings (Sept 2026): Fireball
     # 75 (2 hits, 620 -> 545 and 503 -> 428), Arrows 3 x 14 (8 hits). The wiki's tables (level 5: 117 and 3 x 17) are
     # from before the June 2026 cuts (to 25% and 20%: 97, 3 x 14); the Fireball here is lower still. A level up adds
@@ -226,6 +228,7 @@ class Finisher:
     TOWERS = {"enemy_left": (3, 5), "enemy_king": (8, 2), "enemy_right": (14, 5)}  # the tile a spell goes on
     FLIGHT = 3.0  # s: a spell thrown at a tower lands and its HP reads again before another follows
     QUIET = 2.0  # s without its HP going down: nothing of ours is taking the tower
+    TIEBREAK = 8.0  # s of overtime left: a Fireball thrown now (~3 s to land) still counts
 
     def __init__(self, brain, cards):
         self.brain, self.cards, self.cast = brain, cards, {}
@@ -238,9 +241,16 @@ class Finisher:
     def decide(self, state, t):
         spells = {base(c): i for i, c in enumerate(state.hand) if c and base(c) in self.TOWER_DAMAGE}
         towers, hit = getattr(state, "towers", None) or {}, getattr(state, "tower_hit", None) or {}
-        for tower, left in sorted((getattr(state, "tower_hp", None) or {}).items(), key=lambda th: th[1]):
-            if (tower not in self.TOWERS or towers.get(tower) == "destroyed"
-                    or t - self.cast.get(tower, float("-inf")) < self.FLIGHT
+        hp = {tw: left for tw, left in (getattr(state, "tower_hp", None) or {}).items() if tw in self.TOWERS}
+        time_left = getattr(state, "time_left", None)
+        if getattr(state, "overtime", False) and time_left is not None and time_left <= self.TIEBREAK and hp:
+            ready = [s for s in spells if self.cards[s][0] <= (state.elixir or 0)]
+            if ready:
+                weakest = min(hp, key=hp.get)
+                self.cast[weakest] = t
+                return Play(spells[max(ready, key=self.TOWER_DAMAGE.get)], self.TOWERS[weakest])
+        for tower, left in sorted(hp.items(), key=lambda th: th[1]):
+            if (towers.get(tower) == "destroyed" or t - self.cast.get(tower, float("-inf")) < self.FLIGHT
                     or t - hit.get(tower, float("-inf")) < self.QUIET
                     or sum(self.TOWER_DAMAGE[s] for s in spells) < left):
                 continue

@@ -24,7 +24,7 @@ WINNER_MATCH = 0.8  # grey score: 0.99-1.00 on BlueStacks result screens, <= 0.5
 AGAIN = cv2.imread(str(TEMPLATES / "play_again.png"))  # result screen's Play Again, left of OK (Sept 2026)
 WINNER_WIN_BELOW = 0.3  # frame height: ours sits at 0.40, over our banner; the opponent's banner is above 0.3
 # The enemy towers' HP numbers on the 540 x 960 BlueStacks frame (px): the box to look in, the x every number starts
-# at (right of the level badge; the king's only shows once the king is hit), its row in HP_DIGITS. A princess box has
+# at (right of the level badge; the king's only shows once the king is hit), its row in DIGITS. A princess box has
 # the digits' own rows: its bar flashes white under them when hit, and a light tower roof sits over them. The king's
 # digits overlap its bar: a flash merges them into one blob, read as none.
 HP_BOXES = {"enemy_left": ((104, 131, 165, 140), 112, 0),
@@ -38,9 +38,15 @@ DIGIT_W = 9  # px: a digit's width (a 1 is 4-5); a blob twice as wide is two dig
 HP_MATCH = 0.6  # correlation with the best digit template; below it the number is not read
 DIGIT_S = 75  # the digits' most saturation (22-70 measured): the king tower's salmon trim (79-105) touches the last
 # digit on some kings and cost it (2603 read as 260)
-# 0-9 side by side, each the mean of its GLYPH-square masks in 37 labelled enemy HP numbers from BlueStacks battles
-# (Sept 2026): a row for the princess towers' (their boxes cut the digits' top and bottom rows), one for the king's.
-HP_DIGITS = cv2.imread(str(TEMPLATES / "hp_digits.png"), cv2.IMREAD_GRAYSCALE)
+# 0-9 side by side, each the mean of its GLYPH-square masks in labelled numbers from BlueStacks battles (Sept 2026):
+# row 0 the princess towers' HP (their boxes cut the digits' top and bottom rows), row 1 the king's (37 numbers
+# between them), row 2 the match clock's (30 readings).
+DIGITS = cv2.imread(str(TEMPLATES / "digits.png"), cv2.IMREAD_GRAYSCALE)
+# The match clock on the 540 x 960 frame: its M:SS digits (white; they flash red over the last 30 s, not read) and
+# the box's left edge, dark in normal time and pink in overtime.
+CLOCK_BOX, CLOCK_EDGE = (458, 22, 534, 50), (446, 24, 454, 48)
+CLOCK_H, CLOCK_W = (17, 25), 16  # px: its digits' height (19-22) and width (14-19; a 1 is 7-8)
+OVERTIME_V = 120  # the edge's mean brightness: ~30 in normal time, ~200 in overtime
 
 
 @dataclass
@@ -58,6 +64,8 @@ class State:
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
     tower_hit: dict = field(default_factory=dict)  # {enemy tower: when its trusted HP last went down}
+    time_left: float | None = None  # in a battle: seconds on the match clock (MatchClock), None until it has read
+    overtime: bool = False  # the clock is overtime's (crowns level: the first to take a tower wins)
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
@@ -72,19 +80,19 @@ def read_winner(f, tpl=WINNER):
     return "win" if (y + tpl.shape[0] / 2) / f.shape[0] > WINNER_WIN_BELOW else "loss"
 
 
-def hp_glyphs(patch):
+def hp_glyphs(patch, height=DIGIT_H, width=DIGIT_W):
     """BGR patch -> [(x, mask)] for each digit, left to right: white blobs (the enemy's digits are pink-white) of a
     digit's height on one line; a blob as wide as k digits is cut at its k - 1 thinnest columns."""
     hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
     m = ((hsv[..., 2] >= 180) & (hsv[..., 1] <= DIGIT_S)).astype(np.uint8)
     _, _, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
-    blobs = sorted((s for s in stats[1:] if DIGIT_H[0] <= s[3] <= DIGIT_H[1]), key=lambda s: s[0])
+    blobs = sorted((s for s in stats[1:] if height[0] <= s[3] <= height[1]), key=lambda s: s[0])
     top = np.median([s[1] for s in blobs]) if blobs else 0
     glyphs = []
     for x, y, w, h, _ in blobs:
         if abs(y - top) > 3:  # not on the number's line
             continue
-        g, k = m[y:y + h, x:x + w], max(1, round(w / DIGIT_W))
+        g, k = m[y:y + h, x:x + w], max(1, round(w / width))
         cols = g.sum(0)
         cuts = [0] + [min(range(max(1, w * i // k - 2), min(w - 1, w * i // k + 3)), key=lambda c: cols[c])
                       for i in range(1, k)] + [w]
@@ -103,7 +111,7 @@ def glyph_canvas(g):
 
 
 def read_digit(g, digits):
-    """A digit's mask -> 0-9, or None when no template in `digits` (a row of HP_DIGITS) correlates HP_MATCH or
+    """A digit's mask -> 0-9, or None when no template in `digits` (a row of DIGITS) correlates HP_MATCH or
     better."""
     c = glyph_canvas(g).ravel()
     c = c - c.mean()
@@ -127,7 +135,7 @@ def read_hp(f, boxes=HP_BOXES):
             continue
         if any(xb - (xa + ga.shape[1]) > HP_GAP for (xa, ga), (xb, _) in zip(glyphs, glyphs[1:])):
             continue
-        digits = [read_digit(g, HP_DIGITS[row * GLYPH:(row + 1) * GLYPH]) for _, g in glyphs]
+        digits = [read_digit(g, DIGITS[row * GLYPH:(row + 1) * GLYPH]) for _, g in glyphs]
         if None not in digits:
             hp[name] = int("".join(map(str, digits)))
     return hp
@@ -170,6 +178,45 @@ class TowerHP:
         return {tower: hp for tower, hp in self.hp.items() if t - self.read_at[tower] <= self.STALE}
 
 
+def read_clock(f):
+    """A 540-wide battle frame -> (seconds left, overtime) off the match clock's M:SS, or None when it isn't read
+    (red, covered, a digit not recognised)."""
+    x1, y1, x2, y2 = CLOCK_BOX
+    glyphs = hp_glyphs(f[y1:y2, x1:x2], CLOCK_H, CLOCK_W)  # the colon's dots are too small to count
+    digits = [read_digit(g, DIGITS[2 * GLYPH:3 * GLYPH]) for _, g in glyphs]
+    if len(digits) != 3 or None in digits or digits[1] > 5:
+        return None
+    ex1, ey1, ex2, ey2 = CLOCK_EDGE
+    overtime = cv2.cvtColor(f[ey1:ey2, ex1:ex2], cv2.COLOR_BGR2HSV)[..., 2].mean() > OVERTIME_V
+    return 60 * digits[0] + 10 * digits[1] + digits[2], bool(overtime)
+
+
+class MatchClock:
+    """The match clock from read_clock: a reading counts once one read HOLD to 3 s before agrees with it (within
+    AGREE, after the time between them), so a misread alone never does; between readings it runs down with the
+    loop's own clock (the last 30 s flash red, unread)."""
+    HOLD, AGREE = 0.5, 1.5  # s
+
+    def __init__(self):
+        self.new_battle()
+
+    def new_battle(self):
+        self.left, self.overtime, self.at, self.recent = None, False, None, []
+
+    def update(self, reading, t):
+        """(seconds, overtime) or None read at t -> (seconds left or None, overtime)."""
+        if reading is not None:
+            secs, overtime = reading
+            self.recent = [r for r in self.recent if t - r[0] <= 3.0]
+            if any(ot == overtime and t - rt >= self.HOLD and abs(rs - (t - rt) - secs) <= self.AGREE
+                   for rt, rs, ot in self.recent):
+                self.left, self.overtime, self.at = secs, overtime, t
+            self.recent.append((t, secs, overtime))
+        if self.left is None:
+            return None, False
+        return max(0.0, self.left - (t - self.at)), self.overtime
+
+
 def load_templates(folder=TEMPLATES):
     """screens.yaml: {name: {file, kind}} -> {name: (image, kind)}."""
     spec = yaml.safe_load((Path(folder) / "screens.yaml").read_text(encoding="utf-8"))
@@ -194,7 +241,7 @@ class Eyes:
         """Towers are read against how they looked at the start of the battle (src/vision/tower_detector.py): a new
         battle needs new references. Checked on 3 BlueStacks recordings: the tower that fell, when it fell."""
         self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
-        self.hp = TowerHP()
+        self.hp, self.clock = TowerHP(), MatchClock()
 
     def _magenta(self, frame, box):
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
@@ -241,11 +288,13 @@ class Eyes:
             labels = [label for label, _ in self.detector.classify(self.ui.get_card_regions(f))]
             if any(labels):  # chest openings have a magenta floor under the drop spot too, but no cards
                 units = self.units.units(f, self.arena) if self.units else []
+                time_left, overtime = self.clock.update(read_clock(f), t)
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
                              threats=enrich(self._threats(f), units), units=units,
                              clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
-                             tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit))
+                             tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit),
+                             time_left=time_left, overtime=overtime)
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"
