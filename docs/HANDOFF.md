@@ -194,6 +194,15 @@ review (`recording.review_matches`, all 128 recordings): `learned-giant` loses e
 average in its 4 losses (97 s in its 9 wins), answering attacks in 4.2 s (2.9 s in wins). A human would exploit all
 of this: the next brain work is the unplayed cards (a cost-aware or class-balanced loss, or the hybrid's rules for
 spells and the tank killer) and the elixir it hoards.
+Offline, on the test split's 23,188 play lessons with the card in hand: the pros play Fireball 10% of the time and
+the net 0-3%, the Giant 25% / 5-11%, the Mini P.E.K.K.A 19% / 2%, Arrows 19-21% / 5-8%, the Musketeer 25% / 11-13%;
+it over-plays Archers (40% / 20%) and the Knight. A per-card bias on its card logits, fitted on the val split, changed
+nothing that matters (card accuracy 0.377 -> 0.379): the under-play is in context, not a prior; not shipped.
+**`--brain guarded` (commit 85b9452, untested live):** the learned brain, except that under attack the rule brain's
+play is taken when it is the tank killer or a spell: a tank always gets the Mini P.E.K.K.A (the user's rule; with it
+in hand but short of elixir it waits for it), a swarm gets Arrows or Fireball; every other play is the net's.
+Results as `guarded-giant-v2`. **To try:** `python -m bot.loop --matches 5 --brain guarded`, then compare its record
+with `learned-giant`'s.
 `docs/superpowers/plans/2026-09-30-their-troops.md`: their troops labelled from their own deploy clocks (the same
 trick mirrored), side crops cut like the live eyes (`bluestacks_units --sides`), a `theirs` rate in `units_check`
 (`check_theirs`, `passes_sides`: ours and theirs both >= 0.85 before a side model is switched in). Tasks 1-3 are

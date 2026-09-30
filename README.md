@@ -14,21 +14,22 @@ open (it may be behind others, not minimised).
 .venv/Scripts/python.exe -m bot.screen             # check: captures the game window, prints the frame rate
 .venv/Scripts/python.exe -m bot.loop --watch       # shows what it reads and would tap; never taps
 .venv/Scripts/python.exe -m bot.loop --matches 3   # plays 3 matches with the learned brain; F12 stops it at once
-.venv/Scripts/python.exe -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (9-4 vs 7-8 for learned, 2026-09-29)
+.venv/Scripts/python.exe -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (7-8; learned 9-4, 2026-09-29)
 .venv/Scripts/python.exe -m bot.loop --matches 3 --brain hybrid   # rules say when, the learned brain what and where
+.venv/Scripts/python.exe -m bot.loop --matches 3 --brain guarded  # the learned brain, but a tank always gets the Mini P.E.K.K.A and a swarm the spell
 .venv/Scripts/python.exe -m bot.loop --matches 3 --deck logbait   # Log Bait set in the game (default: giant)
 .venv/Scripts/python.exe -m bot.loop --stats       # win rate per day and all time
 ```
 
 After every match it prints the result and the win rate (this run and all time). Results are kept in
 `data/bot_matches/results.csv` under the brain's label (`giant-v2` for the current Giant rules, `logbait`,
-`hybrid-giant-v2`, `learned-giant`), so each version keeps its own win rate; each row has its result screen in
+`hybrid-giant-v2`, `learned-giant`, `guarded-giant-v2`), so each version keeps its own win rate; each row has its result screen in
 `data/bot_matches/results/` to check by eye. The winner is read from where "WINNER!" sits (over our banner or the
 opponent's); `unknown` (a draw, or the screen was missed) is left out of the rate.
 
 Battles are saved to `data/bot_matches/`, each with the plays the bot made next to it (`bot_<time>.jsonl`: frame,
 time, slot, card, tile, elixir, and `theirs`: the opponent's elixir as the bot counts it from their deploy clocks,
-a ceiling; `--watch` shows it as `theirs<=`, and there every clock counts as theirs since the bot taps nothing). Unknown screens between matches are never tapped: tap through them yourself when it
+a ceiling; their clock is red and ours blue, so `--watch` and a hand-played match count right too; `--watch` shows it as `theirs<=`). Unknown screens between matches are never tapped: tap through them yourself when it
 asks; their screenshots land in `data/bot_matches/unknown/` to be added to `bot/templates/screens.yaml`. Closing
 BlueStacks stops the run.
 
@@ -99,7 +100,7 @@ uv run python -m tests.test_smoke
    .venv/Scripts/python.exe -m recording.bluestacks_units --weights models/units/best.pt --out data/datasets/units_bs   # play logs -> labelled frames (+ sheet.png to check by eye); a fresh folder
    .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --keep last --project runs/units_bs --out models/units/bluestacks.pt --export ""
    .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name at our plays, theirs at their deploys; the clocks from --reference (the dataset model) for every weights
-   .venv/Scripts/python.exe -m recording.bluestacks_units --sides --out data/datasets/units_bs   # side crops from that build: ours from our labels, theirs from their deploy clocks -> data/datasets/sides_bs
+   .venv/Scripts/python.exe -m recording.bluestacks_units --sides --out data/datasets/units_bs   # side crops from that build: the troops walking off their clocks 1.5 s later, ours from our labels, theirs from their red clocks -> data/datasets/sides_bs
    ```
    `settings_bluestacks.yaml` points at `bluestacks.pt` (the last epoch: the trainer's own pick goes by the
    pseudo-labelled towers); the YouTube layouts keep the dataset model. The side model stays the dataset's: the

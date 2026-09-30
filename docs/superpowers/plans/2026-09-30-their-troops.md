@@ -38,7 +38,7 @@
 - Consumes: `spawn_frame(cap, frame, at, detector, arena, until)`, `detections`, `_near`, `tile_in_view`, `CLOCK_FROM`, `STEP`, `NEXT_NEAR`.
 - Produces: `their_clocks(cap, plays, detector, arena, every=10) -> [(frame, spot)]`: one entry per deploy of theirs (a `clock` box seen at two looks `STEP` apart, not within `NEXT_NEAR` tiles and `CLOCK_FROM + 30` frames of one of our logged plays), `frame` the second look, `spot` the clock's centre in view coordinates. `THEIRS_SCAN = 10` frames between looks (a clock lasts ~15 frames).
 
-- [ ] **Step 1: Write the failing test** (append to `recording/test_bluestacks_units.py`)
+- [x] **Step 1: Write the failing test** (append to `recording/test_bluestacks_units.py`)
 
 ```python
 def test_their_deploys_are_clocks_that_are_not_one_of_our_plays():
@@ -62,12 +62,12 @@ def test_their_deploys_are_clocks_that_are_not_one_of_our_plays():
 
 with `FakeDetector` extended to answer by frame index when `by_frame=True` (the frame is what `cap.get(cv2.CAP_PROP_POS_FRAMES)` reports before `read()`; pass the capture to the fake, or have `their_clocks` call `detector.detect(v, frame)`? No: keep `detect(v)`; the fake counts calls and `their_clocks` looks at frames in a fixed order (0, 10, 20, 30, ...; a second look 3 frames after every clock seen), so the test's `per_call` list can be written in that order instead of `by_frame`. Use the existing `FakeDetector(per_call)` with the calls in that order: `[[], [mine], [mine], [mine], [], [other], [other], [], []]` for frames 0, 10, 13, 20, 23, 30, 33, 40, 50 and drop the `by_frame` idea.)
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: `ImportError: cannot import name 'their_clocks'`
 
-- [ ] **Step 3: Implement** (in `recording/bluestacks_units.py`, after `last_lag`)
+- [x] **Step 3: Implement** (in `recording/bluestacks_units.py`, after `last_lag`)
 
 ```python
 THEIRS_SCAN = 10  # frames between looks for their clocks (a clock shows ~15 frames)
@@ -102,12 +102,12 @@ def their_clocks(cap, plays, detector, arena, every=THEIRS_SCAN):
     return got
 ```
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
 Run: `.venv/Scripts/python.exe -m recording.test_bluestacks_units`
 Expected: every `ok` line, the new one last.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recording/bluestacks_units.py recording/test_bluestacks_units.py
@@ -126,7 +126,7 @@ git commit -m "bluestacks_units: their deploys from their clocks (a clock that i
 - Consumes: `their_clocks` (Task 1), `label_spawn`'s first label line in `<out>/labels/<split>/*.txt` (our card's box), `src/training/units_dataset.py`'s crop geometry (read it: the box itself, resized to the side model's input; copy its padding and size).
 - Produces: `sides(out, matches, to, detector, arena) -> {"ours": n, "theirs": n}`: `<to>/<split>/ours/*.jpg` from our labelled frames (the first line of each label file, the frame's split), `<to>/<split>/theirs/*.jpg` from their clocks (the unit-class box standing over the clock by its feet within `NEAR`, one crop per deploy, the match's split). Refuses a `to` that already holds crops.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_side_crops_are_our_labelled_boxes_and_the_units_over_their_clocks():
@@ -152,11 +152,11 @@ def test_side_crops_are_our_labelled_boxes_and_the_units_over_their_clocks():
 
 with `SIDE_SIZE = 48` in `recording.bluestacks_units` (what `units_dataset.side_crops` resizes the box to; the live eyes hand the box itself to the classifier, which resizes it the same way).
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Expected: `ImportError: cannot import name 'sides'`
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Read `src/training/units_dataset.py`'s side crop code first and copy its geometry into one helper `side_crop(img, box) -> image` (the box in 0-1 of the image, the same padding, the same output size `SIDE_SIZE`). Then:
 
@@ -203,16 +203,26 @@ def sides(out, matches, to, detector, arena):
 
 In `main()`, after the sheet: `print("side crops:", sides(args.out, args.matches, Path(args.out).parent / "sides_bs", detector, arena))`.
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
-- [ ] **Step 5: Cut the real crops** (no match running)
+- [x] **Step 5: Cut the real crops** (no match running)
 
 ```bash
 .venv/Scripts/python.exe -u -m recording.bluestacks_units --sides --weights models/units/best.pt --out data/datasets/units_bs > data/datasets/sides_bs.log 2>&1
 ```
-(`--sides` cuts from the build in `--out` without building; `data/datasets/sides_bs` must be fresh.) Expected: `side crops: {'ours': ~570, 'theirs': N}` with N in the hundreds. Look at 20 of each by eye (a strip like the sheet): ours are our troops, theirs theirs. Record the counts here.
+(`--sides` cuts from the build in `--out` without building; `data/datasets/sides_bs` must be fresh.)
+  Done 2026-09-30 twice. First as planned, over the clock: ours 576, theirs 374, and the strip by eye showed the
+  flaw at once: **every clock of ours is blue, every clock of theirs red**, so a side model trained on those crops
+  learns the clock, not the troop (trained anyway, Task 4: on clock-free frames it read 0.47 of ours as ours, the
+  dataset side model 0.68; kept as `models/sides/bluestacks_v1.pt`, crops as `data/datasets/sides_bs_clock`).
+  Ruling: their deploys are the red clocks (`bot.units.clock_theirs`: red minus blue on the face, -86 to -23 on
+  ours, +22 to +180 on theirs, measured on 296 and 81 clocks), which also gives the live elixir count their plays
+  without the tap memory; and the crops are cut `LATER` = 15 frames after the second clock look, when the clock is
+  gone and the troop walks, the unit nearest the spot within 1.5 tiles (`_walker`), for ours and theirs alike;
+  `check_theirs` judges at the same moment (lags 15 and 21 after the second look). Counts of the second cut below.
+  Expected: `side crops: {'ours': ~570, 'theirs': N}` with N in the hundreds. Look at 20 of each by eye (a strip like the sheet): ours are our troops, theirs theirs. Record the counts here.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add recording/bluestacks_units.py recording/test_bluestacks_units.py
@@ -231,7 +241,7 @@ git commit -m "bluestacks_units: side crops cut like the live eyes, ours from ou
 - Consumes: `their_clocks` (Task 1); `UnitEyes.units(f, arena) -> [Unit(name, x, y, ours, air, tank)]`.
 - Produces: `check_theirs(matches, units, arena, detector) -> {"n": int, "found": float, "theirs": float}` over the val matches' their-deploys at the second look and 0.6 s later (a unit within 2 tiles of the clock's tile, read as theirs); `passes_sides(ours, theirs) -> bool` (both >= 0.85); the CLI prints a second line per weights: `theirs: N deploys; found F, of those theirs T`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_the_check_scores_their_deploys_read_as_theirs():
@@ -250,11 +260,11 @@ def test_the_check_scores_their_deploys_read_as_theirs():
 
 (`FakeDetector(at, looks)` answers a clock for the first `looks` calls: the scan's first frame and the second look.)
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Expected: `ImportError: cannot import name 'check_theirs'`
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 ```python
 SIDES_FROM = 0.85  # the gate for a side model: our troops read as ours, theirs as theirs, this often
@@ -292,9 +302,9 @@ def passes_sides(ours, theirs):
 
 with `tile_of(spot, arena)` the inverse of `tile_in_view` (view coordinates -> tile), added to `bluestacks_units.py` next to `tile_in_view` with a one-line test that `tile_of(tile_in_view(t, ARENA), ARENA) == t` for two tiles. In `main()`, after the first line per weights: `t = check_theirs(...)`; print `theirs: {t['n']} frames; found {t['found']:.2f}, of those theirs {t['theirs']:.2f}`.
 
-- [ ] **Step 4: Run the tests: all pass**
+- [x] **Step 4: Run the tests: all pass**
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recording/units_check.py recording/test_units_check.py recording/bluestacks_units.py recording/test_bluestacks_units.py
@@ -308,25 +318,35 @@ git commit -m "units_check: their deploys read as theirs, the second rate a side
 **Files:**
 - Modify: `src/config/settings_bluestacks.yaml` (only on a PASS), `docs/HANDOFF.md`, this plan.
 
-- [ ] **Step 1: Train** (no match running)
+- [x] **Step 1: Train** (no match running)
 
 ```bash
 .venv/Scripts/python.exe -u -m src.training.train_cards --data data/datasets/sides_bs --model models/sides/best.pt --imgsz 48 --epochs 10 --project runs/sides_bs --out models/sides/bluestacks.pt --export "" > runs/sides_bs/train.log 2>&1
 ```
 (48 px, as the original side model: README step 5.) Follow: `Get-Content runs\sides_bs\train.log -Wait -Tail 5`.
 
-- [ ] **Step 2: Check both side models on both sides**
+- [x] **Step 2: Check both side models on both sides**
 
 ```bash
 .venv/Scripts/python.exe -m recording.units_check --weights models/units/bluestacks.pt > runs/sides_bs/check_dataset_sides.log 2>&1
 ```
 then the same with a scratch copy of the settings whose `models.sides` is `models/sides/bluestacks.pt` (`--settings <copy>`) into `runs/sides_bs/check_bluestacks_sides.log`. Expected: four numbers per side model, ours and theirs. Record them here and in the handoff.
 
-- [ ] **Step 3: Switch only on a PASS**
+  Done 2026-09-30 (`runs/sides_bs/check.log`, `check_dataset_sides.log`; the shipped detector, the same 484 play
+  frames and 888 frames at their deploys, clock-free): the side model trained on the clock-free crops (338 ours, 696
+  theirs; val top-1 0.85, kept as `models/sides/bluestacks_v2.pt`) reads **ours 0.51, theirs 0.89**; the dataset
+  side model **ours 0.68, theirs 0.82**. Over the clock, before the fix, the dataset model had read 0.91 theirs: the
+  clock was doing the work. The first fine-tune (crops over the clock, `bluestacks_v1.pt`) read ours 0.47, theirs
+  0.95.
+
+- [x] **Step 3: Switch only on a PASS**
+  No PASS (both need 0.85): the settings keep `models/sides/best.pt`, the better balanced of the two (0.75 against
+  0.70 averaged over the sides). Next round: more matches (the crops are few and 1:2), or the side from the colour
+  of the level badge or health bar next to each troop (blue ours, red theirs), the way the clock gave it away.
 
 If `passes_sides(ours, theirs)` for the fine-tuned side model and both rates beat the dataset side model's: `models.sides: models/sides/bluestacks.pt` in `settings_bluestacks.yaml`. Otherwise the settings stay, and the line goes in the handoff with what was short.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/config/settings_bluestacks.yaml docs

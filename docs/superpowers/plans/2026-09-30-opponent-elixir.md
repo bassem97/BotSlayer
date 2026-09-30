@@ -75,6 +75,11 @@
 - [x] **Step 3: Implement.** The count regenerates on every look, not only at plays (the first loop run showed the state's number frozen between plays).
 - [x] **Step 4: Run the tests: all pass**: `tests.test_bot` 49, `tests.test_elixir` 6, and the whole suite.
 - [x] **Step 5: Commit.**
+- [x] **Step 7: The clock's colour** (2026-09-30, 01:00): their deploy clock is red, ours blue (measured on the
+  recordings: red minus blue on the face -86 to -23 on ours, +22 to +180 on theirs). `UnitEyes.clocks` carries the
+  flag as a third value, `TheirDeploys` takes a red clock as theirs and a blue one as ours whoever tapped, and keeps
+  the tap rule only for a clock without the flag. So the count also works in `--watch` and when a human plays the
+  bot's account by hand.
 - [x] **Step 6: The path offline**, on two recorded matches through the live eyes (2 frames a second, the first
   fine-tuned detector, our plays from the play log): `bot_20260929_204025` (214 s) 223 clock boxes, our 35 plays,
   their deploys counted 28, the count 5.0 -> 1.9 (1:00) -> 0.0 (2:00) -> 9.8 (3:00); `bot_20260929_212335` (165 s)
