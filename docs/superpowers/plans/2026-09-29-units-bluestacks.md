@@ -605,6 +605,10 @@ Expected: two lines; the fine-tuned one PASS. FAIL on `found`: more frames (the 
   0.48 / 0.40; at their deploys 0.91-0.92 read as theirs for every detector (the dataset side model). The fixed
   labels did not beat the first fine-tune: two suspects, the learning rate (40x the accidental one) and the
   training moment (a troop over its clock; the check and the live eyes see it walking). See the handoff.
+  Then run B (the rebuilt set, the first fine-tune's own AdamW at 0.00005): 0.50 / 0.60 / 0.56 / 0.48, so not the
+  learning rate; and the size test (the first build's labels cut to 431 train frames): 0.58 / 0.67 / 0.62 / 0.53,
+  so not the size. The rebuilt labels themselves lose; the likeliest part is their moment (the troop over its
+  clock). `runs/units_bs_auto_check.log`, `runs/units_bs_small_check.log`.
 
 - [x] **Step 6: Commit**
 

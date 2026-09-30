@@ -160,9 +160,14 @@ dataset model does not see them at the spot) retrained at SGD 0.002 scored **wor
 frames, the same for every model): last epoch found 0.46 / ours 0.63 / name 0.56 / both 0.50, epoch 7 0.54 / 0.64
 / 0.56 / 0.50, against this first fine-tune's 0.60 / 0.68 / 0.62 / 0.53 and the dataset model's 0.57 / 0.56 / 0.48
 / 0.40. So **`models/units/bluestacks.pt` stays the first fine-tune** (kept as `bluestacks_v1.pt`; the SGD run as
-`bluestacks_sgd.pt`, its epoch 7 as `bluestacks_e7.pt`). Two suspects: the 40x higher effective learning rate, and
-the training moment (a troop standing over its clock, while the check and the live eyes see it walking, clock
-gone). The side model: the dataset's reads 0.68 of ours as ours and 0.83 of theirs as theirs (the shipped detector,
+`bluestacks_sgd.pt`, its epoch 7 as `bluestacks_e7.pt`). Two controlled runs settle why. Run B, the rebuilt set
+with the first fine-tune's own training (AdamW at 0.00005), found 0.50 / 0.60 / 0.56 / 0.48 (`bluestacks_auto.pt`):
+not the learning rate. The size test, the first build's labels cut to the rebuilt set's 431 frames, found 0.58 /
+0.67 / 0.62 / 0.53, the first fine-tune within 0.02 (`bluestacks_small.pt`): not the size. The rebuilt labels make
+the weaker detector, and the likeliest part is the moment: they show the troop standing over its clock, the first
+build (and the check, and the live eyes) the troop walking, the clock gone. The next labelled round should keep
+the feet rule and the other fixes and take the troop walking off its clock (as the side crops do, 1.5 s later).
+The side model: the dataset's reads 0.68 of ours as ours and 0.83 of theirs as theirs (the shipped detector,
 their troops judged 1.5-2.1 s after their clock, each deploy once); the fine-tuned ones, trained on crops cut the
 same way, read 0.60 / 0.86 (`models/sides/bluestacks_v3.pt`) and 0.51 / 0.89 (v2, crops with duplicates), and the
 first one, cut over the clock, learned the clock's colour (0.47 / 0.95). None passes 0.85 on both sides, so the
