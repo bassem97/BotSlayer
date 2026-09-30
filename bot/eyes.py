@@ -57,6 +57,7 @@ class State:
     their_elixir: float | None = None  # what they hold, an estimate from their plays (bot.elixir); the loop sets it
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
+    tower_hit: dict = field(default_factory=dict)  # {enemy tower: when its trusted HP last went down}
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
@@ -146,6 +147,7 @@ class TowerHP:
 
     def new_battle(self):
         self.hp, self.run, self.read_at = {}, {}, {}  # tower -> trusted HP; (value being read, since); last read
+        self.hit = {}  # tower -> when its trusted HP last went down: something of ours is on it
 
     def update(self, readings, t):
         """{tower: HP or None} read at t -> {tower: trusted HP}, only towers with one, read in the last STALE s."""
@@ -162,6 +164,8 @@ class TowerHP:
             elif seen != value:
                 self.run[tower] = (value, t)
             elif t - since >= (self.RECOVER if trusted - value > self.BIG_DROP else self.CONFIRM):
+                if tower in self.hp:
+                    self.hit[tower] = t
                 self.hp[tower] = value
         return {tower: hp for tower, hp in self.hp.items() if t - self.read_at[tower] <= self.STALE}
 
@@ -241,7 +245,7 @@ class Eyes:
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
                              threats=enrich(self._threats(f), units), units=units,
                              clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
-                             tower_hp=self.hp.update(read_hp(f), t))
+                             tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"

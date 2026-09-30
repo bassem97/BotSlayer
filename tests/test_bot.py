@@ -118,8 +118,9 @@ def test_tower_hp_trusts_a_number_only_once_it_holds():
     assert see(2900, 0.1) == 2900
     assert see(2700, 0.2) == 2900 and see(2500, 0.6) == 2500  # the HP moving on starts the hold again
     assert see(164, 2.5) == 164  # a real big drop (a push while unread) counts once it holds 2 s
+    assert t - 0.6 < hp.hit["enemy_king"] < t  # when the trusted HP last went down (the 164 trusted): troops on it
     hp.new_battle()
-    assert hp.update({"enemy_king": 164}, t) == {}
+    assert hp.update({"enemy_king": 164}, t) == {} and hp.hit == {}
 
 
 def test_eyes_needs_the_elixir_drop_for_a_battle():
@@ -198,10 +199,17 @@ class Knights:
         self.battles.append(t)
 
 
-def finish_state(hp, elixir=10.0, threats=(), towers=None):
+def finish_state(hp, elixir=10.0, threats=(), towers=None, hit=None):
     s = battle(["Knight", "Fireball", "Arrows", "Giant"], elixir, threats)
-    s.tower_hp, s.towers = hp, towers or {}
+    s.tower_hp, s.towers, s.tower_hit = hp, towers or {}, hit or {}
     return s
+
+
+def test_finisher_leaves_a_tower_to_the_troops_still_hitting_it():
+    """12:14 on 2026-09-30: a Fireball thrown at a tower at 104 our troops were taking down landed on its rubble."""
+    brain = Finisher(Knights(), load_cards())
+    assert brain.decide(finish_state({"enemy_right": 104}, hit={"enemy_right": 9.0}), 10.0) == Play(0, (3, 17))
+    assert brain.decide(finish_state({"enemy_right": 104}, hit={"enemy_right": 9.0}), 11.5) == Play(1, (14, 5))
 
 
 def test_finisher_spells_a_tower_they_can_take_before_anything_else():

@@ -215,13 +215,15 @@ class Finisher:
     """Any brain, but a spell goes on an enemy tower the spells in hand can take (one, or one after the other) before
     anything else: the user's rule after a king was left at 164 while Fireball and Arrows went on troops
     (2026-09-30). The cheapest spell that takes it alone, else the biggest affordable; short of elixir it waits for a
-    king (its fall ends the battle) and for a princess tower unless a defence is on. The tower's HP is the eyes'
-    trusted reading (State.tower_hp)."""
+    king (its fall ends the battle) and for a princess tower unless a defence is on. A tower whose HP went down in the
+    last QUIET seconds is left to what is hitting it: at 12:14 a Fireball thrown at 104 landed on the rubble our
+    troops had just made. The tower's HP is the eyes' trusted reading (State.tower_hp, State.tower_hit)."""
     # ponytail: our spells' crown tower damage at level 5 from level 11's (207, 93) / 1.1^6, not measured on a tower
     # yet; each play's note in the match's .jsonl keeps the towers' HP to check it
     TOWER_DAMAGE = {"Fireball": 117, "Arrows": 52}
     TOWERS = {"enemy_left": (3, 5), "enemy_king": (8, 2), "enemy_right": (14, 5)}  # the tile a spell goes on
     FLIGHT = 3.0  # s: a spell thrown at a tower lands and its HP reads again before another follows
+    QUIET = 2.0  # s without its HP going down: nothing of ours is taking the tower
 
     def __init__(self, brain, cards):
         self.brain, self.cards, self.cast = brain, cards, {}
@@ -233,10 +235,11 @@ class Finisher:
 
     def decide(self, state, t):
         spells = {base(c): i for i, c in enumerate(state.hand) if c and base(c) in self.TOWER_DAMAGE}
-        towers = getattr(state, "towers", None) or {}
+        towers, hit = getattr(state, "towers", None) or {}, getattr(state, "tower_hit", None) or {}
         for tower, left in sorted((getattr(state, "tower_hp", None) or {}).items(), key=lambda th: th[1]):
             if (tower not in self.TOWERS or towers.get(tower) == "destroyed"
                     or t - self.cast.get(tower, float("-inf")) < self.FLIGHT
+                    or t - hit.get(tower, float("-inf")) < self.QUIET
                     or sum(self.TOWER_DAMAGE[s] for s in spells) < left):
                 continue
             ready = [s for s in spells if self.cards[s][0] <= (state.elixir or 0)]
