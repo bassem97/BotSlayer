@@ -94,6 +94,11 @@ class RuleBrain:
     DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
     AIR_DEFENDERS = ("Musketeer", "Archers", "Minions")  # those of them that hit an air group
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
+    # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
+    # TheirDeploys; the Hog Rider in 24 of 2026-09-30's 85 matches). KEPT_FOR: what it is kept for.
+    TANK_KILLER_FOR = frozenset({"Hog Rider", "Battle Ram", "Ram Rider"})
+    KEPT_FOR = TANK_KILLER_FOR | {"Giant", "Golem", "Royal Giant", "P.E.K.K.A", "Mega Knight", "Electro Giant",
+                                  "Giant Skeleton", "Goblin Giant", "Elixir Golem"}
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
     TANK_MEMORY = 6.0  # s a tank seen in a lane stays a tank: its bar shows only once it is hit, and flickers
     DEFEND_GAP = 4.0  # s between defensive plays: let the last defender work
@@ -112,9 +117,17 @@ class RuleBrain:
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
-            return self._defend([Threat(*th) for th in state.threats], options, t,
+            return self._defend(self._threats(state), options, t,
                                 {base(c) for c in state.hand if c}, getattr(state, "units", None) or [])
         return self._attack(state, options, t)
+
+    def _threats(self, state):
+        """The eyes' threats, a tank's where a troop the tank killer is for stands in it (within 2 tiles, the units'
+        GROUP): one of their cards, named at their deploys."""
+        kill = self.TANK_KILLER_FOR & set(getattr(state, "their_cards", None) or ())
+        at = [(u.x, u.y) for u in getattr(state, "units", None) or () if u.name in kill]
+        return [th._replace(tank=True) if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in at) else th
+                for th in (Threat(*th) for th in state.threats)]
 
     def _counter_lane(self, state):
         """The lane (0 left, 1 right) where our troops are still standing on our half after a defence, or None."""

@@ -329,6 +329,16 @@ def test_guarded_counts_neither_a_giant_nor_a_spell_as_a_lanes_troop():
     push = State("battle", hand=["Arrows", "Knight", "Giant", "Minions"], elixir=6.0, threats=[(14, 20, 2, False, False)])
     assert brain.decide(push, 2.0) == Play(1, (14, 22))  # the net's Arrows at (9, 24) don't hold it, the Giant didn't
 
+
+def test_guarded_sends_the_tank_killer_to_a_lane_once_they_show_nothing_it_is_kept_for():
+    hand = ["Giant", "Mini P.E.K.K.A", "Arrows", "Fireball"]  # the tank killer the only troop for a lane
+    push = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 1, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetPlays()).decide(push, 1.0) == Play(0, (9, 24))  # nothing known: kept
+    push.their_cards = {"Goblins": 1, "Knight": 2, "Bomber": 1, "Hog Rider": 1}
+    assert Guarded(RuleBrain(CARDS), NetPlays()).decide(push, 1.0) == Play(0, (9, 24))  # their Hog Rider: kept
+    push.their_cards = {"Goblins": 1, "Knight": 2, "Bomber": 1, "Skeletons": 1}
+    assert Guarded(RuleBrain(CARDS), NetPlays()).decide(push, 1.0) == Play(1, (4, 22))  # half their deck, no tank
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)

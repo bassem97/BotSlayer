@@ -189,8 +189,8 @@ class Loop:
                 self.their.new_battle(now)
                 self.say("battle started")
             self.last_battle = now
-            self.their.look(now, state.clocks)
-            state.their_elixir = round(self.their.count.elixir, 2)
+            self.their.look(now, state.clocks, state.units)
+            state.their_elixir, state.their_cards = round(self.their.count.elixir, 2), dict(self.their.cards)
             if self.recorder:
                 self.recorder.write(frame)
             if now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now)):
@@ -206,7 +206,8 @@ class Loop:
                                            card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir,
                                            theirs=state.their_elixir, hp=getattr(state, "tower_hp", {}),
                                            left=None if (left := getattr(state, "time_left", None)) is None
-                                           else round(left, 1), ot=getattr(state, "overtime", False))
+                                           else round(left, 1), ot=getattr(state, "overtime", False),
+                                           their=sorted(state.their_cards))
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False

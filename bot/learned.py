@@ -199,6 +199,7 @@ class Guarded:
     fell in the first 75 s, 12 had no troop of ours in that lane while the push took it (13 s on average), 13 met it
     with a spell first, 6 sent troops to the other lane meanwhile (runs/review/opening_report_0930.log)."""
     LANE_HOLD = 6.0  # s a troop of ours sent to a lane holds it (no Giant: it walks past the push to their tower)
+    KNOWN = 4  # of their cards named: half their deck, enough to say it has none the tank killer is kept for
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
@@ -235,16 +236,19 @@ class Guarded:
 
     def _hold(self, state, t, net):
         """The net's play, or the rule brain's defender for the push nearest our king when that push's lane has
-        had no troop of ours for LANE_HOLD s and the net's play isn't one there. Never the tank killer: it stays for
-        the tanks (the rule brain's own last resort on a lone troop was left to the net before this too)."""
+        had no troop of ours for LANE_HOLD s and the net's play isn't one there. The tank killer only once KNOWN of
+        their cards are named and none is one it is kept for (the rule brain's last resort on a lone troop was left to
+        the net before this too)."""
         push = max((Threat(*th) for th in state.threats), key=lambda th: th.y)
         lane = int(push.x >= COLS / 2)
         if (t - self.held.get(lane, float("-inf")) < self.LANE_HOLD
                 or net and self._holds(state, net) and int(net.tile[0] >= COLS / 2) == lane):
             return net
+        theirs = set(getattr(state, "their_cards", None) or ())
+        spare = len(theirs) >= self.KNOWN and not theirs & self.rules.KEPT_FOR
         slot = {}
         for i, c in enumerate(state.hand):
-            if (c and base(c) in self.rules.cards and base(c) != self.rules.TANK_KILLER
+            if (c and base(c) in self.rules.cards and (spare or base(c) != self.rules.TANK_KILLER)
                     and self.rules.cards[base(c)][0] <= (state.elixir or 0)):
                 slot.setdefault(base(c), i)
         return self.rules.defender(push, slot) or net

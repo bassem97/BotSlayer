@@ -342,6 +342,15 @@ def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
     q = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Giant", None], 8.0, [(4, 22, 3, False, True)]), 0.0)
     assert q is None, q  # nothing in hand hits air: no troop thrown under them
 
+
+def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Musketeer"]
+    s = battle(hand, 6.0, [(14, 20, 1, False)])
+    s.units = [Unit("Hog Rider", 14, 20, False, False, False)]
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (14, 22))  # not yet named at a deploy of theirs: the Knight
+    s.their_cards = {"Hog Rider": 1}
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (14, 21))  # their Hog Rider: the Mini P.E.K.K.A right at it
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
@@ -676,6 +685,24 @@ def test_the_loop_counts_their_deploys_from_the_clocks_and_tells_the_brain():
     # (taken on their clock's second frame: a clock's side is sure once it has shown 0.35 s)
 
 
+
+def test_the_loop_names_their_deploys_and_tells_the_brain():
+    seen = []
+
+    class Brain:
+        def decide(self, state, t):
+            seen.append(dict(state.their_cards))
+
+    hog = State("battle", hand=["Knight"] * 4, elixir=9.0, clocks=[(9, 8, True)],
+                units=[Unit("Hog Rider", 9, 8, False, False, False)])
+    walked = State("battle", hand=["Knight"] * 4, elixir=9.0)
+    clock, script = Clock(), Script([FIGHT, hog, hog, hog, walked, walked, walked, walked])
+    loop = Loop(script, script, Brain(), FakeHands(), clock=clock, say=lambda m: None)
+    for _ in range(8):
+        loop.step()
+        clock.t += 0.5
+    assert seen[0] == {} and seen[-2] == {} and seen[-1] == {"Hog Rider": 1}, seen  # named 1.5 s after its clock
+
 def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
     class Eyes_(Script):
         started = []
@@ -709,6 +736,7 @@ def test_the_recorder_notes_each_play_with_its_frame():
     assert len(notes) == 2 and all(n["card"] == "Knight" and n["tile"] == [3, 27] and n["slot"] == 0 and
                                    n["frame"] == round(n["t"] * 10) for n in notes), notes  # the frame it was seen on
     assert all(n["hp"] == {} and n["left"] is None and n["ot"] is False for n in notes)  # no HP, no clock read: synthetic
+    assert all(n["their"] == [] for n in notes)  # none of their cards named yet
 
 
 def test_watch_mode_never_taps():

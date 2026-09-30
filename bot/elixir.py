@@ -2,6 +2,8 @@
 so the count starts where the game does, 5 elixir, adds what the game gives back (1 every 2.8 s, twice that from
 2:00, three times from 4:00, never past 10) and takes off each card they play. An estimate, not a bound: a play the
 eyes miss leaves it too high; a card cheaper than the UNKNOWN average, or a clock misread as theirs, too low."""
+from collections import Counter
+
 START, CAP = 5.0, 10.0
 RATE = 1 / 2.8  # elixir a second in regular time
 PHASES = ((240.0, 3), (120.0, 2), (0.0, 1))  # from this battle second on, the rate is this many times RATE
@@ -67,11 +69,14 @@ class TheirDeploys:
     jitter), it is the same one; a clock beside it (each is matched once) or on its spot after it went is another
     card, a tank's support. Its side is what most of its looks say once it has shown SURE_FOR seconds: our blue
     clock reads red on its first frame and on its pulse a second later. Without the colour, a look says ours when
-    we tapped within NEAR tiles of it in the last OURS_FOR seconds. The card is not read: the count takes the
-    decks' average."""
+    we tapped within NEAR tiles of it in the last OURS_FOR seconds. The count takes the decks' average for each; the
+    card is named after, for `cards` (their deck as it shows): the unit most seen within NAME_NEAR tiles of its spot,
+    not read as ours, while its clock shows and NAME_AFTER seconds on (the troop lands as the clock goes). The side
+    model alone reads a third of our troops as theirs; at their red clock the troop is theirs."""
 
     OURS_FOR, NEAR = 4.5, 2
     SAME_FOR, SAME, SHOWS, SURE_FOR = 0.6, 1, 1.5, 0.35  # s, tiles, s, s (the 5th look at 10 a second)
+    NAME_NEAR, NAME_AFTER = 1, 1.5  # tiles, s
 
     def __init__(self, count):
         self.count = count
@@ -80,13 +85,14 @@ class TheirDeploys:
     def new_battle(self, t=0.0):
         self.count.new_battle(t)
         self.ours, self.seen, self.looks = [], [], 0  # (t, x, y): our taps; the clocks showing, as dicts
+        self.naming, self.cards = [], Counter()  # their deploys being named; card -> their deploys named so
 
     def our_play(self, t, tile):
         self.ours.append((t, *tile))
 
-    def look(self, t, clocks):
-        """The clocks on this frame -> how many deploys of theirs this look made sure of; the count takes each, and
-        what the game gave back since the last look."""
+    def look(self, t, clocks, units=()):
+        """The clocks (and units) on this frame -> how many deploys of theirs this look made sure of; the count takes
+        each, and what the game gave back since the last look."""
         self.count.update(t)
         self.looks += 1
         now = {}
@@ -109,6 +115,16 @@ class TheirDeploys:
                 c["counted"] = True
                 self.count.played(t, None)
                 new += 1
+                self.naming.append(c)
             seen.append(c)
         self.seen = seen + showing
+        for c in list(self.naming):
+            if t - c["t"] > self.NAME_AFTER:
+                self.naming.remove(c)
+                if names := c.get("names"):
+                    self.cards[names.most_common(1)[0][0]] += 1
+                continue
+            c.setdefault("names", Counter()).update(
+                u.name for u in units
+                if not u.ours and max(abs(u.x - c["x"]), abs(u.y - c["y"])) <= self.NAME_NEAR)
         return new

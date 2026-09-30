@@ -129,6 +129,26 @@ def test_a_new_battle_forgets_our_taps_and_the_clocks_showing():
     assert d.look(100.2, both) + d.look(100.6, both) == 2
 
 
+
+def test_each_deploy_of_theirs_is_named_by_the_troop_most_seen_on_its_spot():
+    from bot.units import Unit
+    d = TheirDeploys(OpponentElixir(COSTS))
+    d.new_battle(0.0)
+    hog, far = Unit("Hog Rider", 13, 12, False, False, False), Unit("Goblins", 4, 5, False, False, False)
+    knight = Unit("Knight", 14, 13, True, False, False)  # ours beside it, read as ours
+    for i in range(10, 30):  # their clock at (13, 12) from 1.0 s to 2.5 s, the Hog Rider on its spot from 1.5 s
+        t = i / 10
+        d.look(t, [(13, 12, True)] if t < 2.5 else [], ([hog] if t >= 1.5 else []) + [knight, far])
+    assert d.cards == {}  # still naming: the troop can stand on its spot up to 1.5 s after the clock went
+    for i in range(30, 45):
+        d.look(i / 10, [], [hog, knight])
+    assert d.cards == {"Hog Rider": 1}, d.cards
+    for i in range(50, 70):  # our blue clock with our Musketeer on it: not theirs, never named
+        d.look(i / 10, [(4, 18, False)], [Unit("Musketeer", 4, 18, False, False, False)])
+    assert d.cards == {"Hog Rider": 1}, d.cards
+    d.new_battle(100.0)
+    assert d.cards == {}
+
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():
     from recording.elixir_replay import key, replay
     assert key("P.E.K.K.A") == key("pekka") and key("The Log") == key("the-log") and key("X-Bow") == key("x-bow")
