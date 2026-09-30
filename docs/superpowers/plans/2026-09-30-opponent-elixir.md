@@ -55,7 +55,7 @@
 - Consumes: `OpponentElixir`; `data/il_replay/actions/*.parquet` (columns `replay_tag, event_index, kind, side, card_key, time_seconds`).
 - Produces: `key(name)` (one key for `P.E.K.K.A` and `pekka`), `costs_by_key(cards)`, `replay(plays, cards) -> (plays counted, plays the count could afford)`; CLI `python -m recording.elixir_replay [--matches N]`.
 
-- [x] **Step 1: Write the failing test**: `key` folds the names; a four-play match gives (4, 3): the second Giant is not affordable, an ability never counts as unaffordable.
+- [x] **Step 1: Write the failing test**: `key` folds the names; a four-play match gives (4, 3): the second Giant is not affordable, an ability is checked at its guessed cost (2; "never unaffordable" until the final review, which the code never did).
 - [x] **Step 2: Run it to see it fail**: `ModuleNotFoundError: No module named 'recording.elixir_replay'`.
 - [x] **Step 3: Implement**; the 13 newer cards' costs from the note in `NEWER`; an ability at 2.
 - [x] **Step 4: Run the tests: all pass.**

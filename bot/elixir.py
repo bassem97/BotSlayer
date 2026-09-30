@@ -19,6 +19,7 @@ class OpponentElixir:
 
     def update(self, t):
         """Add what the game regenerated since the last update, phase by phase, never past the cap."""
+        t = max(t, self.t)  # a time before the last one (a play reported late) gives nothing, and takes nothing back
         a, b = self.t - self.start, t - self.start
         for since, times in PHASES:
             lo = max(a, since)

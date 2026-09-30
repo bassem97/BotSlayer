@@ -26,7 +26,8 @@ def key(name):
 
 
 def costs_by_key(cards):
-    return {key(n): (c[0] if isinstance(c, tuple) else c) for n, c in cards.items()} | {key(n): c for n, c in NEWER.items()}
+    return ({key(n): (c[0] if isinstance(c, tuple) else c) for n, c in cards.items()}
+            | {key(n): c for n, c in NEWER.items()})
 
 
 def replay(plays, cards):

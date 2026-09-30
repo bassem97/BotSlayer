@@ -46,6 +46,18 @@ def test_a_new_battle_starts_the_count_again():
     assert abs(e.elixir - 6.0) < 1e-9  # the clock counts from the new battle's start
 
 
+def test_a_late_time_never_gives_the_same_seconds_twice():
+    e, once = OpponentElixir(COSTS), OpponentElixir(COSTS)
+    for c in (e, once):
+        c.new_battle(0.0)
+        c.played(1.0)
+    e.update(10.0)
+    e.update(5.0)  # a play reported late
+    e.update(10.0)
+    once.update(10.0)
+    assert abs(e.elixir - once.elixir) < 1e-9, (e.elixir, once.elixir)
+
+
 def test_what_they_spent_since_a_moment_gives_the_trade_of_an_exchange():
     e = OpponentElixir(COSTS)
     e.new_battle(0.0)
@@ -107,12 +119,22 @@ def test_our_clock_flashing_red_on_its_first_frame_and_its_pulse_stays_ours():
     assert n == 1, n  # theirs, never our flashing clock
 
 
+def test_a_new_battle_forgets_our_taps_and_the_clocks_showing():
+    d = TheirDeploys(OpponentElixir(COSTS))
+    d.new_battle(0.0)
+    d.our_play(99.0, (9, 8))
+    assert d.look(99.5, [(4, 8, True)]) + d.look(99.9, [(4, 8, True)]) == 1  # theirs, showing as the battle ends
+    d.new_battle(100.0)
+    both = [(9, 8), (4, 8, True)]  # a clock where we tapped last battle; theirs where it showed
+    assert d.look(100.2, both) + d.look(100.6, both) == 2
+
+
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():
     from recording.elixir_replay import key, replay
     assert key("P.E.K.K.A") == key("pekka") and key("The Log") == key("the-log") and key("X-Bow") == key("x-bow")
     plays = [(10.0, "team", "giant", "play_card"), (10.5, "opponent", "knight", "play_card"),
              (11.0, "team", "giant", "play_card"),  # 0.4 left after the first: not affordable by the count
-             (12.0, "opponent", None, "activate_ability")]  # an ability: a guessed cost, never unaffordable
+             (12.0, "opponent", None, "activate_ability")]  # an ability: checked at its guessed cost, 2
     n, ok = replay(plays, {"Giant": (5, "Troop"), "Knight": (3, "Troop")})
     assert (n, ok) == (4, 3), (n, ok)
 
