@@ -210,7 +210,9 @@ class Guarded:
     # frame then is no beaten push) and at most COUNTER_AFTER s, with a troop of ours still on our half in that lane,
     # gets the Giant at the lane's bridge, with COUNTER_FROM elixir held and them counted at COUNTER_THEIRS or less
     # (bot.elixir; not counted: no limit). Once a push; a push is its lane's enemy troops with no gap of PUSH_GAP s.
-    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 7.0, 6.0, 3.0
+    # COUNTER_FROM was 7 (the Giant and 2 for support) to 2026-10-01: it fired 5 times in 20 matches, our elixir under 7
+    # after 126 of 150 beaten pushes (runs/review/counter_why_0930.log); the defenders left standing are its support.
+    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 5.0, 6.0, 3.0
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned

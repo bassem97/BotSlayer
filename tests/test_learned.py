@@ -456,7 +456,7 @@ def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_
                        threats=[(4, 20, 2, False, False)]), 1.0)  # the rules' Fireball: no troop for it in hand
     assert after(unmet, quiet) is None  # met by a spell only
     for state in (State("battle", hand=hand, elixir=9.0),  # none of ours left on our half: the Giant would go alone
-                  State("battle", hand=hand, elixir=6.0, units=ours),  # the Giant, and nothing behind it
+                  State("battle", hand=hand, elixir=4.0, units=ours),  # not even the Giant's 5
                   State("battle", hand=hand, elixir=9.0, their_elixir=8.0, units=ours)):  # they hold 8
         brain = Guarded(RuleBrain(CARDS), NetWaits())
         brain.decide(push, 1.0)
@@ -466,6 +466,10 @@ def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_
     brain.decide(quiet, 3.0)
     brain.held[0] = 3.5  # a troop of ours sent there after the push went: it was met all the same
     assert brain.decide(quiet, 4.0) == Play(1, (3, 18))
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    brain.decide(push, 1.0)
+    five = State("battle", hand=hand, elixir=5.0, units=ours)
+    assert after(brain, five) == Play(1, (3, 18))  # the Giant's 5 is enough: after a defence we held 7 after 24 of 150
 
 
 def test_guarded_leaves_a_lone_cheap_troop_to_the_tower():
@@ -500,8 +504,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v6-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v6-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v7-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v7-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
