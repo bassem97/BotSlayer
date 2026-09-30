@@ -23,6 +23,24 @@ WINNER = cv2.imread(str(TEMPLATES / "winner.png"), cv2.IMREAD_GRAYSCALE)  # "WIN
 WINNER_MATCH = 0.8  # grey score: 0.99-1.00 on BlueStacks result screens, <= 0.55 on menus, Trophy Road, battles
 AGAIN = cv2.imread(str(TEMPLATES / "play_again.png"))  # result screen's Play Again, left of OK (Sept 2026)
 WINNER_WIN_BELOW = 0.3  # frame height: ours sits at 0.40, over our banner; the opponent's banner is above 0.3
+# The enemy towers' HP numbers on the 540 x 960 BlueStacks frame (px): the box to look in, the x every number starts
+# at (right of the level badge; the king's only shows once the king is hit), its row in HP_DIGITS. A princess box has
+# the digits' own rows: its bar flashes white under them when hit, and a light tower roof sits over them. The king's
+# digits overlap its bar: a flash merges them into one blob, read as none.
+HP_BOXES = {"enemy_left": ((104, 131, 165, 140), 112, 0),
+            "enemy_king": ((235, 15, 310, 31), 258, 1),
+            "enemy_right": ((387, 131, 450, 140), 395, 0)}
+HP_ANCHOR = 3  # px: a number starting further than this from its x has lost its first digit: not read
+HP_GAP = 3  # px between two digits of one number (0-2 measured); wider: a digit lost in the middle
+GLYPH = 12  # px: a digit is scaled to this height and centred in a GLYPH x GLYPH square
+DIGIT_H = (9, 14)  # px: a digit's height (9-13 in the boxes); the king tower's white trim is 8 or less
+DIGIT_W = 9  # px: a digit's width (a 1 is 4-5); a blob twice as wide is two digits touching (the 58 of 1584)
+HP_MATCH = 0.6  # correlation with the best digit template; below it the number is not read
+DIGIT_S = 75  # the digits' most saturation (22-70 measured): the king tower's salmon trim (79-105) touches the last
+# digit on some kings and cost it (2603 read as 260)
+# 0-9 side by side, each the mean of its GLYPH-square masks in 37 labelled enemy HP numbers from BlueStacks battles
+# (Sept 2026): a row for the princess towers' (their boxes cut the digits' top and bottom rows), one for the king's.
+HP_DIGITS = cv2.imread(str(TEMPLATES / "hp_digits.png"), cv2.IMREAD_GRAYSCALE)
 
 
 @dataclass
@@ -38,6 +56,7 @@ class State:
     clocks: list = field(default_factory=list)  # deploy clocks seen: (x, y, theirs: red), ~1.5 s each
     their_elixir: float | None = None  # what they hold, an estimate from their plays (bot.elixir); the loop sets it
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
+    tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
     again: tuple | None = None  # on the result screen: centre of Play Again (straight to the next match), if shown
 
@@ -50,6 +69,101 @@ def read_winner(f, tpl=WINNER):
     if score < WINNER_MATCH:
         return None
     return "win" if (y + tpl.shape[0] / 2) / f.shape[0] > WINNER_WIN_BELOW else "loss"
+
+
+def hp_glyphs(patch):
+    """BGR patch -> [(x, mask)] for each digit, left to right: white blobs (the enemy's digits are pink-white) of a
+    digit's height on one line; a blob as wide as k digits is cut at its k - 1 thinnest columns."""
+    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+    m = ((hsv[..., 2] >= 180) & (hsv[..., 1] <= DIGIT_S)).astype(np.uint8)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    blobs = sorted((s for s in stats[1:] if DIGIT_H[0] <= s[3] <= DIGIT_H[1]), key=lambda s: s[0])
+    top = np.median([s[1] for s in blobs]) if blobs else 0
+    glyphs = []
+    for x, y, w, h, _ in blobs:
+        if abs(y - top) > 3:  # not on the number's line
+            continue
+        g, k = m[y:y + h, x:x + w], max(1, round(w / DIGIT_W))
+        cols = g.sum(0)
+        cuts = [0] + [min(range(max(1, w * i // k - 2), min(w - 1, w * i // k + 3)), key=lambda c: cols[c])
+                      for i in range(1, k)] + [w]
+        glyphs += [(x + a, g[:, a:b]) for a, b in zip(cuts, cuts[1:])]
+    return glyphs
+
+
+def glyph_canvas(g):
+    """A digit's mask -> GLYPH x GLYPH floats: scaled to GLYPH high, its width kept (a 1 stays thin), centred."""
+    ys, xs = np.nonzero(g)
+    g = g[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+    w = max(1, min(GLYPH, round(g.shape[1] * GLYPH / g.shape[0])))
+    canvas = np.zeros((GLYPH, GLYPH), np.float32)
+    canvas[:, (GLYPH - w) // 2:(GLYPH - w) // 2 + w] = cv2.resize(g, (w, GLYPH), interpolation=cv2.INTER_AREA)
+    return canvas
+
+
+def read_digit(g, digits):
+    """A digit's mask -> 0-9, or None when no template in `digits` (a row of HP_DIGITS) correlates HP_MATCH or
+    better."""
+    c = glyph_canvas(g).ravel()
+    c = c - c.mean()
+    scores = []
+    for d in range(10):
+        t = digits[:, d * GLYPH:(d + 1) * GLYPH].ravel().astype(np.float32)
+        t = t - t.mean()
+        scores.append(float(c @ t) / (np.linalg.norm(c) * np.linalg.norm(t) + 1e-6))
+    best = int(np.argmax(scores))
+    return best if scores[best] >= HP_MATCH else None
+
+
+def read_hp(f, boxes=HP_BOXES):
+    """A 540-wide battle frame -> {enemy tower: its HP; None when no number is read: a king not yet hit, a fallen
+    tower, a digit not recognised, one lost (the number off its start, or a gap inside it)}."""
+    hp = {}
+    for name, ((x1, y1, x2, y2), start, row) in boxes.items():
+        hp[name] = None
+        glyphs = [(x1 + x, g) for x, g in hp_glyphs(f[y1:y2, x1:x2])]
+        if not glyphs or abs(glyphs[0][0] - start) > HP_ANCHOR:
+            continue
+        if any(xb - (xa + ga.shape[1]) > HP_GAP for (xa, ga), (xb, _) in zip(glyphs, glyphs[1:])):
+            continue
+        digits = [read_digit(g, HP_DIGITS[row * GLYPH:(row + 1) * GLYPH]) for _, g in glyphs]
+        if None not in digits:
+            hp[name] = int("".join(map(str, digits)))
+    return hp
+
+
+class TowerHP:
+    """What read_hp says that can be trusted: a number read the same for CONFIRM seconds (unread frames between don't
+    count against it), or RECOVER seconds when it is a tower's first or more than BIG_DROP under the last trusted
+    (a digit lost reads 10 times lower); never above the last trusted one: HP never comes back. A tower whose number
+    has gone unread for STALE seconds is left out until it reads again: a fallen tower's number goes, and the tower
+    detector takes 8 s to call the rubble. On 6 BlueStacks battles, a digit lost to a flash, a troop or the king's
+    trim lasted a few frames."""
+    CONFIRM, RECOVER, BIG_DROP, STALE = 0.4, 2.0, 700, 1.0  # s, s, HP (a Fireball and a Mini P.E.K.K.A hit: ~500), s
+
+    def __init__(self):
+        self.new_battle()
+
+    def new_battle(self):
+        self.hp, self.run, self.read_at = {}, {}, {}  # tower -> trusted HP; (value being read, since); last read
+
+    def update(self, readings, t):
+        """{tower: HP or None} read at t -> {tower: trusted HP}, only towers with one, read in the last STALE s."""
+        for tower, value in readings.items():
+            if value is None:
+                continue
+            self.read_at[tower] = t
+            trusted = self.hp.get(tower, float("inf"))
+            if value > trusted:  # a misread: HP never comes back
+                continue
+            seen, since = self.run.get(tower, (None, t))
+            if value == trusted:  # the trusted number still shows: whatever was read under it didn't hold
+                self.run.pop(tower, None)
+            elif seen != value:
+                self.run[tower] = (value, t)
+            elif t - since >= (self.RECOVER if trusted - value > self.BIG_DROP else self.CONFIRM):
+                self.hp[tower] = value
+        return {tower: hp for tower, hp in self.hp.items() if t - self.read_at[tower] <= self.STALE}
 
 
 def load_templates(folder=TEMPLATES):
@@ -76,6 +190,7 @@ class Eyes:
         """Towers are read against how they looked at the start of the battle (src/vision/tower_detector.py): a new
         battle needs new references. Checked on 3 BlueStacks recordings: the tower that fell, when it fell."""
         self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
+        self.hp = TowerHP()
 
     def _magenta(self, frame, box):
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
@@ -125,7 +240,8 @@ class Eyes:
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),
                              threats=enrich(self._threats(f), units), units=units,
-                             clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t))
+                             clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
+                             tower_hp=self.hp.update(read_hp(f), t))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"

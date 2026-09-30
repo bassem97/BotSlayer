@@ -27,7 +27,7 @@ from pathlib import Path
 
 import cv2
 
-from bot.brain import BRAINS, load_cards
+from bot.brain import BRAINS, Finisher, load_cards
 from bot.elixir import OpponentElixir, TheirDeploys
 from bot.units import SIDES_MIN_CONF, UnitEyes
 from bot.eyes import Eyes, State, load_templates
@@ -204,7 +204,7 @@ class Loop:
                     if self.recorder:
                         self.recorder.note(t=round(now - self.battle_start, 2), slot=play.slot,
                                            card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir,
-                                           theirs=state.their_elixir)
+                                           theirs=state.their_elixir, hp=getattr(state, "tower_hp", {}))
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False
@@ -309,16 +309,20 @@ class Loop:
 
 def make_brain(name, deck, cards, model):
     """--brain: "rules" (the deck's rule brain), "learned" (the net alone), "hybrid" (the rules say when, the net
-    what and where) or "guarded" (the net, except the rules' tank killer on a tank and spell on a swarm). -> (brain,
-    the deck name its results are kept under: the rule brains' win rate stays apart)."""
+    what and where) or "guarded" (the net, except the rules' tank killer on a tank and spell on a swarm), each under
+    the Finisher (a spell on a tower it can take first). -> (brain, the deck name its results are kept under: the rule
+    brains' win rate stays apart, and since the finisher, "-finish")."""
     rules = BRAINS[deck](cards)
     if name == "rules":
-        return rules, rules.LABEL
-    from bot.learned import Guarded, Hybrid, LearnedBrain  # torch: only loaded when a learned brain is asked for
-    learned = LearnedBrain(model, cards)
-    if name == "learned":
-        return learned, f"learned-{deck}"
-    return (Hybrid if name == "hybrid" else Guarded)(rules, learned), f"{name}-{rules.LABEL}"
+        brain, label = rules, rules.LABEL
+    else:
+        from bot.learned import Guarded, Hybrid, LearnedBrain  # torch: only loaded when a learned brain is asked for
+        learned = LearnedBrain(model, cards)
+        if name == "learned":
+            brain, label = learned, f"learned-{deck}"
+        else:
+            brain, label = (Hybrid if name == "hybrid" else Guarded)(rules, learned), f"{name}-{rules.LABEL}"
+    return Finisher(brain, cards), f"{label}-finish"
 
 
 def main():

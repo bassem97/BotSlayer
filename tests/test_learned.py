@@ -7,7 +7,7 @@ import torch
 
 from bot.brain import COLS, ROWS, base, legal, load_cards
 from bot.eyes import State
-from bot.brain import Play, RuleBrain
+from bot.brain import Finisher, Play, RuleBrain
 from bot.learned import BrainNet, Encoder, Guarded, Hybrid, LearnedBrain, save
 from bot.loop import make_brain
 
@@ -271,10 +271,13 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         learned, ldeck = make_brain("learned", "giant", CARDS, model)
         hybrid, hdeck = make_brain("hybrid", "logbait", CARDS, model)
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
-    assert isinstance(guarded, Guarded) and gdeck == "guarded-giant-v2"
-    assert isinstance(rules, RuleBrain) and deck == "giant-v2"  # each version of the rules keeps its own win rate
-    assert isinstance(learned, LearnedBrain) and ldeck == "learned-giant"
-    assert isinstance(hybrid, Hybrid) and type(hybrid.rules).__name__ == "LogBaitBrain" and hdeck == "hybrid-logbait"
+    # every brain plays under the finisher, its results apart from before it ("-finish")
+    assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v2-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v2-finish"  # each version keeps its own win rate
+    assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
+    assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
+    assert hdeck == "hybrid-logbait-finish"
 
 
 if __name__ == "__main__":

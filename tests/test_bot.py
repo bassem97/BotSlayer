@@ -6,8 +6,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bot.brain import COLS, ROWS, LogBaitBrain, Play, RuleBrain, Threat, base, legal, load_cards
-from bot.eyes import WINNER, Eyes, State, read_winner
+from bot.brain import COLS, ROWS, Finisher, LogBaitBrain, Play, RuleBrain, Threat, base, legal, load_cards
+from bot.eyes import WINNER, Eyes, State, TowerHP, read_hp, read_winner
 from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enrich, threats as unit_threats
 from bot.hands import Hands, parse_size
 from bot.loop import Loop, Overlay, Recorder, read_results
@@ -61,6 +61,65 @@ def test_eyes_read_the_towers_and_start_over_each_battle():
     assert towers["friendly_left"] == "destroyed" and towers["enemy_left"] == "up", towers
     eyes.new_battle()
     assert eyes.read(rubble, 60.0).towers["friendly_left"] == "up"  # a new battle: towers compared afresh
+
+
+def test_eyes_read_the_enemy_towers_hp():
+    """tests/tower_hp.png: the enemy HP numbers of two BlueStacks battles (Sept 2026), everything else blacked out:
+    the king at 164 with the left tower down and the right at 1476, then 1584 and 1890 with the king untouched."""
+    bands = cv2.imread(str(Path(__file__).with_name("tower_hp.png")))
+    for band, want in zip((bands[:150], bands[150:]), ({"enemy_left": None, "enemy_king": 164, "enemy_right": 1476},
+                                                        {"enemy_left": 1584, "enemy_king": None, "enemy_right": 1890})):
+        frame = np.zeros((960, 540, 3), np.uint8)
+        frame[:150] = band
+        assert read_hp(frame) == want, (read_hp(frame), want)
+
+
+def test_eyes_never_read_a_tower_lower_than_it_is():
+    """A number read short is what would waste a spell: a lost digit reads nothing instead."""
+    frame = np.zeros((960, 540, 3), np.uint8)
+    frame[:150] = cv2.imread(str(Path(__file__).with_name("tower_hp.png")))[:150]  # the right tower at 1476
+    flash = frame.copy()
+    flash[140:148, 390:450] = (235, 225, 250)  # its bar flashes white under the digits when hit
+    assert read_hp(flash)["enemy_right"] == 1476
+    for x1, x2 in ((400, 409), (394, 399)):  # the 4 gone (1_76), the 1 gone (_476)
+        lost = frame.copy()
+        lost[126:142, x1:x2] = 0
+        assert read_hp(lost)["enemy_right"] is None, (x1, read_hp(lost))
+
+
+def test_eyes_tell_the_brain_each_enemy_towers_trusted_hp():
+    eyes = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {})
+    frame = synth_frame()
+    frame[:150] = cv2.imread(str(Path(__file__).with_name("tower_hp.png")))[:150]  # king 164, right tower 1476
+    assert eyes.read(frame, 0.0).tower_hp == {}
+    assert eyes.read(frame, 2.5).tower_hp == {"enemy_king": 164, "enemy_right": 1476}  # held 2 s: trusted
+    eyes.new_battle()
+    assert eyes.read(frame, 3.0).tower_hp == {}  # a new battle trusts nothing yet
+
+
+def test_tower_hp_trusts_a_number_only_once_it_holds():
+    hp, t = TowerHP(), 0.0
+
+    def see(value, seconds):
+        nonlocal t
+        for _ in range(round(seconds / 0.1)):
+            t += 0.1
+            out = hp.update({"enemy_king": value}, t)
+        return out.get("enemy_king")
+
+    assert see(3312, 1.0) is None  # a first number holds 2 s before it counts
+    assert see(3312, 1.2) == 3312
+    assert see(2900, 0.6) == 2900  # a step down holds 0.4 s
+    assert see(290, 1.5) == 2900  # a digit lost (2900 -> 290): a drop that big holds 2 s ...
+    assert see(2900, 0.1) == 2900 and see(290, 1.5) == 2900  # ... unbroken by the trusted number
+    assert see(7900, 1.0) == 2900  # HP never comes back: a 1 read as 7 is ignored
+    assert see(None, 0.8) == 2900  # unread for a moment (a flash) changes nothing ...
+    assert see(None, 0.4) is None  # ... unread for over a second, the tower may be down: no HP until it reads again
+    assert see(2900, 0.1) == 2900
+    assert see(2700, 0.2) == 2900 and see(2500, 0.6) == 2500  # the HP moving on starts the hold again
+    assert see(164, 2.5) == 164  # a real big drop (a push while unread) counts once it holds 2 s
+    hp.new_battle()
+    assert hp.update({"enemy_king": 164}, t) == {}
 
 
 def test_eyes_needs_the_elixir_drop_for_a_battle():
@@ -125,6 +184,52 @@ STARTER = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini 
 
 def battle(hand, elixir, threats=()):
     return State("battle", hand=hand, elixir=elixir, threats=list(threats))
+
+
+class Knights:
+    """The brain under the finisher: a Knight at the bridge, always."""
+    def __init__(self):
+        self.battles = []
+
+    def decide(self, state, t):
+        return Play(0, (3, 17))
+
+    def new_battle(self, t):
+        self.battles.append(t)
+
+
+def finish_state(hp, elixir=10.0, threats=(), towers=None):
+    s = battle(["Knight", "Fireball", "Arrows", "Giant"], elixir, threats)
+    s.tower_hp, s.towers = hp, towers or {}
+    return s
+
+
+def test_finisher_spells_a_tower_they_can_take_before_anything_else():
+    brain = Finisher(Knights(), load_cards())
+    king = Play(1, Finisher.TOWERS["enemy_king"])  # Fireball first: the Arrows alone won't take 164
+    assert brain.decide(finish_state({"enemy_king": 164, "enemy_left": 1500}), 0.0) == king
+    assert brain.decide(finish_state({"enemy_king": 164}), 1.0) == Play(0, (3, 17))  # the Fireball is on its way
+    assert brain.decide(finish_state({"enemy_king": 47}), 4.0) == Play(2, Finisher.TOWERS["enemy_king"])
+    assert brain.decide(finish_state({"enemy_right": 40}), 4.0) == Play(2, Finisher.TOWERS["enemy_right"])  # the
+    # cheapest spell that takes it alone
+    assert brain.decide(finish_state({"enemy_left": 500}), 9.0) == Play(0, (3, 17))  # out of the spells' reach
+    assert brain.decide(finish_state({"enemy_left": 40}, towers={"enemy_left": "destroyed"}), 9.0) == Play(0, (3, 17))
+
+
+def test_finisher_saves_the_elixir_for_a_tower_it_can_take():
+    brain = Finisher(Knights(), load_cards())
+    assert brain.decide(finish_state({"enemy_king": 150}, elixir=2.0, threats=[Threat(3, 20, 3, False)]), 0.0) is None
+    assert brain.decide(finish_state({"enemy_left": 150}, elixir=2.0), 0.0) is None
+    under_attack = finish_state({"enemy_left": 150}, elixir=2.0, threats=[Threat(3, 20, 3, False)])
+    assert brain.decide(under_attack, 0.0) == Play(0, (3, 17))  # a princess tower waits for the defence
+
+
+def test_finisher_starts_each_battle_afresh():
+    inner = Knights()
+    brain = Finisher(inner, load_cards())
+    brain.decide(finish_state({"enemy_king": 40}), 0.0)
+    brain.new_battle(0.5)  # a new battle: no spell of the last one is still on its way
+    assert inner.battles == [0.5] and brain.decide(finish_state({"enemy_king": 40}), 1.0) == Play(2, (8, 2))
 
 
 def test_rule_brain_defends_before_anything_else():
@@ -493,6 +598,7 @@ def test_the_recorder_notes_each_play_with_its_frame():
         notes = [json.loads(line) for line in rec.last.with_suffix(".jsonl").read_text().splitlines()]
     assert len(notes) == 2 and all(n["card"] == "Knight" and n["tile"] == [3, 27] and n["slot"] == 0 and
                                    n["frame"] == round(n["t"] * 10) for n in notes), notes  # the frame it was seen on
+    assert all(n["hp"] == {} for n in notes)  # the enemy towers' trusted HP: none read in a synthetic battle
 
 
 def test_watch_mode_never_taps():
