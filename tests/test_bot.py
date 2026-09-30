@@ -334,6 +334,14 @@ def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be
     assert RuleBrain(CARDS).decide(s, 0.0) == Play(2, (4, 22))
 
 
+
+def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
+    p = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Musketeer", "Giant"], 8.0,
+                                       [(4, 22, 3, False, True)]), 0.0)
+    assert p == Play(2, (4, 24)), p  # Minions overhead: the Knight first in line can't touch them, the Musketeer can
+    q = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Giant", None], 8.0, [(4, 22, 3, False, True)]), 0.0)
+    assert q is None, q  # nothing in hand hits air: no troop thrown under them
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
@@ -432,7 +440,7 @@ def test_watch_shows_their_elixir_on_a_line_of_its_own_as_an_estimate():
 def test_log_bait_never_logs_an_air_swarm():
     hand = ["Knight", "Inferno Tower", "The Log", "Princess"]
     p = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [Threat(13, 20, 4, False, air=True)]), 0.0)
-    assert p == Play(0, (13, 22)), p  # Minions: the Knight in front of them, never a Log they fly over
+    assert p == Play(3, (13, 22)), p  # Minions: the Princess under them, never a Log they fly over nor a Knight
 
 
 def test_units_become_threats_with_air_and_tanks_known():

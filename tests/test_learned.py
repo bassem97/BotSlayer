@@ -221,8 +221,8 @@ class NetSpells:
 
 def test_guarded_hides_a_spell_with_nothing_to_kill_from_the_net_and_aims_the_one_it_plays():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
-    knight = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 1, False, False)],
-                   units=[Unit("Knight", 4, 20, False, False, False)])
+    knight = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, False, False)],
+                   units=[Unit("Knight", 14, 20, False, False, False)])
     net = NetSpells()
     assert Guarded(RuleBrain(CARDS), net).decide(knight, 1.0) == Play(0, (9, 24))  # no Arrows on a Knight
     assert "Arrows" not in net.hands[-1]
@@ -291,8 +291,43 @@ def test_guarded_waits_only_when_the_rules_waited_on_this_call():
     tank = State("battle", hand=hand, elixir=3.0, threats=[(14, 20, 1, True, False)])
     assert brain.decide(tank, 1.0) is None  # saving for the Mini P.E.K.K.A
     lone = State("battle", hand=hand, elixir=3.0, threats=[(4, 22, 1, False, False)])  # the same moment, no tank
-    assert brain.decide(lone, 1.0) == Play(0, (9, 24)) and net.asked == 1  # an old `saving` is no reason to wait
+    assert brain.decide(lone, 1.0) == Play(0, (4, 24)) and net.asked == 1  # an old `saving` is no reason to wait
+    # (the play: the rules' Knight, since the net's goes to the other lane)
 
+
+
+class NetWaits:
+    def decide(self, state, t, force=False):
+        return None
+
+    def new_battle(self, t):
+        pass
+
+
+def test_guarded_sends_a_troop_to_a_push_in_a_lane_without_one_of_ours():
+    """2026-09-30: of the 25 losses whose first tower fell in the first 75 s, 12 had no troop of ours in that lane
+    while the push took it (13 s on average), 13 met it with a spell first, 6 sent troops to the other lane."""
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    left = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 2, False, False)])
+    brain = Guarded(RuleBrain(CARDS), NetPlays())  # the net's Knight goes to (9, 24): the right lane
+    assert brain.decide(left, 1.0) == Play(0, (4, 22))  # the rules' Knight in front of the push instead
+    assert brain.decide(left, 3.0) == Play(0, (9, 24))  # the lane has its troop: the net's play again
+    assert brain.decide(left, 7.5) == Play(0, (4, 22))  # 6 s on and the push still there: another troop
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(left, 1.0) == Play(0, (4, 22))  # waiting is no defence
+    right = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 2, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetPlays()).decide(right, 1.0) == Play(0, (9, 24))  # the net's troop is there
+
+
+def test_guarded_counts_neither_a_giant_nor_a_spell_as_a_lanes_troop():
+    brain = Guarded(RuleBrain(CARDS), NetPlays())
+    giant = State("battle", hand=["Giant", "Knight", "Arrows", "Minions"], elixir=9.0)
+    assert brain.decide(giant, 1.0) == Play(0, (9, 24))  # the net's Giant, right lane, no attack
+    push = State("battle", hand=["Knight", "Giant", "Arrows", "Minions"], elixir=6.0, threats=[(14, 20, 2, False, False)])
+    assert brain.decide(push, 2.0) == Play(0, (9, 24))  # the net's Knight: in that lane
+    brain = Guarded(RuleBrain(CARDS), NetPlays())
+    brain.decide(giant, 1.0)
+    push = State("battle", hand=["Arrows", "Knight", "Giant", "Minions"], elixir=6.0, threats=[(14, 20, 2, False, False)])
+    assert brain.decide(push, 2.0) == Play(1, (14, 22))  # the net's Arrows at (9, 24) don't hold it, the Giant didn't
 
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
@@ -303,8 +338,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v3-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v3-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v4-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v4-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

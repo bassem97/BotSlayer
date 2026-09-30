@@ -7,7 +7,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from bot.brain import COLS, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, base, load_cards, spell_catch, spell_target
+from bot.brain import (COLS, OWN_FIRST_ROW, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, Threat, base, load_cards,
+                       spell_catch, spell_target)
 from bot.units import AIR, TANKS, card_name
 from recording.lessons import ANYWHERE, legal_tiles
 
@@ -192,15 +193,28 @@ class Guarded:
     user's rule; with it in hand but not yet affordable, it waits for the elixir), a swarm the spell it is big
     enough for; the rule brain's `answer` says which (its last-resort Mini P.E.K.K.A on a lone troop is the net's
     call). The net never learned either: when the card is in hand it plays the Mini P.E.K.K.A 2% of the time a pro
-    does 19%, Fireball 0-3% against 10%, Arrows 5-8% against 19-21% (the test split, 2026-09-30)."""
+    does 19%, Fireball 0-3% against 10%, Arrows 5-8% against 19-21% (the test split, 2026-09-30). And a push gets a
+    troop in its lane: without one of ours sent there in the last LANE_HOLD s, the net's play stands only if it is
+    one, else the rule brain's defender goes in front of the push. Of the 25 losses of 2026-09-30 whose first tower
+    fell in the first 75 s, 12 had no troop of ours in that lane while the push took it (13 s on average), 13 met it
+    with a spell first, 6 sent troops to the other lane meanwhile (runs/review/opening_report_0930.log)."""
+    LANE_HOLD = 6.0  # s a troop of ours sent to a lane holds it (no Giant: it walks past the push to their tower)
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
+        self.held = {}  # lane (0 left, 1 right) -> when a troop of ours last went there, on our half
 
     def new_battle(self, t):
         self.learned.new_battle(t)
+        self.held = {}
 
     def decide(self, state, t):
+        play = self._decide(state, t)
+        if play and self._holds(state, play):
+            self.held[int(play.tile[0] >= COLS / 2)] = t
+        return play
+
+    def _decide(self, state, t):
         if state.threats:  # under attack the rule brain's decide is its defence: nothing else moves
             gap = self.rules.defended_at
             self.rules.answer = self.rules.saving = None
@@ -210,7 +224,30 @@ class Guarded:
             if self.rules.saving is not None:  # waiting for the tank killer's elixir
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
+            return self._hold(state, t, self._net(state, t))
         return self._net(state, t)
+
+    def _holds(self, state, play):
+        """A play that holds its lane: a troop or building of ours on our half, not a tank."""
+        card = base(state.hand[play.slot])
+        return (self.rules.cards.get(card, (0, "Spell"))[1] != "Spell" and card not in self.rules.TANKS
+                and play.tile[1] >= OWN_FIRST_ROW)
+
+    def _hold(self, state, t, net):
+        """The net's play, or the rule brain's defender for the push nearest our king when that push's lane has
+        had no troop of ours for LANE_HOLD s and the net's play isn't one there. Never the tank killer: it stays for
+        the tanks (the rule brain's own last resort on a lone troop was left to the net before this too)."""
+        push = max((Threat(*th) for th in state.threats), key=lambda th: th.y)
+        lane = int(push.x >= COLS / 2)
+        if (t - self.held.get(lane, float("-inf")) < self.LANE_HOLD
+                or net and self._holds(state, net) and int(net.tile[0] >= COLS / 2) == lane):
+            return net
+        slot = {}
+        for i, c in enumerate(state.hand):
+            if (c and base(c) in self.rules.cards and base(c) != self.rules.TANK_KILLER
+                    and self.rules.cards[base(c)][0] <= (state.elixir or 0)):
+                slot.setdefault(base(c), i)
+        return self.rules.defender(push, slot) or net
 
     def _net(self, state, t):
         """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops

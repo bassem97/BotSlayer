@@ -83,14 +83,16 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v3"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
-    # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not
+    LABEL = "giant-v4"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
+    # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5
     TANKS = {"Giant"}
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
     DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
+    AIR_DEFENDERS = ("Musketeer", "Archers", "Minions")  # those of them that hit an air group
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
     TANK_MEMORY = 6.0  # s a tank seen in a lane stays a tank: its bar shows only once it is hit, and flickers
@@ -186,20 +188,27 @@ class RuleBrain:
             elif group.n >= n:
                 spell, spell_tile = s, (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))
                 break
-        x, y = max(tanks or threats, key=lambda th: th.y)[:2]
-        x = min(max(x, 0), COLS - 1)
+        target = max(tanks or threats, key=lambda th: th.y)
         play = why = None
         if tanks and self.TANK_KILLER in slot:
-            play, why = Play(slot[self.TANK_KILLER], self._tank_tile(x, y)), "tank"
+            play, why = Play(slot[self.TANK_KILLER], self._tank_tile(min(max(target.x, 0), COLS - 1), target.y)), "tank"
         elif spell:
             play, why = Play(slot[spell], spell_tile), "spell"
-        elif defender := next((d for d in self.DEFENDERS if d in slot), None):
-            play, why = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2)))), "defender"
+        elif defender := self.defender(target, slot):
+            play, why = defender, "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
         if play:
             self.defended_at, self.answer = t, why
         return play
+
+    def defender(self, threat, slot):
+        """The first of DEFENDERS in `slot` ({card: slot}) for `threat` (for an air group, one that hits air) 2 tiles in
+        front of it on our half -> Play, or None."""
+        card = next((d for d in (self.AIR_DEFENDERS if threat.air else self.DEFENDERS) if d in slot), None)
+        if card is None:
+            return None
+        return Play(slot[card], (min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, min(ROWS - 1, threat.y + 2))))
 
 
 class LogBaitBrain(RuleBrain):
@@ -213,6 +222,7 @@ class LogBaitBrain(RuleBrain):
     DECK = ("Goblin Barrel", "Princess", "Goblin Gang", "Knight", "Inferno Tower", "Rocket", "The Log", "Ice Spirit")
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
+    AIR_DEFENDERS = ("Goblin Gang", "Ice Spirit", "Princess")  # the Spear Goblins among the gang hit air
     TANK_KILLER = "Inferno Tower"
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower
