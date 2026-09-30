@@ -399,6 +399,14 @@ def test_guarded_never_waits_on_their_hog_rider():
     assert base(hand[brain.decide(swarm, 0.0).slot]) == "Arrows"  # the rules' spell: their defence gap starts
     assert brain.decide(hog, 1.0) == Play(0, (14, 24))  # inside the gap: the lane's Knight, not a wait
 
+
+def test_guarded_sends_a_troop_after_its_spell_on_a_push():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    swarm = State("battle", hand=hand, elixir=9.0, threats=[(4, 22, 4, False, False)])
+    assert base(hand[brain.decide(swarm, 0.0).slot]) == "Arrows"
+    assert brain.decide(swarm, 1.0) == Play(0, (4, 24))  # a spell doesn't hold the lane: a troop follows it
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)

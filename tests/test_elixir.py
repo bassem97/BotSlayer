@@ -149,6 +149,17 @@ def test_each_deploy_of_theirs_is_named_by_the_troop_most_seen_on_its_spot():
     d.new_battle(100.0)
     assert d.cards == {}
 
+
+def test_a_deploy_takes_the_name_most_seen_on_its_spot():
+    from bot.units import Unit
+    d = TheirDeploys(OpponentElixir(COSTS))
+    d.new_battle(0.0)
+    hog, misread = Unit("Hog Rider", 13, 12, False, False, False), Unit("Knight", 13, 12, False, False, False)
+    for i in range(10, 45):  # their clock at (13, 12) to 2.5 s; the troop on it read a Knight twice, a Hog Rider after
+        t = i / 10
+        d.look(t, [(13, 12, True)] if t < 2.5 else [], [misread] if i in (15, 16) else [hog])
+    assert d.cards == {"Hog Rider": 1}, d.cards
+
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():
     from recording.elixir_replay import key, replay
     assert key("P.E.K.K.A") == key("pekka") and key("The Log") == key("the-log") and key("X-Bow") == key("x-bow")
