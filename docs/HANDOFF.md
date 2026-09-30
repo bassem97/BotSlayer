@@ -86,13 +86,17 @@ the player saw, which card, which tile), then a model trains on them.
 - **Spells only where they kill** (rules and guarded, since 2026-09-30 15:20; results under `giant-v3`): with the
   unit detector's names a spell needs 3 (Arrows) or 2 (Fireball) enemy troops it kills under it where they will be
   (1.5 tiles on toward our tower), and the net never sees a spell without such a target. Details below (13:30).
-- **A troop for every push, their deck as it shows** (branch `lane-defence`, on top of `scorecard`; **not merged**;
-  results under `giant-v4`; its A/B 6-4 against today's rules' 5-5, the first tower lost by 60 s in 2 of 10
-  against 6 of 10, median 84 s against 26 s): under attack, a lane without a troop of ours sent there in the
+- **A troop for every push, their deck as it shows** (on `main` and pushed since 2026-09-30 18:00; results under
+  `giant-v4`; its A/B 6-4 against today's rules' 5-5, the first tower lost by 60 s in 2 of 10 against 6 of 10,
+  median 84 s against 26 s): under attack, a lane without a troop of ours sent there in the
   last 6 s gets one (the net's, if it plays one there, else the rules' defender in front of the push); an air group
   gets a defender that hits air; each deploy of theirs is named by the troop on its red clock (`State.their_cards`),
   and their Hog Rider gets the Mini P.E.K.K.A. `python -m bot.scorecard` scores each brain beyond its win rate.
   Details below (15:30).
+- **Spells with a real target, the counter-push** (branch `spells-counter`, **not merged**; results under
+  `giant-v5`): a frame the detector saw no one on has no spell target (it fell back to the badge count rule), a
+  troop named like one of our deck's counts only once they deployed that card, and a push of theirs met by our
+  troop and beaten gets the Giant at that lane's bridge. Details below (18:00).
 
 ## M2 (lessons) status
 
@@ -199,6 +203,32 @@ opponents on the user's custom server are already real players (the user's bot-t
 to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is against humans. Humans punish a
 leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
 below by what a human would exploit.
+
+**2026-09-30, 18:00-20:00: spells with a real target, the counter-push (branch `spells-counter`: ea41093,
+2327fa2, f59a970; the user's "do them all", then "keep yourself busy" for the 3 h they were away; not merged; the
+`punish-rule` branch is kept as the local tag `archive/punish-rule`).** **Why the lane rule's spells killed nothing**
+(`spell_why.py` over the lane A/B's 21 v4 defensive spells): 11 went on a badge group while the detector ran and saw
+no troop they kill (a frame without units fell back to the count rule meant for when there's no detector), 7 on
+troops named like cards of our own deck (6 Minions, 1 Archers: ours, read as theirs), of which 1 killed something;
+"on troops already fighting ours" was 1. **Fixed:** `State.named` (the detector looked at the frame): an empty frame
+has no spell target, for the rules and for the net; `spell_units`: a troop read as theirs named like a card we played
+in the last 20 s (the loop's `State.our_cards`) doesn't count. **The counter-push** (`Guarded._counter`): a push of
+theirs met by a troop of ours, our half clear of them 1 s as the brain saw it and at most 5 s, one of ours still on
+our half in that lane, 7 elixir held and them counted at 6 or less: the Giant at that lane's bridge, once a push
+(`punish-rule`'s idea, 5-10 on the old defence). **The second review** (Opus) found, fixed test-first (f59a970): the
+quiet was timed from the brain's last call, and the loop calls nothing for 1 s after a play (one missed frame then
+sent the Giant into a push still there); a later troop in the lane cancelled a push already met; no check that a
+defender still stood; and their deploys' names can't clear a card of ours (our Minions by their clock named 4 of the 6
+"Minions" there). **The A/B** (`data/bot_matches/run_counter_0930.log`, 18:15-20:51, blocks of 5, the control from a
+worktree at `main` 781ef1f; `runs/review/scorecard_ab_counter_0930.log`): **v5 12-8, v4 7-13** (20 each; one-sided
+Fisher p 0.10; 9-6 against 4-11 after the first 15). Spells that kill nothing on landing 46% against 60%, troops
+killed per spell 0.83 against 0.65. The first tower: lost in 10 against 12 of 20, but sooner when lost (median 42 s
+against 73 s; by 60 s in 8 against 5); towers taken 11 against 10 (median 128 s against 115 s); pushes with no troop
+10% against 7%. The counter-push fired 5 times in 20 matches: too rare to judge. Why so rare (`runs/review/counter_why_0930.log`: v5's first 15 recordings again, the 1-5 s after each of their pushes that ended): of 150 pushes its conditions all held after 1; at the best moment we held under 7 elixir after 126 (the defence spends it), none of ours stood in that lane after 52, they were counted over 6 after 31, the Giant wasn't in hand after 20. **Next:** a lower COUNTER_FROM (5: the Giant with nothing held back) only with its own A/B, or drop it. The evening's opponents
+were stronger than the afternoon's: v4 went 8-4 at 16:32-17:40 and 7-13 at 18:15-20:51. A scare along the
+way: v5 played no Giant in its first 2 matches (the same slot never played all match); the net, probed on the CPU,
+never picks the Giant from an empty field or with our troops at the bridge, blanked spell slots or not, and over the
+15 matches v5 played more Giants than v4: chance.
 
 **2026-09-30, 15:30-18:00: the scorecard, the first minute of a loss, a troop for every push, their deck as it
 shows (branches `scorecard`: 2beed03; `lane-defence` on top of it: 639db11, 361bb33, 59acda9, 2ec53fd, and after the
