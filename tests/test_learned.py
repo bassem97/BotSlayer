@@ -8,7 +8,7 @@ import torch
 from bot.brain import COLS, ROWS, base, legal, load_cards
 from bot.eyes import State
 from bot.brain import Play, RuleBrain
-from bot.learned import BrainNet, Encoder, Hybrid, LearnedBrain, save
+from bot.learned import BrainNet, Encoder, Guarded, Hybrid, LearnedBrain, save
 from bot.loop import make_brain
 
 CARDS = load_cards()
@@ -188,12 +188,58 @@ def test_hybrid_defends_on_the_rule_brains_tile_and_keeps_the_tank_killer():
     assert p == rule_play or spell.hand[p.slot] == "Arrows", p
 
 
+class NetPlays:
+    """A learned brain that always plays slot 0 at (9, 24)."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def decide(self, state, t, force=False):
+        self.asked += 1
+        return Play(0, (9, 24))
+
+    def new_battle(self, t):
+        pass
+
+
+def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
+    p = Guarded(RuleBrain(CARDS), NetPlays()).decide(tank, 1.0)
+    assert base(hand[p.slot]) == "Mini P.E.K.K.A" and p.tile == (14, 21), p  # the user's rule: never missed
+    swarm = State("battle", hand=hand, elixir=6.0, threats=[(4, 22, 4, False, False)])
+    p = Guarded(RuleBrain(CARDS), NetPlays()).decide(swarm, 1.0)
+    assert base(hand[p.slot]) == "Arrows" and p.tile == (4, 22), p
+
+
+def test_guarded_leaves_every_other_play_to_the_net_and_the_rules_timer_alone():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    rules, net = RuleBrain(CARDS), NetPlays()
+    brain = Guarded(rules, net)
+    one = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, False, False)])  # a lone troop
+    assert brain.decide(one, 1.0) == Play(0, (9, 24)) and net.asked == 1  # the net's play, not the rules' Knight
+    tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
+    assert base(hand[brain.decide(tank, 2.0).slot]) == "Mini P.E.K.K.A"  # a second later: the defence gap not spent
+    quiet = State("battle", hand=hand, elixir=9.5)
+    push = rules.push_until
+    assert brain.decide(quiet, 3.0) == Play(0, (9, 24)) and rules.push_until == push  # no attack timers moved
+
+
+def test_guarded_saves_the_elixir_for_the_tank_killer_it_holds():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    tank = State("battle", hand=hand, elixir=3.0, threats=[(14, 20, 1, True, False)])  # 3: the Mini P.E.K.K.A is 4
+    net = NetPlays()
+    assert Guarded(RuleBrain(CARDS), net).decide(tank, 1.0) is None and net.asked == 0  # wait for it, spend nothing
+
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)
         rules, deck = make_brain("rules", "giant", CARDS, model)
         learned, ldeck = make_brain("learned", "giant", CARDS, model)
         hybrid, hdeck = make_brain("hybrid", "logbait", CARDS, model)
+        guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
+    assert isinstance(guarded, Guarded) and gdeck == "guarded-giant-v2"
     assert isinstance(rules, RuleBrain) and deck == "giant-v2"  # each version of the rules keeps its own win rate
     assert isinstance(learned, LearnedBrain) and ldeck == "learned-giant"
     assert isinstance(hybrid, Hybrid) and type(hybrid.rules).__name__ == "LogBaitBrain" and hdeck == "hybrid-logbait"

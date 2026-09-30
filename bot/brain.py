@@ -63,6 +63,7 @@ class RuleBrain:
         self.cards, self.lane, self.push_until, self.defended_at = cards, 0, float("-inf"), float("-inf")
         self.push_row = self.BACK  # where support goes behind the Giant
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
+        self.saving = None  # the last time it waited for the tank killer's elixir
 
     def decide(self, state, t):
         if state.elixir is None:
@@ -134,6 +135,7 @@ class RuleBrain:
         x = min(max(x, 0), COLS - 1)
         play = None
         if tanks and self.TANK_KILLER in in_hand and self.TANK_KILLER not in slot:
+            self.saving = t  # the Guarded brain waits too
             return None  # the Mini P.E.K.K.A is coming: save the elixir for it
         if tanks and self.TANK_KILLER in slot:
             play = Play(slot[self.TANK_KILLER], self._tank_tile(x, y))
