@@ -258,6 +258,20 @@ def test_guarded_hides_a_spell_with_nothing_to_kill_from_the_net_and_aims_the_on
     assert hand[p.slot] == "Arrows" and abs(p.tile[0] - 14) <= 1 and p.tile[1] >= 22, p  # on them, not at (9, 20)
 
 
+
+def test_guarded_hides_spells_when_the_detector_saw_nothing_they_kill_or_only_troops_like_ours():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    net = NetSpells()
+    Guarded(RuleBrain(CARDS), net).decide(State("battle", hand=hand, elixir=6.0, named=True), 1.0)
+    assert "Arrows" not in net.hands[-1]  # the detector looked and saw no one: no target
+    minions = State("battle", hand=hand, elixir=6.0,
+                    units=[Unit("Minions", 14 + i % 2, 22, False, True, False) for i in range(3)])
+    Guarded(RuleBrain(CARDS), net).decide(minions, 1.0)
+    assert "Arrows" not in net.hands[-1]  # "their" Minions, never seen deployed by them: ours, likely
+    minions.their_cards = {"Minions": 1}
+    p = Guarded(RuleBrain(CARDS), net).decide(minions, 1.0)
+    assert hand[p.slot] == "Arrows" and p.tile[0] >= 13, p  # theirs: the spell, on them
+
 def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])

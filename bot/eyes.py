@@ -59,6 +59,7 @@ class State:
     name: str | None = None  # which template matched
     threats: list = field(default_factory=list)  # enemy groups on our half: [Threat]
     units: list = field(default_factory=list)  # every troop and building seen: [Unit]; empty without the detector
+    named: bool = False  # the unit detector looked at this frame (then `units` empty means it saw none)
     clocks: list = field(default_factory=list)  # deploy clocks seen: (x, y, theirs: red), ~1.5 s each
     their_elixir: float | None = None  # what they hold, an estimate from their plays (bot.elixir); the loop sets it
     their_cards: dict = field(default_factory=dict)  # {card: their deploys named so} this battle; the loop sets it
@@ -295,7 +296,7 @@ class Eyes:
                              threats=enrich(self._threats(f), units), units=units,
                              clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
                              tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit),
-                             time_left=time_left, overtime=overtime)
+                             time_left=time_left, overtime=overtime, named=self.units is not None)
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"

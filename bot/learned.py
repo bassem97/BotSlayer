@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from bot.brain import (COLS, OWN_FIRST_ROW, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, Threat, base, load_cards,
-                       spell_catch, spell_target)
+                       spell_catch, spell_target, spell_units)
 from bot.units import AIR, TANKS, card_name
 from recording.lessons import ANYWHERE, legal_tiles
 
@@ -265,10 +265,12 @@ class Guarded:
     def _net(self, state, t):
         """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops
         anywhere is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
-        goes where it catches the most."""
+        goes where it catches the most. A frame the detector saw no one on hides them too, and a troop read as
+        theirs but named like a card of our deck counts only once they were seen deploying it (spell_units)."""
         units = getattr(state, "units", None) or []
-        if not units:
+        if not units and not getattr(state, "named", False):  # no detector: nothing to check a spell against
             return self.learned.decide(state, t)
+        units = spell_units(units, getattr(self.rules, "DECK", ()), getattr(state, "their_cards", None))
         hand = [None if c and base(c) in SPELL_KILLS and spell_target(base(c), units)[1] < SPELL_NEEDS[base(c)]
                 else c for c in state.hand]
         play = self.learned.decide(replace(state, hand=hand), t)

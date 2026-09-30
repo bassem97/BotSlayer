@@ -71,6 +71,14 @@ def placeable(x, y):
     return (x, KING_TILES[1].start - 1) if x in KING_TILES[0] and y in KING_TILES[1] else (x, y)
 
 
+def spell_units(units, deck, their_cards):
+    """The units a spell may count: not one read as theirs whose card is in our own `deck` unless they were seen
+    deploying it (their_cards). The side model reads a third of our troops as theirs: 6 of the lane rule's spells on
+    "their" Minions (we play Minions) killed nothing, 2026-09-30."""
+    doubt = set(deck) - set(their_cards or ())
+    return [u for u in units if u.ours or u.name not in doubt]
+
+
 def spell_catch(card, tile, units):
     """How many enemy troops `card` kills that will be under it, thrown on `tile`."""
     cx, cy = tile[0] + 0.5, tile[1] + 0.5
@@ -91,6 +99,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
+    DECK = ("Giant", "Knight", "Archers", "Musketeer", "Mini P.E.K.K.A", "Minions", "Arrows", "Fireball")  # starter
     LABEL = "giant-v4"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net
@@ -125,8 +134,10 @@ class RuleBrain:
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
-            return self._defend([Threat(*th) for th in state.threats], options, t,
-                                {base(c) for c in state.hand if c}, getattr(state, "units", None) or [],
+            units = getattr(state, "units", None) or []
+            named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
+            return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
+                                spell_units(units, self.DECK, getattr(state, "their_cards", None)) if named else None,
                                 self._rushers(state))
         return self._attack(state, options, t)
 
@@ -170,7 +181,7 @@ class RuleBrain:
     def _tank_tile(self, x, y):
         return placeable(x, max(OWN_FIRST_ROW, y + 1))  # right at it
 
-    def _defend(self, threats, options, t, in_hand, units=(), rushers=()):
+    def _defend(self, threats, options, t, in_hand, units=None, rushers=()):
         """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
         it is big enough for, never a tank's group (with the unit detector's names: the first spell with SPELL_NEEDS
         troops it kills on our half, where they will be when it lands, aimed there); otherwise the first defender in
@@ -201,7 +212,7 @@ class RuleBrain:
         for s, n in self.SPELLS if group else ():
             if s not in slot or (group.air and s in GROUND_ONLY):
                 continue
-            if units and s in SPELL_KILLS:  # the detector names them: only troops the spell kills count
+            if units is not None and s in SPELL_KILLS:  # the detector names them: only troops the spell kills count
                 tile, caught = spell_target(s, [u for u in units if u.y >= OWN_FIRST_ROW - 3])
                 if caught >= SPELL_NEEDS[s]:
                     spell, spell_tile = s, tile

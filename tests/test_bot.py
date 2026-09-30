@@ -369,6 +369,26 @@ def test_rule_brain_never_puts_a_defender_where_the_game_refuses_it():
     back = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(3, 30, 1, False)]), 0.0)
     assert back == Play(0, (3, 30)), back  # never the last row: the game refused all 292 taps there
 
+
+def test_rule_brain_spells_nothing_where_the_detector_saw_no_troop_it_kills():
+    """2026-09-30's A/B: 11 of the new rules' 21 defensive spells went on a badge group while the detector ran and saw
+    no troop they kill: a frame without units fell back to the count rule meant for when there's no detector."""
+    hand = ["Knight", "Fireball", "Arrows", "Giant"]
+    s = battle(hand, 6.0, [(4, 22, 4, False)])
+    s.named = True  # the detector looked and saw nothing
+    assert hand[RuleBrain(CARDS).decide(s, 0.0).slot] == "Knight"
+
+
+def test_rule_brain_never_spells_minions_it_has_not_seen_them_deploy():
+    """The A/B's 7 spells on troops named like cards of our own deck (6 on Minions) killed something once: we play
+    Minions too, and the side model reads a third of ours as theirs."""
+    hand = ["Musketeer", "Fireball", "Arrows", "Giant"]
+    s = battle(hand, 6.0, [(13, 19, 3, False, True)])
+    s.units = [Unit("Minions", 13 + i % 2, 19, False, True, False) for i in range(3)]
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (13, 21))  # never seen deployed by them: the Musketeer
+    s.their_cards = {"Minions": 1}
+    assert hand[RuleBrain(CARDS).decide(s, 0.0).slot] == "Arrows"  # their Minions, named at their deploy
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
@@ -525,6 +545,7 @@ def test_unit_eyes_put_a_troop_at_its_feet_and_ask_the_side_model():
     assert eyes.clocks[0][2] is False
     state = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {}, units=eyes).read(frame)
     assert state.screen == "battle" and state.clocks == eyes.clocks, state
+    assert state.named and not Eyes(CFG, FakeDetector(["Knight"]), {}).read(frame).named  # the detector looked, or not
 
 
 def test_log_bait_sends_the_goblin_barrel_behind_a_knight():
