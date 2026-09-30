@@ -11,6 +11,8 @@ its spells caught, and how long our towers stood, differed. The columns:
     took    matches where we took a princess tower of theirs; med: the median second
     spells  our defensive spells (on our half or the river) a match; under: enemy troops under each 0.3 s before it
             lands; kills: those of them it kills (brain.SPELL_KILLS); none: the share that kill nothing
+    hp60    the median HP our princess towers lost in the first minute (read off their numbers; a fallen one: all
+            of its 1750)
     full    the share of the battle at full elixir (elixir wasted); atfull: the share of our plays made at full
     answer  the median seconds from an enemy push reaching our half in a lane (the threats the brains defend against)
             to the first troop we sent to that lane, from 6 s before it began as the lane rule counts (0: sent
@@ -33,8 +35,9 @@ from bot.brain import COLS, OWN_FIRST_ROW, SPELL_KILLS, SPELL_RADIUS, RuleBrain,
 from bot.loop import OUT, PERIOD, read_results, tally
 
 CACHE = Path("runs/scorecard")
-VERSION = 3  # of a clip's numbers: cached ones of another version are read again (1: any play answered a push;
-# 2: only one sent after the push began, the pushes of both lanes as one)
+VERSION = 4  # of a clip's numbers: cached ones of another version are read again (1: any play answered a push;
+# 2: only one sent after the push began, the pushes of both lanes as one; 3: no hp60)
+TOWER_HP, MINUTE = 1750, 60.0  # our princess towers' HP (level 4); the first minute, s
 EVERY = 5  # frames between two readings (the recordings run at 1 / PERIOD fps)
 KING = (9.0, 29.0)  # our king tower: our spells fly from it
 SPEED = {"Fireball": 7.25, "Arrows": 10.8}  # tiles a second, measured on tower hits; it leaves 0.5 s after the tap
@@ -79,7 +82,7 @@ def read_clip(mp4, notes, eyes, cards=None):
         if card in SPEED and y >= DEFENCE_ROW:
             fly = 0.5 + math.dist(KING, (x + 0.5, y + 0.5)) / SPEED[card]
             looks.setdefault(n["frame"] + round(fps * fly) - 3, []).append((card, (x + 0.5, y + 0.5)))
-    v, k, full, seen, spells = cv2.VideoCapture(str(mp4)), 0, [], [], []
+    v, k, full, seen, spells, hp = cv2.VideoCapture(str(mp4)), 0, [], [], [], {}
     eyes.new_battle()
     while True:
         ok, f = v.read()
@@ -88,6 +91,8 @@ def read_clip(mp4, notes, eyes, cards=None):
         if k % EVERY == 0 or k in looks:
             s = eyes.read(f, k / fps)
             if s.screen == "battle":
+                if k / fps <= MINUTE:
+                    hp.update(s.our_hp)
                 if k % EVERY == 0 and s.elixir is not None:
                     full.append(s.elixir >= FULL)
                 if k % EVERY == 0 and s.threats:
@@ -99,7 +104,10 @@ def read_clip(mp4, notes, eyes, cards=None):
     fell = eyes.towers.fell_at
     first = lambda side: min((t for tw, t in fell.items() if tw in (f"{side}_left", f"{side}_right")),  # noqa: E731
                              default=None)
+    left = sum(0 if fell.get(tw, MINUTE + 1) <= MINUTE else hp.get(tw, TOWER_HP)
+               for tw in ("friendly_left", "friendly_right"))
     return {"version": VERSION, "seconds": k / fps, "lost": first("friendly"), "took": first("enemy"),
+            "hp60": 2 * TOWER_HP - left,
             "spells": spells, "full": sum(full) / len(full) if full else None, "plays": len(notes),
             "plays_full": sum((n.get("elixir") or 0) >= FULL for n in notes),
             "answers": answer_times(pushes(seen), [(n["frame"] / fps, *n["tile"], n["card"]) for n in notes], cards)}
@@ -121,17 +129,18 @@ def score(rows, recs):
             "kills": mean([k for *_, k in spells]), "none": mean([k == 0 for *_, k in spells]),
             "full": mean([r["full"] for r in recs if r["full"] is not None]),
             "at_full": sum(r["plays_full"] for r in recs) / plays if plays else None,
-            "answer": median([a for a in answers if a is not None]), "unanswered": mean([a is None for a in answers])}
+            "answer": median([a for a in answers if a is not None]), "unanswered": mean([a is None for a in answers]),
+            "hp60": median([r["hp60"] for r in recs])}
 
 
-COLUMNS = (("label", 26), ("W-L", 11), ("lost", 6), ("med", 5), ("by60", 5), ("took", 6), ("med", 5), ("spells", 7),
+COLUMNS = (("label", 26), ("W-L", 11), ("lost", 6), ("med", 5), ("by60", 5), ("hp60", 5), ("took", 6), ("med", 5), ("spells", 7),
            ("under", 6), ("kills", 6), ("none", 5), ("full", 5), ("atfull", 7), ("answer", 7), ("unans", 5))
 
 
 def line(label, sc):
     fmt = lambda v, f: "-" if v is None else format(v, f)  # noqa: E731
     cells = (label, sc["result"], f"{sc['lost']}/{sc['n']}", fmt(sc["lost_s"], ".0f"), str(sc["lost_60"]),
-             f"{sc['took']}/{sc['n']}", fmt(sc["took_s"], ".0f"), fmt(sc["spells"], ".1f"), fmt(sc["under"], ".2f"),
+             fmt(sc["hp60"], ".0f"), f"{sc['took']}/{sc['n']}", fmt(sc["took_s"], ".0f"), fmt(sc["spells"], ".1f"), fmt(sc["under"], ".2f"),
              fmt(sc["kills"], ".2f"), fmt(sc["none"], ".0%"), fmt(sc["full"], ".0%"), fmt(sc["at_full"], ".0%"),
              fmt(sc["answer"], ".1f"), fmt(sc["unanswered"], ".0%"))
     return " ".join(c.ljust(w) for c, (_, w) in zip(cells, COLUMNS)).rstrip()

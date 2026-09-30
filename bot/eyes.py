@@ -30,6 +30,8 @@ WINNER_WIN_BELOW = 0.3  # frame height: ours sits at 0.40, over our banner; the 
 HP_BOXES = {"enemy_left": ((104, 131, 165, 140), 112, 0),
             "enemy_king": ((235, 15, 310, 31), 258, 1),
             "enemy_right": ((387, 131, 450, 140), 395, 0)}
+# Ours, on their blue bars (rows 3 of DIGITS: the enemy's templates read 636 as 535 and a full 1750 not at all).
+OUR_HP_BOXES = {"friendly_left": ((104, 598, 160, 611), 112, 3), "friendly_right": ((387, 598, 443, 611), 396, 3)}
 HP_ANCHOR = 3  # px: a number starting further than this from its x has lost its first digit: not read
 HP_GAP = 3  # px between two digits of one number (0-2 measured); wider: a digit lost in the middle
 GLYPH = 12  # px: a digit is scaled to this height and centred in a GLYPH x GLYPH square
@@ -40,7 +42,8 @@ DIGIT_S = 75  # the digits' most saturation (22-70 measured): the king tower's s
 # digit on some kings and cost it (2603 read as 260)
 # 0-9 side by side, each the mean of its GLYPH-square masks in labelled numbers from BlueStacks battles (Sept 2026):
 # row 0 the princess towers' HP (their boxes cut the digits' top and bottom rows), row 1 the king's (37 numbers
-# between them), row 2 the match clock's (30 readings).
+# between them), row 2 the match clock's (30 readings), row 3 our princess towers' (26 numbers read by eye; on 9
+# unseen, 6 read right and 3 not at all, under the bar's white flash).
 DIGITS = cv2.imread(str(TEMPLATES / "digits.png"), cv2.IMREAD_GRAYSCALE)
 # The match clock on the 540 x 960 frame: its M:SS digits (white; they flash red over the last 30 s, not read) and
 # the box's left edge, dark in normal time and pink in overtime.
@@ -67,6 +70,7 @@ class State:
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
     tower_hit: dict = field(default_factory=dict)  # {enemy tower: when its trusted HP last went down}
+    our_hp: dict = field(default_factory=dict)  # in a battle: {our princess tower: HP} read and trusted (TowerHP)
     time_left: float | None = None  # in a battle: seconds on the match clock (MatchClock), None until it has read
     overtime: bool = False  # the clock is overtime's (crowns level: the first to take a tower wins)
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
@@ -244,7 +248,7 @@ class Eyes:
         """Towers are read against how they looked at the start of the battle (src/vision/tower_detector.py): a new
         battle needs new references. Checked on 3 BlueStacks recordings: the tower that fell, when it fell."""
         self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
-        self.hp, self.clock = TowerHP(), MatchClock()
+        self.hp, self.our_hp, self.clock = TowerHP(), TowerHP(), MatchClock()
 
     def _magenta(self, frame, box):
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
@@ -297,7 +301,8 @@ class Eyes:
                              threats=enrich(self._threats(f), units), units=units,
                              clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
                              tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit),
-                             time_left=time_left, overtime=overtime, named=self.units is not None)
+                             time_left=time_left, overtime=overtime, named=self.units is not None,
+                             our_hp=self.our_hp.update(read_hp(f, OUR_HP_BOXES), t))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"
