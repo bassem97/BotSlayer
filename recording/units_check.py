@@ -1,10 +1,14 @@
 """How a unit detector reads our own troops on BlueStacks: at each logged troop play of the matches held out from
 the fine-tune (recording.bluestacks_units.split_of), at the spawn and 0.6 s later, is there a unit within 2 tiles
 of the tile, read as ours, with the card's name? Only plays that landed count (a deploy clock seen at the tile
-twice in a row): a quarter of the logged plays never did (a refused tap), and are nobody's miss.
+twice in a row): a quarter of the logged plays never did (a refused tap), and are nobody's miss. Then their
+troops: at each deploy of theirs (a red clock, recording.bluestacks_units.their_clocks), 1.5 s and 2.1 s after it,
+the clock gone and the troop walking, is there a unit within 2 tiles, read as theirs? The side model passes when
+both sides are read right 85% of the time. One --reference detector finds the clocks for every weights checked.
 
     python -m recording.units_check                                                 # the settings' weights
     python -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt
+    python -m recording.units_check --settings <a copy with another side model>    # a side model
 
 The dataset model (2026-09-29, 20 matches, all splits, at 0.8 and 1.5 s): found 0.32, ours 0.65, name 0.29, both 0.24.
 """
