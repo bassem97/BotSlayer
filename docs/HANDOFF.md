@@ -76,6 +76,10 @@ the player saw, which card, which tile), then a model trains on them.
   live**. The challenge ended at 3 losses; its Restart costs 10 gems (the bot never taps it; the user's call).
   The air/ground gap (a Log on a Minions swarm) is closed by the unit detector below once its weights exist.
 - The Giant deck's typical loss (read off 55 recordings): it drops one princess tower and never takes one back.
+- **Every brain plays under the tower finisher** (`Finisher`, `bot/brain.py`, since 2026-09-30; results under
+  `-finish` labels): the eyes read the enemy towers' HP numbers (`State.tower_hp`), and a spell goes on a tower the
+  spells in hand can take (Fireball 75 + Arrows 42 on a tower at our level 5, measured) once nothing of ours has
+  hit it for 2 s. Each play's note in the match's `.jsonl` keeps the towers' HP. Details below (2026-09-30, 11:14).
 
 ## M2 (lessons) status
 
@@ -182,6 +186,38 @@ opponents on the user's custom server are already real players (the user's bot-t
 to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is against humans. Humans punish a
 leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
 below by what a human would exploit.
+
+**2026-09-30, 11:14-13:01: the tower finisher (commits f7e1150, 3ea1625, e463df7; the user's call, after a king
+sat at 164 HP while the Fireball and the Arrows went on troops).** The eyes read the enemy towers' HP numbers
+(`bot/eyes.py` `read_hp`): white digits in each tower's box, cut at the digits' own rows (a princess tower's bar
+flashes white under them when hit, a light roof sits over them), matched to 0-9 templates
+(`bot/templates/hp_digits.png`, from 37 numbers labelled by eye; a row for the princess towers, one for the king);
+a number is read only from its start x (every one is left-aligned: 112, 258, 395 on the 540 x 960 frame) and without
+gaps, and the digits' colour (saturation <= 75) leaves out the salmon trim of some king skins, which cost the last
+digit (2603 read as 260). `TowerHP` trusts a number once it holds 0.4 s (2 s for a first one or a drop past 700: a
+lost digit reads 10 times lower), never above the last trusted, and drops a tower unread for 1 s (a fallen one).
+Checked frame by frame on 6 recordings: every trusted value stepped down like the real HP; live, both princess
+towers read from 4 s into each match. **Our spells' damage on a tower, measured on this server** (the HP numbers
+around our spells' landings in the recordings): **Fireball 75** (2 hits, 620 -> 545 and 503 -> 428), **Arrows 3 x
+14** (8 hits). The wiki's level-5 tables say 117 and 3 x 17, from before the June 2026 cuts (Fireball to 25%,
+Arrows to 20% of their damage: 97 and 3 x 14): the Arrows match the cut, the Fireball is lower still. Both spells
+take 117 at most, so the king at 164 was out of their reach. A level up adds ~10%: measure again then. Two runs of
+10 with `--brain guarded` (`run_finisher_0930.log`, `run_finisher2_0930.log`): 4-6, one throw (a Fireball at a
+tower at 104 that our troops took on the same frame: it hit the rubble, hence the 2 s rule), then 5-5 with no
+throw (no tower sat quiet under 117; the closest were at 216-276 and still being hit); `guarded-giant-v2-finish`
+9-11. At our card levels it will rarely act; the HP reading is there for other rules (an overtime tiebreak: the
+lower tower loses when the crowns are level). Screens seen on the way, all cleared on their own: the end of a
+battle under the game's network-lag icon, "Searching for opponent..." past 60 s, the "Battle Wins" badge. A battle
+that ended 26 s in (the opponent gone at 2:34 left) was taken for a look-alike (under 30 s): its result not
+counted. The day: 31-34 (48%); all time 87-106 (45%) over 194 matches.
+
+**2026-09-30, 09:47-11:35: the punish rule, then 20 matches to pick the default brain (run by Claude,
+`run_punish_0930.log`, `run_punish2_0930.log`, `run_gl_0930.log`).** The punish rule (branch `punish-rule`, not
+merged): 1-4 as first written (`punish-early-giant-v2`), then 4-6 fixed to fire only after their push is beaten
+(`punish-giant-v2`; it fired in 7 of the 10 and won 2 of those): shelved on the user's word. Guarded against learned
+in alternating blocks of 5: guarded 6-4 (3-2, 3-2), learned 5-5 (2-3, 3-2); with the morning's 5 each, the day's 15:
+**guarded 9-6, learned 8-7**, one match apart, so no default was picked (`--brain learned` stays the default). Five
+losses were 3-crowns in 37-122 s (learned 3, guarded 2) by much stronger players: no brain wins those.
 
 **2026-09-30, 08:34-09:26: 5 matches each for the guarded brain and the learned brain with the new eyes (run by
 Claude, `data/bot_matches/run_morning_0930.log`, `run_learned_0930.log`).** `guarded-giant-v2` 3-2 (L W L W W),
@@ -380,6 +416,10 @@ The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matche
    user restarts.
 
 ### Open decisions for the user
+
+- **The default brain** (2026-09-30): guarded 9-6 against learned 8-7 over the day's 15 each, a toss-up;
+  `--brain learned` stays the default until the user picks.
+- **Branch `punish-rule`** (not merged): 1-4, then 4-6 fixed; shelved. Merge or leave it (the user's call).
 
 - ~~Merge `bot-m1` (and later `m2-lessons`)~~ Done 2026-09-29 evening: `main` fast-forwarded to `m2-lessons`
   (eaf978b, all suites green), both branches deleted as fully merged, pushed to `origin/main`. Work on `main` now.
