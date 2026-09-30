@@ -199,25 +199,25 @@ def test_their_deploys_are_the_red_clocks_seen_twice():
         cap.release()
 
 
-def test_side_crops_are_our_labelled_boxes_and_the_units_over_their_clocks():
+def test_side_crops_are_the_troops_walking_off_their_clocks():
     from recording.bluestacks_units import SIDE_SIZE, sides
     match = next(f"bot_20260929_{i:06d}" for i in range(100) if split_of(f"bot_20260929_{i:06d}") == "train")
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "units_bs"
         for sub in ("images/train", "labels/train"):
             (out / sub).mkdir(parents=True)
-        write_match(d, match, [{"frame": 2, "card": "Knight", "tile": [3, 17]}])
         cv2.imwrite(str(out / f"images/train/{match}_24.jpg"), np.full((896, 568, 3), 90, np.uint8))
         (out / f"labels/train/{match}_24.txt").write_text(f"{IDS['knight']} 0.5 0.8 0.1 0.08\n"
                                                           f"{IDS['clock']} 0.5 0.84 0.05 0.05\n")
         (out / "data.yaml").write_text(yaml.safe_dump({"names": NAMES}))
         other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)
-        unit = (0.5, 0.22, 0.06, 0.06, "skeleton", 0.6)  # its feet at 0.25: standing over their clock
-        write_match(d, match, [], paint=[(other[:4], RED)])  # the recording again, with their red clock painted
-        # their_clocks looks at frames 0, 10, 13, 20, 30, 40, 50; then sides looks at 13 again for the unit
-        det = FakeDetector([[], [other, unit], [other, unit], [], [], [], [], [other, unit]])
+        write_match(d, match, [], paint=[(other[:4], RED)])  # the recording, with their red clock painted
+        walker = (0.5, 0.79, 0.06, 0.06, "skeleton", 0.6)  # our Knight 1.5 s later: walked half a tile up
+        away = (0.5, 0.20, 0.06, 0.06, "skeleton", 0.6)  # theirs, likewise, from the clock at 0.25
+        # ours: one look at frame 24 + 15; their_clocks: frames 0, 10, 13, 20, 30, 40, 50; theirs: 13 + 15
+        det = FakeDetector([[walker], [], [other], [other], [], [], [], [], [away]])
         got = sides(out, d, Path(d) / "sides_bs", det, ARENA)
-        assert got == {"ours": 1, "theirs": 1} and det.calls == 8, (got, det.calls)
+        assert got == {"ours": 1, "theirs": 1} and det.calls == 9, (got, det.calls)
         for side in ("ours", "theirs"):
             img, = (Path(d) / "sides_bs" / "train" / side).glob("*.jpg")
             assert cv2.imread(str(img)).shape[:2] == (SIDE_SIZE, SIDE_SIZE)

@@ -250,46 +250,61 @@ def side_crop(img, box):
     return cv2.resize(crop, (SIDE_SIZE, SIDE_SIZE)) if crop.size else None
 
 
-def sides(out, matches, to, detector, arena):
-    """Crops for the side model: ours from our labelled frames in `out` (the first label of each file), theirs from
-    the units standing over their deploy clocks in the recordings under `matches` (their_clocks). -> counts. `to`
-    must be fresh."""
+LATER = 15  # frames after the second clock look: the clock is gone and the troop walks, as the live eyes see it
+WALK = (1.5 / COLS, 1.5 / ROWS)  # how far its feet may be from the spot by then
+
+
+def _walker(v, detector, spot):
+    """The unit standing nearest to `spot` (by its feet, within WALK) on the view v, or None."""
+    near = [b for b in detections(v, detector) if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, spot), WALK))]
+    return min(near, key=lambda b: sum(_stands(b, spot))) if near else None
+
+
+def _view_at(cap, frame, arena):
+    cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
+    ok, f = cap.read()
+    return view(cv2.resize(f, (540, 960)), arena) if ok else None
+
+
+def sides(out, matches, to, detector, arena, later=LATER):
+    """Crops for the side model, cut `later` frames after the deploy clock's second look, when the clock is gone and
+    the troop walks (a crop over the clock gives the side away: theirs is red, ours blue): ours from our labelled
+    frames in `out` (the unit then nearest our card's feet), theirs from their red clocks in the recordings under
+    `matches` (their_clocks). -> counts. `to` must be fresh."""
     out, to = Path(out), Path(to)
     if any(to.glob("*/*/*")):
         raise FileExistsError(f"{to} already holds crops: cut into a fresh folder")
-    got = Counter()
+    got, caps = Counter(), {}
+
+    def capture(match):
+        if match not in caps:
+            caps[match] = cv2.VideoCapture(str(Path(matches) / f"{match}.mp4"))
+        return caps[match]
+
+    def cut(v, spot, path):
+        b = _walker(v, detector, spot) if v is not None else None
+        crop = side_crop(v, b[:4]) if b else None
+        if crop is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(path), crop)
+        return crop is not None
+
     for f in sorted(out.glob("labels/*/*.txt")):
-        img = cv2.imread(str(out / "images" / f.parent.name / f"{f.stem}.jpg"))
+        match, frame = f.stem.rsplit("_", 1)
         c, cx, cy, w, h = f.read_text().splitlines()[0].split()
-        crop = side_crop(img, (float(cx), float(cy), float(w), float(h)))
-        if crop is None:
-            continue
-        (to / f.parent.name / "ours").mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(str(to / f.parent.name / "ours" / f"{f.stem}.jpg"), crop)
-        got["ours"] += 1
+        feet = (float(cx), float(cy) + float(h) / 2)
+        got["ours"] += cut(_view_at(capture(match), int(frame) + later, arena), feet,
+                           to / f.parent.name / "ours" / f"{f.stem}.jpg")
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
-        cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
+        cap = capture(log.stem)
         if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT) < 1:
             continue
-        split = split_of(log.stem)
         for k, (frame, spot) in enumerate(their_clocks(cap, detector, arena)):
-            cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
-            ok, f = cap.read()
-            if not ok:
-                break
-            v = view(cv2.resize(f, (540, 960)), arena)
-            near = [b for b in detections(v, detector)
-                    if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, spot), NEAR))]
-            if not near:
-                continue
-            crop = side_crop(v, min(near, key=lambda b: sum(_stands(b, spot)))[:4])
-            if crop is None:
-                continue
-            (to / split / "theirs").mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(to / split / "theirs" / f"{log.stem}_{frame}_{k}.jpg"), crop)
-            got["theirs"] += 1
+            got["theirs"] += cut(_view_at(cap, frame + later, arena), spot,
+                                 to / split_of(log.stem) / "theirs" / f"{log.stem}_{frame + later}_{k}.jpg")
+    for cap in caps.values():
         cap.release()
-    return dict(got)
+    return {k: int(n) for k, n in got.items()}
 
 
 def sheet(out, n=50, seed=0, cols=10):
