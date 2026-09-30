@@ -279,12 +279,17 @@ class Guarded:
         had no troop of ours for LANE_HOLD s and the net's play isn't one there. The tank killer only once KNOWN of
         their cards are named and none is one it is kept for (the rule brain's last resort on a lone troop was left to
         the net before this too)."""
-        push = max((Threat(*th) for th in state.threats), key=lambda th: th.y)
+        units = spell_units(getattr(state, "units", None) or [], getattr(state, "our_cards", None), t)
+
+        def lone(th):  # a leftover Skeleton or a spirit, alone: the tower's, cheaper than any troop of ours
+            near = [u.name for u in units if not u.ours and abs(u.x - th.x) <= 2 and abs(u.y - th.y) <= 2]
+            return th.n == 1 and not th.tank and len(near) == 1 and near[0] in LONE_OK
+
+        pushes = [th for th in (Threat(*th) for th in state.threats) if not lone(th)]
+        if not pushes:
+            return net
+        push = max(pushes, key=lambda th: th.y)
         lane = int(push.x >= COLS / 2)
-        units = getattr(state, "units", None) or []
-        near = {u.name for u in units if not u.ours and abs(u.x - push.x) <= 2 and abs(u.y - push.y) <= 2}
-        if push.n == 1 and not push.tank and near and near <= LONE_OK:
-            return net  # a leftover Skeleton or a spirit: the tower's, cheaper than any troop of ours
         if (t - self.held.get(lane, float("-inf")) < self.LANE_HOLD
                 or net and self._holds(state, net) and int(net.tile[0] >= COLS / 2) == lane):
             return net

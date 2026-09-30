@@ -154,7 +154,8 @@ class RuleBrain:
             named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
             return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
                                 spell_units(units, getattr(state, "our_cards", None), t) if named else None,
-                                self._rushers(state), units, getattr(state, "towers", None) or {})
+                                self._rushers(state), spell_units(units, getattr(state, "our_cards", None), t),
+                                getattr(state, "towers", None) or {})
         return self._attack(state, options, t)
 
     def _rushers(self, state):
@@ -253,13 +254,13 @@ class RuleBrain:
 
     def defender(self, threat, slot, units=(), towers=None):
         """The first of DEFENDERS in `slot` ({card: slot}) for `threat` -> Play, or None. For an air group one that
-        hits air; for a push of only troops that can't hit air (NO_AIR, the enemy units within 3 tiles), OVER_MELEE
-        first. A RANGED one stands behind the lane's princess tower while it stands; any other 2 tiles in front of the
+        hits air; for a push of only troops that can't hit air (NO_AIR: the enemy units within 4 tiles, as many as its
+        badges, `units` without those that may be ours: spell_units), OVER_MELEE first. A RANGED one stands behind the lane's princess tower while it stands; any other 2 tiles in front of the
         push but no further out than KILL_ROW, in the tower's reach (v5, 2026-09-30: a Knight met on the bridge while a
         troop walked past it onto the tower)."""
-        near = {u.name for u in units if not u.ours and abs(u.x - threat.x) <= 3 and abs(u.y - threat.y) <= 3}
+        near = [u.name for u in units if not u.ours and abs(u.x - threat.x) <= 4 and abs(u.y - threat.y) <= 4]
         order = self.AIR_DEFENDERS if threat.air else self.DEFENDERS
-        if not threat.air and near and near <= NO_AIR:
+        if not threat.air and len(near) >= threat.n and set(near) <= NO_AIR:  # every troop there seen, none hits air
             order = self.OVER_MELEE + order
         card = next((d for d in order if d in slot), None)
         if card is None:

@@ -423,6 +423,11 @@ def test_rule_brain_sends_minions_over_a_push_that_cannot_hit_air():
     assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (4, 21))  # nothing of theirs there hits air
     s.units.append(Unit("Spear Goblins", 4, 17, False, False, False))
     assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # the Spear Goblins would: the Knight
+    s.units = [Unit("Barbarians", 4, 18, False, False, False)]  # 5 badges, the detector saw 1: the rest unknown
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # not sure none hits air: the Knight
+    s.units = [Unit("Knight", 4 + i % 2, 18, False, False, False) for i in range(5)]
+    s.our_cards = {"Knight": 0.0}  # "their" Knights, ours a second ago: likely ours, read as theirs
+    assert RuleBrain(CARDS).decide(s, 1.0) == Play(0, (4, 21))
 
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []

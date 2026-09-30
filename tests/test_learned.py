@@ -477,6 +477,20 @@ def test_guarded_leaves_a_lone_cheap_troop_to_the_tower():
                    units=[Unit("Knight", 4, 20, False, False, False)])
     assert Guarded(RuleBrain(CARDS), NetWaits()).decide(knight, 1.0) == Play(3, (4, 22))  # a Knight: Minions over it
 
+
+def test_guarded_never_lets_a_lone_troop_hide_a_push_or_a_swarm():
+    """Review: a Skeleton by our king hid their Barbarians in the other lane; a Skeleton Army under one badge (its
+    bodies all named Skeletons) was left to the tower."""
+    hand = ["Knight", "Mini P.E.K.K.A", "Musketeer", "Minions"]
+    two = State("battle", hand=hand, elixir=8.0, threats=[(4, 25, 1, False, False), (13, 20, 4, False, False)],
+                units=[Unit("Skeletons", 4, 25, False, False, False)]
+                + [Unit("Barbarians", 13 + i % 2, 20, False, False, False) for i in range(4)])
+    p = Guarded(RuleBrain(CARDS), NetWaits()).decide(two, 1.0)
+    assert p is not None and p.tile[0] >= 9, p  # the Barbarians' lane gets its troop
+    army = State("battle", hand=hand, elixir=8.0, threats=[(4, 20, 1, False, False)],
+                 units=[Unit("Skeletons", 4 + i % 2, 20 + i // 2, False, False, False) for i in range(6)])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(army, 1.0) is not None  # six under one badge: not lone
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)
