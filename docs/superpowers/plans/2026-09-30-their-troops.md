@@ -338,11 +338,17 @@ then the same with a scratch copy of the settings whose `models.sides` is `model
   side model **ours 0.68, theirs 0.82**. Over the clock, before the fix, the dataset model had read 0.91 theirs: the
   clock was doing the work. The first fine-tune (crops over the clock, `bluestacks_v1.pt`) read ours 0.47, theirs
   0.95.
+  Redone after the final review's I2 (their_clocks listed a deploy twice when two scan looks caught its clock):
+  the crops re-cut, ours 338, theirs 501 (195 of the 696 were duplicates; the old set kept as
+  `data/datasets/sides_bs_dup`), and 588 frames at their deploys instead of 888 (`runs/sides_bs_v3/check.log`,
+  `check_dataset_sides.log`): the side model trained on them (val top-1 0.84, `models/sides/bluestacks_v3.pt`)
+  reads **ours 0.60, theirs 0.86**, the dataset side model **ours 0.68, theirs 0.83**. Still no PASS.
 
 - [x] **Step 3: Switch only on a PASS**
   No PASS (both need 0.85): the settings keep `models/sides/best.pt`, the better balanced of the two (0.75 against
-  0.70 averaged over the sides). Next round: more matches (the crops are few and 1:2), or the side from the colour
-  of the level badge or health bar next to each troop (blue ours, red theirs), the way the clock gave it away.
+  0.70 averaged over the sides; after the duplicates' fix 0.76 against v3's 0.73). Next round: more matches (the
+  crops are few: 338 ours, 501 theirs), or the side from the colour of the level badge or health bar next to each
+  troop (blue ours, red theirs), the way the clock gave it away.
 
 If `passes_sides(ours, theirs)` for the fine-tuned side model and both rates beat the dataset side model's: `models.sides: models/sides/bluestacks.pt` in `settings_bluestacks.yaml`. Otherwise the settings stay, and the line goes in the handoff with what was short.
 

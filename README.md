@@ -105,8 +105,9 @@ uv run python -m tests.test_smoke
    .venv/Scripts/python.exe -m recording.bluestacks_units --sides --out data/datasets/units_bs   # side crops from that build: the troops walking off their clocks 1.5 s later, ours from our labels, theirs from their red clocks -> data/datasets/sides_bs
    ```
    `settings_bluestacks.yaml` points at `bluestacks.pt` (the last epoch: the trainer's own pick goes by the
-   pseudo-labelled towers); the YouTube layouts keep the dataset model. The side model stays the dataset's: the
-   check only sees our own troops, so a side model fine-tuned on these frames cannot be judged by it yet.
+   pseudo-labelled towers); the YouTube layouts keep the dataset model. The side model stays the dataset's: no
+   side model fine-tuned on these frames has read both sides right 85% of the time yet (the check's `theirs` line;
+   `docs/superpowers/plans/2026-09-30-their-troops.md`).
 
 ## What needs data
 

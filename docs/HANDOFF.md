@@ -162,9 +162,11 @@ frames, the same for every model): last epoch found 0.46 / ours 0.63 / name 0.56
 / 0.40. So **`models/units/bluestacks.pt` stays the first fine-tune** (kept as `bluestacks_v1.pt`; the SGD run as
 `bluestacks_sgd.pt`, its epoch 7 as `bluestacks_e7.pt`). Two suspects: the 40x higher effective learning rate, and
 the training moment (a troop standing over its clock, while the check and the live eyes see it walking, clock
-gone). The side model: at their deploys every detector reads 0.91-0.92 of the units as theirs with the dataset side
-model, and only 0.56-0.68 of ours as ours: it leans to "theirs"; the fine-tuned one had measured 0.87 ours with no
-theirs number, hence the reversal (plan Task 5, and `docs/superpowers/plans/2026-09-30-their-troops.md`).
+gone). The side model: the dataset's reads 0.68 of ours as ours and 0.83 of theirs as theirs (the shipped detector,
+their troops judged 1.5-2.1 s after their clock, each deploy once); the fine-tuned ones, trained on crops cut the
+same way, read 0.60 / 0.86 (`models/sides/bluestacks_v3.pt`) and 0.51 / 0.89 (v2, crops with duplicates), and the
+first one, cut over the clock, learned the clock's colour (0.47 / 0.95). None passes 0.85 on both sides, so the
+settings keep the dataset's (`docs/superpowers/plans/2026-09-30-their-troops.md` Task 4).
 
 **The final goal (user, 2026-09-30): the bot beats a human Clash Royale player, in a friendly match.** The bar is a
 human, not the private server's AI: humans punish a leak, attack when the bot is low, and see a brain that never
@@ -207,9 +209,10 @@ Results as `guarded-giant-v2`. **To try:** `python -m bot.loop --matches 5 --bra
 with `learned-giant`'s.
 `docs/superpowers/plans/2026-09-30-their-troops.md`: their troops labelled from their own deploy clocks (the same
 trick mirrored), side crops cut like the live eyes (`bluestacks_units --sides`), a `theirs` rate in `units_check`
-(`check_theirs`, `passes_sides`: ours and theirs both >= 0.85 before a side model is switched in). Tasks 1-3 are
-code, done and tested (commits 15c4ebf, 981766a, 97058e9); the crops and the side model (Task 2 Step 5, Task 4)
-need the GPU and follow the detector check.
+(`check_theirs`, `passes_sides`: ours and theirs both >= 0.85 before a side model is switched in). All four tasks
+are done: the crops were cut, three side models trained, none passes (above), the settings keep the dataset's. The
+next side model needs more matches, or the side read from the colour of each troop's level badge or health bar
+(blue ours, red theirs), as the clock's colour gives a deploy's.
 
 **2026-09-29, 20:00-21:33: the ranking run, 10 more matches per brain (run by Claude, `data/bot_matches/rank_run.log`).**
 `giant-v2` 5-5 (7-8 all time, 47%), `hybrid-giant-v2` 4-6 (7-8, 47%), **`learned-giant` 6-4 (9-4 all time, 69%)**.
