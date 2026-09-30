@@ -300,5 +300,6 @@ class Hybrid:
         # card to one bridge and lost a tower that way). Try without this once a model trained on the full run exists.
         tile_ok = strict_tiles(state.hand[net.slot], getattr(state, "towers", None) or {}, self.learned.cards)
         if base(state.hand[play.slot]) == getattr(self.rules, "TANK_KILLER", None) or not tile_ok[play.tile[::-1]]:
+            self.learned.overruled()  # its card stays in hand: no refused tile
             return play  # a tank always gets the tank killer (user's rule); a card that can't go there: the rule's play
         return Play(net.slot, play.tile)

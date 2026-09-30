@@ -189,6 +189,26 @@ def test_hybrid_defends_on_the_rule_brains_tile_and_keeps_the_tank_killer():
     assert p == rule_play or spell.hand[p.slot] == "Arrows", p
 
 
+
+def test_hybrid_never_leaves_the_net_to_take_a_play_it_overruled_for_a_refused_tile():
+    class Rules:
+        TANK_KILLER = "Mini P.E.K.K.A"
+
+        def decide(self, state, t):
+            return Play(1, (14, 21))  # the tank killer at the tank
+
+    with tempfile.TemporaryDirectory() as d:
+        net = BrainNet(len(VOCAB))
+        torch.nn.init.constant_(net.wait.bias, -100.0)  # always plays
+        save(net, VOCAB, Path(d) / "brain.pt")
+        learned = LearnedBrain(Path(d) / "brain.pt", CARDS)
+    hand = ["Knight", "Mini P.E.K.K.A", "Minions", "Giant"]
+    learned.new_battle(0.0)
+    tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
+    assert Hybrid(Rules(), learned).decide(tank, 1.0) == Play(1, (14, 21))  # the rules' play, not the net's
+    learned.decide(State("battle", hand=hand, elixir=6.0), 2.5)
+    assert not learned.refused, learned.refused  # the net's card still in hand: never taken for a refused tile
+
 class NetPlays:
     """A learned brain that always plays slot 0 at (9, 24)."""
 
