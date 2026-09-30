@@ -27,6 +27,7 @@ SPELL_RADIUS = {"Arrows": 3.5, "Fireball": 2.5}  # tiles
 SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the spell to be worth its elixir
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
+KING_TILES = (range(7, 11), range(26, 32))  # our king tower and the wall behind it: no troop lands (lessons.KING)
 
 # A group of enemy troops on our half: tile of its centre, how many, a tank among them, all of them flying. The
 # level-badge finder never knows `air` (False); the unit detector does.
@@ -61,6 +62,13 @@ def ahead(x, y):
     d = math.hypot(tx - x, ty - y)
     k = min(LEAD, d) / d if d else 0.0
     return x + (tx - x) * k, y + (ty - y) * k
+
+
+def placeable(x, y):
+    """A troop's tile where the game takes it: never the last row (it refused all 292 taps there, 2026-09-30) nor our
+    king tower (in front of it instead)."""
+    y = min(y, ROWS - 2)
+    return (x, KING_TILES[1].start - 1) if x in KING_TILES[0] and y in KING_TILES[1] else (x, y)
 
 
 def spell_catch(card, tile, units):
@@ -117,17 +125,15 @@ class RuleBrain:
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
-            return self._defend(self._threats(state), options, t,
-                                {base(c) for c in state.hand if c}, getattr(state, "units", None) or [])
+            return self._defend([Threat(*th) for th in state.threats], options, t,
+                                {base(c) for c in state.hand if c}, getattr(state, "units", None) or [],
+                                self._rushers(state))
         return self._attack(state, options, t)
 
-    def _threats(self, state):
-        """The eyes' threats, a tank's where a troop the tank killer is for stands in it (within 2 tiles, the units'
-        GROUP): one of their cards, named at their deploys."""
+    def _rushers(self, state):
+        """Where a troop the tank killer is for stands: one of their cards, named at their deploys -> [(x, y)]."""
         kill = self.TANK_KILLER_FOR & set(getattr(state, "their_cards", None) or ())
-        at = [(u.x, u.y) for u in getattr(state, "units", None) or () if u.name in kill]
-        return [th._replace(tank=True) if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in at) else th
-                for th in (Threat(*th) for th in state.threats)]
+        return [(u.x, u.y) for u in getattr(state, "units", None) or () if u.name in kill]
 
     def _counter_lane(self, state):
         """The lane (0 left, 1 right) where our troops are still standing on our half after a defence, or None."""
@@ -162,16 +168,18 @@ class RuleBrain:
         return None
 
     def _tank_tile(self, x, y):
-        return x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))  # right at it
+        return placeable(x, max(OWN_FIRST_ROW, y + 1))  # right at it
 
-    def _defend(self, threats, options, t, in_hand, units=()):
+    def _defend(self, threats, options, t, in_hand, units=(), rushers=()):
         """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
         it is big enough for, never a tank's group (with the unit detector's names: the first spell with SPELL_NEEDS
         troops it kills on our half, where they will be when it lands, aimed there); otherwise the first defender in
         DEFENDERS goes 2 tiles in front of
         the attacker nearest our king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a
         tank coming and the Mini P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending
-        it on something else; inside the gap too, with it affordable, `saving` says so (the Guarded brain waits)."""
+        it on something else; inside the gap too, with it affordable, `saving` says so (the Guarded brain waits). A
+        threat with one of `rushers` in it (TANK_KILLER_FOR: their Hog Rider) gets the Mini P.E.K.K.A too when it can
+        go, else is met like any other: never waited for, never remembered as a tank's lane (review, 2026-09-30)."""
         lane = lambda x: int(x >= COLS / 2)  # noqa: E731
         for th in threats:
             if th.tank:
@@ -201,9 +209,10 @@ class RuleBrain:
             elif group.n >= n:
                 spell, spell_tile = s, (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))
                 break
-        target = max(tanks or threats, key=lambda th: th.y)
+        rush = [th for th in threats if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in rushers)]
+        target = max(tanks or rush or threats, key=lambda th: th.y)
         play = why = None
-        if tanks and self.TANK_KILLER in slot:
+        if (tanks or rush) and self.TANK_KILLER in slot:
             play, why = Play(slot[self.TANK_KILLER], self._tank_tile(min(max(target.x, 0), COLS - 1), target.y)), "tank"
         elif spell:
             play, why = Play(slot[spell], spell_tile), "spell"
@@ -221,7 +230,7 @@ class RuleBrain:
         card = next((d for d in (self.AIR_DEFENDERS if threat.air else self.DEFENDERS) if d in slot), None)
         if card is None:
             return None
-        return Play(slot[card], (min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, min(ROWS - 1, threat.y + 2))))
+        return Play(slot[card], placeable(min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, threat.y + 2)))
 
 
 class LogBaitBrain(RuleBrain):

@@ -351,6 +351,24 @@ def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     s.their_cards = {"Hog Rider": 1}
     assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (14, 21))  # their Hog Rider: the Mini P.E.K.K.A right at it
 
+
+def test_rule_brain_never_saves_for_their_hog_rider_nor_remembers_it_as_a_tank():
+    """Review, 2026-09-30: a named Hog Rider marked a tank took the Giant's rule, waiting for the Mini P.E.K.K.A's
+    elixir (and 6 s of the lane as a tank's) while it hit our tower."""
+    rules, hand = RuleBrain(CARDS), ["Knight", "Musketeer", "Mini P.E.K.K.A", "Fireball"]
+    hog = battle(hand, 3.0, [(14, 22, 1, False)])
+    hog.units, hog.their_cards = [Unit("Hog Rider", 14, 22, False, False, False)], {"Hog Rider": 1}
+    assert rules.decide(hog, 0.0) == Play(0, (14, 24))  # the Mini P.E.K.K.A short of elixir: the Knight now
+    after = battle(hand, 3.0, [(14, 20, 2, False)])  # the Hog Rider gone, two more in its lane
+    assert rules.decide(after, 5.0) == Play(0, (14, 22))  # no tank remembered there, no waiting
+
+
+def test_rule_brain_never_puts_a_defender_where_the_game_refuses_it():
+    at_king = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(8, 27, 1, False)]), 0.0)
+    assert at_king == Play(0, (8, 25)), at_king  # 2 tiles on is our king tower: in front of it instead
+    back = RuleBrain(CARDS).decide(battle(["Knight", "Giant", None, None], 5.0, [(3, 30, 1, False)]), 0.0)
+    assert back == Play(0, (3, 30)), back  # never the last row: the game refused all 292 taps there
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")
