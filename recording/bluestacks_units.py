@@ -152,14 +152,15 @@ def their_clocks(cap, detector, arena, every=THEIRS_SCAN):
     return got
 
 
-def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO):
+def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO, walk=False):
     """The frame where the card played at `at` (logged at `frame`) stands just spawned: the second look in a row,
     CLOCK_FROM to `until` frames later, with a deploy clock near the tile (the troop lands at the first look and
     stands over its clock until the clock goes; the first frame without the clock had it a tile away). The clock
     proves the tap landed and marks the deploy point. -> (frames after `frame`, the detections there, the clock's
     spot, the view image there), or None: no clock twice in a row (the tap didn't land, or a flicker), or the
-    recording ended."""
-    seen = False
+    recording ended. With `walk`, the first look after that without the clock (the troop walking off it, as the
+    check and the live eyes see it; the clock's spot kept), or None if the clock is still there at `until`."""
+    seen, spot = False, None
     for lag in range(CLOCK_FROM, until + 1, STEP):
         cap.set(cv2.CAP_PROP_POS_FRAMES, frame + lag)
         ok, f = cap.read()
@@ -168,8 +169,12 @@ def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO):
         v = view(cv2.resize(f, (540, 960)), arena)
         boxes = detections(v, detector)
         clocks = [b for b in _near(boxes, at, CLOCK_NEAR) if b[4] == "clock"]
-        if clocks and seen:
-            return lag, boxes, min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2], v
+        if spot is not None and not clocks:
+            return lag, boxes, spot, v
+        if clocks and seen and spot is None:
+            spot = min(clocks, key=lambda b: abs(b[0] - at[0]) + abs(b[1] - at[1]))[:2]
+            if not walk:
+                return lag, boxes, spot, v
         seen = bool(clocks)
     return None
 
@@ -189,11 +194,12 @@ def label_spawn(at, cls, boxes, ids):
                    and (not _unit(b[4]) or not any(_iou(b, o[1:]) >= OVERLAP for o in ours))]
 
 
-def build(matches, out, detector, arena, say=print):
+def build(matches, out, detector, arena, say=print, walk=False):
     """Every play log under `matches` -> <out>/images|labels/<split>/<match>_<frame> (the spawn frame of each troop
     play), and <out>/data.yaml (the original dataset's train set listed once, ours twice). -> counts per split, our
     labelled cards, the multi-unit plays left unboxed, and the matches skipped. `out` must be fresh: the stems of
-    an older build would stay next to the new ones."""
+    an older build would stay next to the new ones. `walk`: each troop at the first look after its clock went
+    (spawn_frame), not over its clock."""
     out, names = Path(out), yaml.safe_load((ORIGINAL / "data.yaml").read_text(encoding="utf-8"))["names"]
     if any(out.glob("*/*/*")):
         raise FileExistsError(f"{out} already holds a build: build into a fresh folder")
@@ -213,7 +219,7 @@ def build(matches, out, detector, arena, say=print):
             if cls is None:
                 continue
             found = spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena,
-                                last_lag(plays, i))
+                                last_lag(plays, i), walk)
             if found is None:
                 continue
             lag, boxes, spot, v = found
@@ -340,6 +346,8 @@ def main():
     ap.add_argument("--settings", default=BLUESTACKS)
     ap.add_argument("--weights", default="models/units/best.pt",
                     help="the detector whose boxes become labels: the dataset model, which the fine-tune starts from")
+    ap.add_argument("--walk", action="store_true",
+                    help="label each troop at the first look after its clock went (walking), not over its clock")
     ap.add_argument("--sides", action="store_true",
                     help="no build: cut the side model's crops from the build in --out to <out>/../sides_bs")
     args = ap.parse_args()
@@ -348,7 +356,7 @@ def main():
     if args.sides:
         print("side crops:", sides(args.out, args.matches, Path(args.out).parent / "sides_bs", detector, arena))
         return
-    got = build(args.matches, args.out, detector, arena)
+    got = build(args.matches, args.out, detector, arena, walk=args.walk)
     print(f"train {got['train']} frames, val {got['val']} frames, skipped {len(got['skipped'])} match(es) "
           f"-> {args.out}")
     print(f"our cards boxed: {dict(got['cards'])}; multi-unit plays left unboxed: {dict(got['unboxed'])}")

@@ -142,6 +142,20 @@ def test_the_spawn_frame_is_the_second_look_in_a_row_with_the_deploy_clock():
         cap.release()  # Windows will not delete the temp video while it is open
 
 
+def test_the_walk_moment_is_the_first_look_after_the_clock_went():
+    at = (0.5, 0.5)
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, "m", [])
+        cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
+        clock = (0.51, 0.49, 0.05, 0.05, "clock", 0.9)
+        knight = (0.5, 0.45, 0.06, 0.08, "knight", 0.8)  # walking off its clock
+        lag, boxes, spot, _ = spawn_frame(cap, 2, at, FakeDetector([[clock]] * 3 + [[knight]]), ARENA, walk=True)
+        assert lag == CLOCK_FROM + 3 * STEP and boxes == [knight] and spot == (0.51, 0.49), (lag, boxes, spot)
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock]] * 11), ARENA, walk=True) is None  # never went
+        assert spawn_frame(cap, 2, at, FakeDetector([[clock], [knight]]), ARENA, walk=True) is None  # seen once
+        cap.release()
+
+
 def test_a_plays_window_ends_before_a_neighbouring_plays_clock_can_show():
     plays = [{"frame": 10, "tile": [3, 17]}, {"frame": 20, "tile": [4, 18]}, {"frame": 30, "tile": [14, 5]}]
     assert last_lag(plays, 0) == 24  # the next play, a tile away, shows its own clock from frame 35
@@ -193,6 +207,11 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
             assert False, "built over an existing set: the old frames would stay"
         except FileExistsError:
             pass
+        ours_clock = (*at, 0.05, 0.05, "clock", 0.9)  # `clock` is a label line by now
+        walk = FakeDetector([[], [], [ours_clock], [ours_clock], [], [far], [far], []])  # each clock twice, then gone
+        build(d, Path(d) / "units_walk", walk, ARENA, say=lambda m: None, walk=True)
+        stems = sorted(f.stem for f in (Path(d) / "units_walk" / "images" / split).glob("*.jpg"))
+        assert stems == ["bot_20260929_000001_27", "bot_20260929_000001_51"], stems  # the first look without it
 
 
 def test_their_deploys_are_the_red_clocks_seen_twice():
