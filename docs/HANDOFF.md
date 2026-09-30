@@ -211,9 +211,11 @@ Offline, on the test split's 23,188 play lessons with the card in hand: the pros
 the net 0-3%, the Giant 25% / 5-11%, the Mini P.E.K.K.A 19% / 2%, Arrows 19-21% / 5-8%, the Musketeer 25% / 11-13%;
 it over-plays Archers (40% / 20%) and the Knight. A per-card bias on its card logits, fitted on the val split, changed
 nothing that matters (card accuracy 0.377 -> 0.379): the under-play is in context, not a prior; not shipped.
-**`--brain guarded` (commit 85b9452, untested live):** the learned brain, except that under attack the rule brain's
-play is taken when it is the tank killer or a spell: a tank always gets the Mini P.E.K.K.A (the user's rule; with it
-in hand but short of elixir it waits for it), a swarm gets Arrows or Fireball; every other play is the net's.
+**`--brain guarded` (commits 85b9452, ec08a26, 66ec8d9; untested live):** the learned brain, except that under
+attack the rule brain's play is taken when it answers a tank with the tank killer or a swarm with a spell (the rule
+brain says why it defended, `answer`): a tank always gets the Mini P.E.K.K.A (the user's rule; with it in hand but
+short of elixir, or inside the rule brain's 4 s defence gap, it waits for it rather than let the net spend), a swarm
+gets Arrows or Fireball; every other play is the net's, a last-resort Mini P.E.K.K.A on a lone troop included.
 Results as `guarded-giant-v2`. **To try:** `python -m bot.loop --matches 5 --brain guarded`, then compare its record
 with `learned-giant`'s.
 `docs/superpowers/plans/2026-09-30-their-troops.md`: their troops labelled from their own deploy clocks (the same
