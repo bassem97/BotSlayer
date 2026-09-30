@@ -12,8 +12,9 @@ its spells caught, and how long our towers stood, differed. The columns:
     spells  our defensive spells (on our half or the river) a match; under: enemy troops under each 0.3 s before it
             lands; kills: those of them it kills (brain.SPELL_KILLS); none: the share that kill nothing
     full    the share of the battle at full elixir (elixir wasted); atfull: the share of our plays made at full
-    answer  the median seconds from an enemy push reaching our half (the threats the brains defend against) to our
-            first play on our half or the river; unans: the share of pushes it never answered
+    answer  the median seconds from an enemy push reaching our half (the threats the brains defend against) to the
+            first troop we sent to its lane (a spell alone never stopped one on 2026-09-30, and our Giant walks past
+            it); unans: the share of pushes that got none
 
 Each clip is read once through the live eyes and the unit detector, 2 frames a second (~30 s a match); its numbers
 are kept in runs/scorecard/<clip>.json.
@@ -27,11 +28,11 @@ from pathlib import Path
 
 import cv2
 
-from bot.brain import SPELL_KILLS, SPELL_RADIUS, base
+from bot.brain import COLS, OWN_FIRST_ROW, SPELL_KILLS, SPELL_RADIUS, RuleBrain, base, load_cards
 from bot.loop import OUT, PERIOD, read_results, tally
 
 CACHE = Path("runs/scorecard")
-VERSION = 1  # of a clip's numbers: cached ones of another version are read again
+VERSION = 2  # of a clip's numbers: cached ones of another version are read again (1: any play answered a push)
 EVERY = 5  # frames between two readings (the recordings run at 1 / PERIOD fps)
 KING = (9.0, 29.0)  # our king tower: our spells fly from it
 SPEED = {"Fireball": 7.25, "Arrows": 10.8}  # tiles a second, measured on tower hits; it leaves 0.5 s after the tap
@@ -40,26 +41,31 @@ PUSH_GAP = 3.0  # s without an enemy troop on our half: the next one starts a ne
 FULL = 9.9  # elixir read as full
 
 
-def pushes(threat_s, gap=PUSH_GAP):
-    """The seconds (in order) at which enemy troops were on our half -> [(start, end)] of each push."""
+def pushes(seen, gap=PUSH_GAP):
+    """(second, lane) of each reading with enemy troops on our half, in order (the lane of the one nearest our king)
+    -> [(start, end, lane)] of each push, in the lane it began in."""
     out = []
-    for s in threat_s:
+    for s, lane in seen:
         if out and s - out[-1][1] <= gap:
             out[-1][1] = s
         else:
-            out.append([s, s])
+            out.append([s, s, lane])
     return [tuple(p) for p in out]
 
 
-def answer_times(pushes, plays, late=EVERY * PERIOD):
-    """-> for each push, the seconds from its start to our first play (s, tile row), in order, on our half or the
-    river before it ended (`late` s after its last reading); None if it was never answered."""
-    return [next((round(s - a, 1) for s, row in plays if a <= s <= b + late and row >= DEFENCE_ROW), None)
-            for a, b in pushes]
+def answer_times(pushes, plays, cards, late=EVERY * PERIOD):
+    """-> for each push, the seconds from its start to the first troop we sent to its lane on our half (plays: (s,
+    tile x, tile row, card), in order; no spell, no tank) before it ended (`late` s after its last reading); None if
+    none went."""
+    troop = lambda c: cards.get(base(c), (0, "Spell"))[1] != "Spell" and base(c) not in RuleBrain.TANKS  # noqa: E731
+    return [next((round(s - a, 1) for s, x, row, card in plays
+                  if a <= s <= b + late and row >= OWN_FIRST_ROW and int(x >= COLS / 2) == lane and troop(card)), None)
+            for a, b, lane in pushes]
 
 
-def read_clip(mp4, notes, eyes):
+def read_clip(mp4, notes, eyes, cards=None):
     """A recorded battle and its plays (bot.loop.Recorder) -> its numbers."""
+    cards = cards or load_cards()
     fps = 1 / PERIOD
     looks = {}  # frame -> [(spell, its centre)]: our defensive spells, 0.3 s before they land
     for n in notes:
@@ -67,7 +73,7 @@ def read_clip(mp4, notes, eyes):
         if card in SPEED and y >= DEFENCE_ROW:
             fly = 0.5 + math.dist(KING, (x + 0.5, y + 0.5)) / SPEED[card]
             looks.setdefault(n["frame"] + round(fps * fly) - 3, []).append((card, (x + 0.5, y + 0.5)))
-    v, k, full, threat_s, spells = cv2.VideoCapture(str(mp4)), 0, [], [], []
+    v, k, full, seen, spells = cv2.VideoCapture(str(mp4)), 0, [], [], []
     eyes.new_battle()
     while True:
         ok, f = v.read()
@@ -79,7 +85,7 @@ def read_clip(mp4, notes, eyes):
                 if k % EVERY == 0 and s.elixir is not None:
                     full.append(s.elixir >= FULL)
                 if k % EVERY == 0 and s.threats:
-                    threat_s.append(k / fps)
+                    seen.append((k / fps, int(max(s.threats, key=lambda th: th[1])[0] >= COLS / 2)))
                 for card, c in looks.get(k, ()):
                     under = [u for u in s.units if not u.ours and math.dist(c, (u.x, u.y)) <= SPELL_RADIUS[card]]
                     spells.append((card, len(under), sum(u.name in SPELL_KILLS[card] for u in under)))
@@ -90,7 +96,7 @@ def read_clip(mp4, notes, eyes):
     return {"version": VERSION, "seconds": k / fps, "lost": first("friendly"), "took": first("enemy"),
             "spells": spells, "full": sum(full) / len(full) if full else None, "plays": len(notes),
             "plays_full": sum((n.get("elixir") or 0) >= FULL for n in notes),
-            "answers": answer_times(pushes(threat_s), [(n["frame"] / fps, n["tile"][1]) for n in notes])}
+            "answers": answer_times(pushes(seen), [(n["frame"] / fps, *n["tile"], n["card"]) for n in notes], cards)}
 
 
 def score(rows, recs):

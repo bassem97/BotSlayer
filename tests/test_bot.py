@@ -536,9 +536,12 @@ def test_log_bait_plays_only_known_affordable_cards_on_legal_tiles():
 
 def test_scorecard_times_each_push_until_our_answer():
     from bot.scorecard import answer_times, pushes
-    assert pushes([10.0, 10.5, 12.0, 20.0, 20.5, 30.0]) == [(10.0, 12.0), (20.0, 20.5), (30.0, 30.0)]  # 3 s apart: new
-    plays = [(9.0, 20), (11.0, 5), (12.3, 22), (20.2, 18), (29.0, 25)]  # (s, tile row): too early, on their half, ...
-    assert answer_times([(10.0, 12.0), (20.0, 20.5), (30.0, 30.0)], plays) == [2.3, 0.2, None]
+    seen = [(10.0, 0), (10.5, 0), (12.0, 1), (20.0, 1), (20.5, 1), (30.0, 0)]  # (s, lane of the one nearest our king)
+    assert pushes(seen) == [(10.0, 12.0, 0), (20.0, 20.5, 1), (30.0, 30.0, 0)]  # 3 s without one: a new push
+    plays = [(9.0, 3, 20, "Knight"), (11.0, 3, 5, "Knight"), (11.5, 3, 20, "Arrows"), (11.8, 3, 20, "Giant"),
+             (12.3, 4, 22, "Knight"), (20.1, 3, 18, "Archers"), (20.2, 14, 18, "Minions"), (29.0, 3, 25, "Knight")]
+    # too early, on their half, a spell, a Giant (walks past the push), the answer; the other lane, the answer; early
+    assert answer_times([(10.0, 12.0, 0), (20.0, 20.5, 1), (30.0, 30.0, 0)], plays, CARDS) == [2.3, 0.2, None]
 
 
 def test_scorecard_scores_a_brain_over_its_matches():
