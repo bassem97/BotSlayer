@@ -100,9 +100,11 @@ class RuleBrain:
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
     DECK = ("Giant", "Knight", "Archers", "Musketeer", "Mini P.E.K.K.A", "Minions", "Arrows", "Fireball")  # starter
-    LABEL = "giant-v4"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v5"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
-    # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net
+    # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
+    # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
+    # and (guarded) no counter-push
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5

@@ -205,16 +205,28 @@ class Guarded:
     with a spell first, 6 sent troops to the other lane meanwhile (runs/review/opening_report_0930.log)."""
     LANE_HOLD = 6.0  # s a troop of ours sent to a lane holds it (no Giant: it walks past the push to their tower)
     KNOWN = 4  # of their cards named: half their deck, enough to say it has none the tank killer is kept for
+    # The counter-push: a push of theirs met by a troop of ours, gone from our half COUNTER_QUIET to COUNTER_AFTER s,
+    # gets the Giant at that lane's bridge, in front of what is left of our defence, with COUNTER_FROM elixir held and
+    # them counted at COUNTER_THEIRS or less (bot.elixir; not counted: no limit). Once a push; a push is its lane's
+    # enemy troops with no gap of PUSH_GAP s.
+    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 7.0, 6.0, 3.0
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
         self.held = {}  # lane (0 left, 1 right) -> when a troop of ours last went there, on our half
+        self.pushes = {}  # lane -> [first, last seen, counter-pushed] of their last push there
 
     def new_battle(self, t):
         self.learned.new_battle(t)
-        self.held = {}
+        self.held, self.pushes = {}, {}
 
     def decide(self, state, t):
+        for lane in {int(th[0] >= COLS / 2) for th in state.threats}:
+            p = self.pushes.get(lane)
+            if p and t - p[1] <= self.PUSH_GAP:
+                p[1] = t
+            else:
+                self.pushes[lane] = [t, t, False]
         play = self._decide(state, t)
         if play and self._holds(state, play):
             self.held[int(play.tile[0] >= COLS / 2)] = t
@@ -231,7 +243,22 @@ class Guarded:
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
             return self._hold(state, t, self._net(state, t))
-        return self._net(state, t)
+        return self._counter(state, t) or self._net(state, t)
+
+    def _counter(self, state, t):
+        """The Giant at the bridge of the lane whose push, met by a troop of ours, was just beaten -> Play, or None."""
+        giant = next((i for i, c in enumerate(state.hand) if c and base(c) in self.rules.TANKS), None)
+        theirs = getattr(state, "their_elixir", None)
+        if (giant is None or (state.elixir or 0) < max(self.COUNTER_FROM, self.rules.cards[base(state.hand[giant])][0])
+                or theirs is not None and theirs > self.COUNTER_THEIRS):
+            return None
+        for lane, p in self.pushes.items():
+            first, last, done = p
+            met = first - self.LANE_HOLD <= self.held.get(lane, float("-inf")) <= last
+            if not done and met and self.COUNTER_QUIET <= t - last <= self.COUNTER_AFTER:
+                p[2] = True
+                return Play(giant, (self.rules.LANES[lane], self.rules.BRIDGE))
+        return None
 
     def _holds(self, state, play):
         """A play that holds its lane: a troop or building of ours on our half, not a tank."""

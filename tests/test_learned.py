@@ -421,6 +421,37 @@ def test_guarded_sends_a_troop_after_its_spell_on_a_push():
     assert base(hand[brain.decide(swarm, 0.0).slot]) == "Arrows"
     assert brain.decide(swarm, 1.0) == Play(0, (4, 24))  # a spell doesn't hold the lane: a troop follows it
 
+
+def test_guarded_counter_pushes_with_the_giant_once_a_push_it_met_is_beaten():
+    """A push of theirs met by a troop of ours, then gone: the Giant at that lane's bridge, in front of the defenders
+    left standing, while they are short of elixir (the punish rule, without our lane rule's defence, went 5-10)."""
+    hand = ["Knight", "Giant", "Arrows", "Minions"]
+    push = State("battle", hand=hand, elixir=9.0, threats=[(4, 20, 2, False, False)])
+    quiet = State("battle", hand=hand, elixir=9.0)
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    assert brain.decide(push, 1.0) == Play(0, (4, 22))  # met: the lane's Knight
+    assert brain.decide(push, 3.0) is None  # still fighting
+    assert brain.decide(quiet, 3.5) is None  # gone for half a second: a missed look, perhaps
+    assert brain.decide(quiet, 4.5) == Play(1, (3, 18))  # beaten: the Giant at the left bridge
+    assert brain.decide(quiet, 6.0) is None  # once a push
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    brain.decide(push, 1.0)
+    assert brain.decide(quiet, 9.0) is None  # 6 s after it went: too late, they have their elixir back
+
+
+def test_guarded_counter_pushes_only_when_it_met_the_push_and_can_afford_it():
+    hand = ["Knight", "Giant", "Arrows", "Minions"]
+    quiet = State("battle", hand=hand, elixir=9.0)
+    unmet = Guarded(RuleBrain(CARDS), NetWaits())
+    unmet.held[0] = 0.0  # a troop 6 s before: not this push's
+    unmet.decide(State("battle", hand=["Arrows", "Fireball", "Giant", None], elixir=9.0,
+                       threats=[(4, 20, 2, False, False)]), 6.5)  # no troop for it in hand
+    assert unmet.decide(quiet, 8.0) is None  # beaten by the tower alone: nothing of ours to push with
+    for state in (State("battle", hand=hand, elixir=6.0), State("battle", hand=hand, elixir=9.0, their_elixir=8.0)):
+        brain = Guarded(RuleBrain(CARDS), NetWaits())
+        brain.decide(State("battle", hand=hand, elixir=9.0, threats=[(4, 20, 2, False, False)]), 1.0)
+        assert brain.decide(state, 3.0) is None, state  # 6 elixir: the Giant and nothing behind; or they hold 8
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)
@@ -430,8 +461,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v4-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v4-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v5-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v5-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
