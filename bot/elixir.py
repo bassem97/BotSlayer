@@ -62,10 +62,14 @@ class TheirDeploys:
     """Their plays from the deploy clocks the eyes see (State.clocks: (x, y) tiles, with a third value when the
     eyes read the clock's colour: their clock is red, ours blue). Every deploy, ours or theirs, shows a clock over
     the spot for about 1.5 s. Without the colour, a clock is ours when we tapped within NEAR tiles of it in the last
-    OURS_FOR seconds. A clock of theirs is counted once (a clock seen within NEAR tiles in the last CLOCK_FOR
-    seconds is the same one, still showing). The card is not read: the count takes the decks' average."""
+    OURS_FOR seconds. A clock of theirs is one play while it shows: seen again within SAME tiles of where it was,
+    within SAME_FOR seconds or on one of the last two looks less than SHOWS ago (missed looks, a slow loop, a tile of
+    jitter), it is the same one; a clock beside it (each clock is matched once) or on its spot after it went is
+    another card, a tank's support.
+    The card is not read: the count takes the decks' average."""
 
-    OURS_FOR, CLOCK_FOR, NEAR = 4.5, 2.0, 2
+    OURS_FOR, NEAR = 4.5, 2
+    SAME_FOR, SAME, SHOWS = 0.6, 1, 1.5  # s, tiles, s: a clock shows about 1.5 s
 
     def __init__(self, count):
         self.count = count
@@ -73,7 +77,7 @@ class TheirDeploys:
 
     def new_battle(self, t=0.0):
         self.count.new_battle(t)
-        self.ours, self.seen = [], []  # (t, x, y): our taps; the clocks seen
+        self.ours, self.seen, self.looks = [], [], 0  # (t, x, y): our taps; (t, look, x, y): their clocks showing
 
     def our_play(self, t, tile):
         self.ours.append((t, *tile))
@@ -82,17 +86,24 @@ class TheirDeploys:
         """The clocks on this frame -> how many new deploys of theirs they show; the count takes each, and what the
         game gave back since the last look."""
         self.count.update(t)
-        new = 0
+        self.looks += 1
+        now = set()
         for x, y, *colour in clocks:
             theirs = colour[0] if colour else None
             if theirs is False or (theirs is None and any(
                     t - pt <= self.OURS_FOR and abs(x - px) <= self.NEAR and abs(y - py) <= self.NEAR
                     for pt, px, py in self.ours)):
                 continue
-            same = any(t - st <= self.CLOCK_FOR and abs(x - sx) <= self.NEAR and abs(y - sy) <= self.NEAR
-                       for st, sx, sy in self.seen)
-            self.seen.append((t, x, y))
-            if not same:
+            now.add((x, y))
+        showing = [s for s in self.seen
+                   if t - s[0] <= self.SAME_FOR or (self.looks - s[1] <= 2 and t - s[0] <= self.SHOWS)]
+        new = 0
+        for x, y in sorted(now):
+            near = [s for s in showing if max(abs(x - s[2]), abs(y - s[3])) <= self.SAME]
+            if near:  # the same clock: the nearest one showing
+                showing.remove(min(near, key=lambda s: abs(x - s[2]) + abs(y - s[3])))
+            else:
                 self.count.played(t, None)
                 new += 1
+        self.seen = [(t, self.looks, x, y) for x, y in now] + showing
         return new

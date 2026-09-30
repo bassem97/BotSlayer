@@ -76,6 +76,25 @@ def test_their_deploys_are_the_clocks_that_are_not_ours_counted_once_each():
     assert d.look(210.0, [(4, 18, False)]) == 0  # a blue clock: ours, whoever tapped
 
 
+def test_a_clock_is_one_play_while_it_shows_and_a_clock_beside_it_or_after_it_is_another():
+    def plays(*clocks, step=0.1):  # clocks: (tile, shown from, to, missed looks); a look every `step` s
+        d = TheirDeploys(OpponentElixir(COSTS))
+        d.new_battle(0.0)
+        n = 0
+        for i in range(1, round(10 / step)):
+            t = round(i * step, 1)
+            n += d.look(t, [c for c, a, b, miss in clocks if a <= t < b and i not in miss])
+        return n
+
+    tank = ((3, 12), 1.0, 2.5, ())
+    assert plays(((3, 12), 1.0, 2.5, (15, 16, 17))) == 1  # three missed looks in a row: still the one clock
+    assert plays(tank, step=0.8) == 1  # a slow loop: seen on the last look, 0.8 s ago
+    assert plays(tank, ((4, 12), 2.5, 2.6, ())) == 1  # a look a tile off, as it goes: the same clock
+    assert plays(tank, ((3, 11), 3.5, 5.0, ())) == 2  # the support a tile behind, a second after the tank's clock
+    assert plays(tank, ((3, 11), 1.5, 3.0, ())) == 2  # the support beside the tank's clock, both showing
+    assert plays(tank, ((3, 10), 2.5, 4.0, ()), ((3, 12), 4.0, 5.5, ()), ((3, 10), 5.5, 7.0, ())) == 4  # a lane push
+
+
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():
     from recording.elixir_replay import key, replay
     assert key("P.E.K.K.A") == key("pekka") and key("The Log") == key("the-log") and key("X-Bow") == key("x-bow")
