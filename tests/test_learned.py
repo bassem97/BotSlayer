@@ -221,8 +221,9 @@ def test_guarded_leaves_every_other_play_to_the_net_and_the_rules_timer_alone():
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
     assert base(hand[brain.decide(tank, 2.0).slot]) == "Mini P.E.K.K.A"  # a second later: the defence gap not spent
     quiet = State("battle", hand=hand, elixir=9.5)
-    push = rules.push_until
-    assert brain.decide(quiet, 3.0) == Play(0, (9, 24)) and rules.push_until == push  # no attack timers moved
+    push, lane = rules.push_until, rules.lane
+    assert brain.decide(quiet, 3.0) == Play(0, (9, 24))
+    assert (rules.push_until, rules.lane) == (push, lane)  # no attack timer or lane of the rules moved
 
 
 def test_guarded_saves_the_elixir_for_the_tank_killer_it_holds():
@@ -244,6 +245,23 @@ def test_guarded_keeps_the_tank_killers_elixir_inside_the_rules_defence_gap():
         assert brain.decide(tank, 2.0) is None and net.asked == 0, elixir  # the net spends none of it
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
     assert base(hand[brain.decide(tank, 5.5).slot]) == "Mini P.E.K.K.A"  # the gap over: the tank killer goes
+
+
+def test_guarded_takes_the_rules_play_for_a_tank_or_a_swarm_not_for_a_lone_troop():
+    net = NetPlays()
+    hand = ["Giant", "Mini P.E.K.K.A", "Arrows", "Fireball"]  # no defender left but the tank killer
+    lone = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, False, False)])
+    assert Guarded(RuleBrain(CARDS), net).decide(lone, 1.0) == Play(0, (9, 24)) and net.asked == 1  # the net's
+
+
+def test_guarded_waits_only_when_the_rules_waited_on_this_call():
+    net = NetPlays()
+    brain = Guarded(RuleBrain(CARDS), net)
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    tank = State("battle", hand=hand, elixir=3.0, threats=[(14, 20, 1, True, False)])
+    assert brain.decide(tank, 1.0) is None  # saving for the Mini P.E.K.K.A
+    lone = State("battle", hand=hand, elixir=3.0, threats=[(4, 22, 1, False, False)])  # the same moment, no tank
+    assert brain.decide(lone, 1.0) == Play(0, (9, 24)) and net.asked == 1  # an old `saving` is no reason to wait
 
 
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():

@@ -64,6 +64,7 @@ class RuleBrain:
         self.push_row = self.BACK  # where support goes behind the Giant
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
         self.saving = None  # the last time it waited for the tank killer's elixir
+        self.answer = None  # why its last defence was played: "tank", "spell" or "defender"
 
     def decide(self, state, t):
         if state.elixir is None:
@@ -137,17 +138,17 @@ class RuleBrain:
                                 and not (group.air and s in GROUND_ONLY)), None)
         x, y = max(tanks or threats, key=lambda th: th.y)[:2]
         x = min(max(x, 0), COLS - 1)
-        play = None
+        play = why = None
         if tanks and self.TANK_KILLER in slot:
-            play = Play(slot[self.TANK_KILLER], self._tank_tile(x, y))
+            play, why = Play(slot[self.TANK_KILLER], self._tank_tile(x, y)), "tank"
         elif spell:
-            play = Play(slot[spell], (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1)))
+            play, why = Play(slot[spell], (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))), "spell"
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
-            play = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2))))
+            play, why = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2)))), "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
         if play:
-            self.defended_at = t
+            self.defended_at, self.answer = t, why
         return play
 
 

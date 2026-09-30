@@ -188,12 +188,12 @@ class LearnedBrain:
 class Guarded:
     """The learned brain plays, except where the deck's rule brain must answer: a tank gets the tank killer (the
     user's rule; with it in hand but not yet affordable, it waits for the elixir), a swarm the spell it is big
-    enough for. The net never learned either: when the card is in hand it plays the Mini P.E.K.K.A 2% of the time
-    a pro does 19%, Fireball 0-3% against 10%, Arrows 5-8% against 19-21% (the test split, 2026-09-30)."""
+    enough for; the rule brain's `answer` says which (its last-resort Mini P.E.K.K.A on a lone troop is the net's
+    call). The net never learned either: when the card is in hand it plays the Mini P.E.K.K.A 2% of the time a pro
+    does 19%, Fireball 0-3% against 10%, Arrows 5-8% against 19-21% (the test split, 2026-09-30)."""
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
-        self.must = {rules.TANK_KILLER, *(s for s, _ in rules.SPELLS)}
 
     def new_battle(self, t):
         self.learned.new_battle(t)
@@ -201,10 +201,11 @@ class Guarded:
     def decide(self, state, t):
         if state.threats:  # under attack the rule brain's decide is its defence: nothing else moves
             gap = self.rules.defended_at
+            self.rules.answer = self.rules.saving = None
             play = self.rules.decide(state, t)
-            if play and base(state.hand[play.slot]) in self.must:
+            if play and self.rules.answer in ("tank", "spell"):
                 return play
-            if self.rules.saving == t:
+            if self.rules.saving is not None:  # waiting for the tank killer's elixir
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
         return self.learned.decide(state, t)
