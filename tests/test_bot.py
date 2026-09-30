@@ -648,7 +648,7 @@ def test_the_recorder_notes_each_play_with_its_frame():
         notes = [json.loads(line) for line in rec.last.with_suffix(".jsonl").read_text().splitlines()]
     assert len(notes) == 2 and all(n["card"] == "Knight" and n["tile"] == [3, 27] and n["slot"] == 0 and
                                    n["frame"] == round(n["t"] * 10) for n in notes), notes  # the frame it was seen on
-    assert all(n["hp"] == {} for n in notes)  # the enemy towers' trusted HP: none read in a synthetic battle
+    assert all(n["hp"] == {} and n["left"] is None and n["ot"] is False for n in notes)  # no HP, no clock read: synthetic
 
 
 def test_watch_mode_never_taps():

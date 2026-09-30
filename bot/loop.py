@@ -204,7 +204,9 @@ class Loop:
                     if self.recorder:
                         self.recorder.note(t=round(now - self.battle_start, 2), slot=play.slot,
                                            card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir,
-                                           theirs=state.their_elixir, hp=getattr(state, "tower_hp", {}))
+                                           theirs=state.their_elixir, hp=getattr(state, "tower_hp", {}),
+                                           left=None if (left := getattr(state, "time_left", None)) is None
+                                           else round(left, 1), ot=getattr(state, "overtime", False))
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False
