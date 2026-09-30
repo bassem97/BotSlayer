@@ -214,10 +214,12 @@ def test_finisher_leaves_a_tower_to_the_troops_still_hitting_it():
 
 def test_finisher_spells_a_tower_they_can_take_before_anything_else():
     brain = Finisher(Knights(), load_cards())
-    king = Play(1, Finisher.TOWERS["enemy_king"])  # Fireball first: the Arrows alone won't take 164
-    assert brain.decide(finish_state({"enemy_king": 164, "enemy_left": 1500}), 0.0) == king
-    assert brain.decide(finish_state({"enemy_king": 164}), 1.0) == Play(0, (3, 17))  # the Fireball is on its way
-    assert brain.decide(finish_state({"enemy_king": 47}), 4.0) == Play(2, Finisher.TOWERS["enemy_king"])
+    # measured on this server's towers (level 5): Fireball 75, Arrows 3 x 14; the king left at 164 was out of reach
+    assert brain.decide(finish_state({"enemy_king": 164}), 0.0) == Play(0, (3, 17))
+    king = Play(1, Finisher.TOWERS["enemy_king"])  # Fireball first: the Arrows alone won't take 110
+    assert brain.decide(finish_state({"enemy_king": 110, "enemy_left": 1500}), 0.0) == king
+    assert brain.decide(finish_state({"enemy_king": 110}), 1.0) == Play(0, (3, 17))  # the Fireball is on its way
+    assert brain.decide(finish_state({"enemy_king": 35}), 4.0) == Play(2, Finisher.TOWERS["enemy_king"])
     assert brain.decide(finish_state({"enemy_right": 40}), 4.0) == Play(2, Finisher.TOWERS["enemy_right"])  # the
     # cheapest spell that takes it alone
     assert brain.decide(finish_state({"enemy_left": 500}), 9.0) == Play(0, (3, 17))  # out of the spells' reach
@@ -226,9 +228,9 @@ def test_finisher_spells_a_tower_they_can_take_before_anything_else():
 
 def test_finisher_saves_the_elixir_for_a_tower_it_can_take():
     brain = Finisher(Knights(), load_cards())
-    assert brain.decide(finish_state({"enemy_king": 150}, elixir=2.0, threats=[Threat(3, 20, 3, False)]), 0.0) is None
-    assert brain.decide(finish_state({"enemy_left": 150}, elixir=2.0), 0.0) is None
-    under_attack = finish_state({"enemy_left": 150}, elixir=2.0, threats=[Threat(3, 20, 3, False)])
+    assert brain.decide(finish_state({"enemy_king": 110}, elixir=2.0, threats=[Threat(3, 20, 3, False)]), 0.0) is None
+    assert brain.decide(finish_state({"enemy_left": 110}, elixir=2.0), 0.0) is None
+    under_attack = finish_state({"enemy_left": 110}, elixir=2.0, threats=[Threat(3, 20, 3, False)])
     assert brain.decide(under_attack, 0.0) == Play(0, (3, 17))  # a princess tower waits for the defence
 
 

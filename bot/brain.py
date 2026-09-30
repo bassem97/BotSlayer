@@ -218,9 +218,11 @@ class Finisher:
     king (its fall ends the battle) and for a princess tower unless a defence is on. A tower whose HP went down in the
     last QUIET seconds is left to what is hitting it: at 12:14 a Fireball thrown at 104 landed on the rubble our
     troops had just made. The tower's HP is the eyes' trusted reading (State.tower_hp, State.tower_hit)."""
-    # ponytail: our spells' crown tower damage at level 5 from level 11's (207, 93) / 1.1^6, not measured on a tower
-    # yet; each play's note in the match's .jsonl keeps the towers' HP to check it
-    TOWER_DAMAGE = {"Fireball": 117, "Arrows": 52}
+    # Our level-5 spells on this server's crown towers, read off the HP numbers in our recordings (Sept 2026): Fireball
+    # 75 (2 hits, 620 -> 545 and 503 -> 428), Arrows 3 x 14 (8 hits). The wiki's tables (level 5: 117 and 3 x 17) are
+    # from before the June 2026 cuts (to 25% and 20%: 97, 3 x 14); the Fireball here is lower still. A level up adds
+    # ~10%: measure again (each play's note keeps the towers' HP).
+    TOWER_DAMAGE = {"Fireball": 75, "Arrows": 42}
     TOWERS = {"enemy_left": (3, 5), "enemy_king": (8, 2), "enemy_right": (14, 5)}  # the tile a spell goes on
     FLIGHT = 3.0  # s: a spell thrown at a tower lands and its HP reads again before another follows
     QUIET = 2.0  # s without its HP going down: nothing of ours is taking the tower
