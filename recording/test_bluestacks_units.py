@@ -243,9 +243,13 @@ def test_side_crops_are_the_troops_walking_off_their_clocks():
         det = FakeDetector([[walker], [], [other], [other], [], [], [], [], [away]])
         got = sides(out, d, Path(d) / "sides_bs", det, ARENA)
         assert got == {"ours": 1, "theirs": 1} and det.calls == 9, (got, det.calls)
+        grey = {}
         for side in ("ours", "theirs"):
             img, = (Path(d) / "sides_bs" / "train" / side).glob("*.jpg")
-            assert cv2.imread(str(img)).shape[:2] == (SIDE_SIZE, SIDE_SIZE)
+            crop = cv2.imread(str(img))
+            assert crop.shape[:2] == (SIDE_SIZE, SIDE_SIZE)
+            grey[side] = float(np.median(crop)) - 57  # the frame it was cut from (grey 57 + its index, read back)
+        assert abs(grey["ours"] - (24 + 15)) <= 4 and abs(grey["theirs"] - (13 + 15)) <= 4, grey  # the clock gone
         try:
             sides(out, d, Path(d) / "sides_bs", FakeDetector(), ARENA)
             assert False, "cut over existing crops"

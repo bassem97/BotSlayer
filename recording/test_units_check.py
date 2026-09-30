@@ -28,6 +28,18 @@ class FakeUnits:
         return self.answer
 
 
+class WalkingUnits(FakeUnits):
+    """Answers only from frame `after` on (write_match's frames are grey, 57 + their index once read back): the
+    troop stands over its clock before, and the detector sees the clock."""
+
+    def __init__(self, units, after):
+        super().__init__(units)
+        self.after = after
+
+    def units(self, f, arena):
+        return self.answer if round(float(np.median(f[:8, :8]))) - 57 >= self.after else []
+
+
 def write_match(d, name, plays, frames=60):
     w = cv2.VideoWriter(str(Path(d) / f"{name}.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10, (540, 960))
     for i in range(frames):
@@ -104,9 +116,10 @@ def test_the_check_scores_their_deploys_read_as_theirs():
     with tempfile.TemporaryDirectory() as d:
         spot = tile_in_view((9, 8), ARENA)
         write_painted(d, VAL, [], frames=60, paint=[((*spot, 0.05, 0.05), RED)])  # their red clock at the spot
-        theirs = FakeUnits([Unit("Knight", 9, 8, False, False, False)])  # on their half, read as theirs
+        theirs = WalkingUnits([Unit("Knight", 9, 8, False, False, False)], after=15)  # on their half, read as theirs
         m = check_theirs(d, theirs, ARENA, FakeDetector(spot, looks=2))  # a clock at the first two looks of the scan
         assert m["n"] == 2 and m["found"] == 1.0 and m["theirs"] == 1.0, m  # one deploy, looked at with the clock gone
+        # (frames 3 + 15 and 3 + 21: the troop walks off its clock from frame 15 on)
         ours = FakeUnits([Unit("Knight", 9, 8, True, False, False)])  # read as ours: the side model is wrong
         assert check_theirs(d, ours, ARENA, FakeDetector(spot, looks=2))["theirs"] == 0.0
     assert passes_sides(0.9, 0.9) and not passes_sides(0.9, 0.5) and not passes_sides(0.5, 0.9)
