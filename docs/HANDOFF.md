@@ -177,9 +177,22 @@ same way, read 0.60 / 0.86 (`models/sides/bluestacks_v3.pt`) and 0.51 / 0.89 (v2
 first one, cut over the clock, learned the clock's colour (0.47 / 0.95). None passes 0.85 on both sides, so the
 settings keep the dataset's (`docs/superpowers/plans/2026-09-30-their-troops.md` Task 4).
 
-**The final goal (user, 2026-09-30): the bot beats a human Clash Royale player, in a friendly match.** The bar is a
-human, not the private server's AI: humans punish a leak, attack when the bot is low, and see a brain that never
-spends on spells or a tank killer. Weigh the work below by what a human would exploit.
+**The final goal (user, 2026-09-30): the bot beats a human Clash Royale player, in a friendly match.** The
+opponents on the user's custom server are already real players (the user's bot-testing community, playing the bot
+to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is against humans. Humans punish a
+leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
+below by what a human would exploit.
+
+**2026-09-30, 08:34-09:26: 5 matches each for the guarded brain and the learned brain with the new eyes (run by
+Claude, `data/bot_matches/run_morning_0930.log`, `run_learned_0930.log`).** `guarded-giant-v2` 3-2 (L W L W W),
+`learned-giant` 3-2 (L L W W W; 12-6 all time, 67%); the day 6-4. The guarded brain plays the Mini P.E.K.K.A in
+about 11% of its plays and a spell in 22% (`learned-giant`: 2-3%); the Giant still rarely (3-7%). One loss was a
+3-crown in under a minute to "pushingp", a high-level opponent who sent "Good game!". The menu's Battle button
+carries a "Daily Bonus" label on each day's first matches, so the menu read as an unknown screen: a second menu
+template (`bot/templates/battle_bonus.png`, commit 8b39076). **The live count of their deploys holds:** against
+the red clock runs of all 10 recordings (5+ frames red on one spot; scratchpad `count_check.py`,
+`runs/elixir/count_check_0930.log`) it counted 234 for 229, exact in 7 of the 10 matches. The count ended at 10 in
+6 of them: the opponent holding elixir, or cards dearer than the 3.5 it takes off (it cannot name their cards).
 
 **2026-09-30, 00:00-01:00 (overnight, the user asleep): the opponent's elixir, and what the play logs say about the
 brains.** `bot/elixir.py` (commit a92b864): `OpponentElixir` estimates what they hold from their plays (5 at the
@@ -197,7 +210,7 @@ recorded matches through the live eyes (scratchpad `live_count.py`, `runs/elixir
 deploys of theirs against our 35 and 22 plays; 16 is what the second match holds, counted by hand from its clock
 boxes. Our own blue clock reads red on its first frame and on its pulse a second later, so a clock's side is the
 majority of its looks: counted look by look, those flashes made 38 and 58 "deploys" and held the count near 0. The
-count now runs 5 -> 5.5 (1:00) -> 8.7 (2:00) -> 9.8 on the second match (the AI sits near full); the truth would
+count now runs 5 -> 5.5 (1:00) -> 8.7 (2:00) -> 9.8 on the second match (the opponent sits near full); the truth would
 need a replay with their bar on screen. No brain uses it yet: `docs/superpowers/plans/2026-09-30-opponent-elixir.md`
 Task 4 lists the candidates (hold the Giant opening while they sit at 9+, go when they are at 3 or less, counter-push
 only after a won trade, one more scalar for the net); the choice needs live matches. The research note
