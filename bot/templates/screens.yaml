@@ -2,5 +2,7 @@
 # kind: menu = the main menu's Battle button (tapped only while matches are left); button = tapped to move on.
 # Any screen without one of these is never tapped.
 battle: {file: battle.png, kind: menu}
+battle_bonus: {file: battle_bonus.png, kind: menu}  # the Battle button with its Daily Bonus label, each day's first
+# matches until the bonus is claimed (cut from data/bot_matches/unknown/20260930_083423.png)
 ok_result: {file: ok_result.png, kind: button}
 ok_road: {file: ok_road.png, kind: button}
