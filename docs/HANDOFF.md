@@ -86,8 +86,9 @@ the player saw, which card, which tile), then a model trains on them.
 - **Spells only where they kill** (rules and guarded, since 2026-09-30 15:20; results under `giant-v3`): with the
   unit detector's names a spell needs 3 (Arrows) or 2 (Fireball) enemy troops it kills under it where they will be
   (1.5 tiles on toward our tower), and the net never sees a spell without such a target. Details below (13:30).
-- **A troop for every push, their deck as it shows** (branch `lane-defence`, on top of `scorecard`; **not merged,
-  not yet played live**; results under `giant-v4`): under attack, a lane without a troop of ours sent there in the
+- **A troop for every push, their deck as it shows** (branch `lane-defence`, on top of `scorecard`; **not merged**;
+  results under `giant-v4`; its A/B 6-4 against today's rules' 5-5, the first tower lost by 60 s in 2 of 10
+  against 6 of 10, median 84 s against 26 s): under attack, a lane without a troop of ours sent there in the
   last 6 s gets one (the net's, if it plays one there, else the rules' defender in front of the push); an air group
   gets a defender that hits air; each deploy of theirs is named by the troop on its red clock (`State.their_cards`),
   and their Hog Rider gets the Mini P.E.K.K.A. `python -m bot.scorecard` scores each brain beyond its win rate.
@@ -200,17 +201,19 @@ leak, attack when the bot is low, and see a brain that never spends on spells or
 below by what a human would exploit.
 
 **2026-09-30, 15:30-18:00: the scorecard, the first minute of a loss, a troop for every push, their deck as it
-shows (branches `scorecard`: 2beed03, 639db11; `lane-defence` on top of it: 361bb33, 59acda9; the user's "do them
-all"; not merged, not played live: BlueStacks was closed).** **The scorecard** (`python -m bot.scorecard [--since]`,
+shows (branches `scorecard`: 2beed03; `lane-defence` on top of it: 639db11, 361bb33, 59acda9, 2ec53fd, and after the
+review 00bab13, 6e0ff82, 5a0cf2b, 74ec649; the user's "do them all"; not merged).** **The scorecard** (`python -m bot.scorecard [--since]`,
 `bot/scorecard.py`): per deck label, beyond W-L, our first princess tower lost (in how many, the median second, how
 many by 60 s), theirs taken, our defensive spells a match and what is under them 0.3 s before they land, the battle
 at full elixir, and the seconds from a push reaching our half to the first troop sent to its lane (a spell or our
 Giant doesn't count), with the share of pushes that got none; each clip is read once (~10 s) and kept in
 `runs/scorecard/`. The day, first version (`runs/review/scorecard_0930.log`): first tower lost at a median 42 s
 (guarded-v2), 58 s (guarded-v2-finish), 71 s (v3), 40 s (learned); by 60 s in 6/15, 12/30, 4/10, 8/15; elixir at
-full 0-2% of the battle in every brain (no leak); the net alone casts 0.1 defensive spells a match. With the answer
-counted as a troop in the push's lane (`scorecard2_0930.log`, the version kept): a median 3.9 s (guarded-v2), 3.5 s
-(v2-finish), 2.7 s (v3), 3.0 s (learned), and 50%, 48%, 49%, 42% of pushes got no troop in their lane at all.
+full 0-2% of the battle in every brain (no leak); the net alone casts 0.1 defensive spells a match. The version kept
+(3, `scorecard3_0930.log`: pushes lane by lane, a troop sent to the lane up to 6 s before counts): 28-30% of pushes
+got no troop in their lane in every brain of the day (guarded-v2 30%, v2-finish 28%, v3 28% over its 20, learned
+29%; the punish rule 33-48%), v4 8%; the median answer is 0 s in all (most answered pushes had one sent already), so
+`unans` is the column to read.
 **The first minute** (`runs/review/opening_0930.jsonl`, `opening_report_0930.log`: every match's first 75 s again
 through the eyes): of the 25 losses whose first tower fell by 75 s, 12 had no troop of ours in that lane for the whole
 push (13 s on average), 13 met it with a spell first, 6 sent troops to the other lane meanwhile (the net likes (8, 22),
@@ -234,8 +237,22 @@ swarms" needed nothing: since 15:20 no spell goes without troops it kills under 
 first 75 s, of 85 matches): Goblins 65, Knight 59, Giant 59, Mini P.E.K.K.A 51, Spear Goblins 50, Skeletons 45, Ice
 Golem 40, Bomber 39, Minions 39, Barbarians 34, Archers 31, Goblin Cage 29, Musketeer 28, Hog Rider 24. **Not built:**
 our towers' HP (it would give HP lost in the first minute, finer than fell or not): the enemy digit templates read
-ours only partly (a full 1750 unread, 636 as 535); it needs digits labelled from our bar. **Next:** the live A/B, v4
-against v3 in alternating blocks of 5 (the control from a worktree at `main`), judged on the scorecard as much as W-L.
+ours only partly (a full 1750 unread, 636 as 535); it needs digits labelled from our bar. **The review** (a fresh
+Opus pass over the branch) found, fixed test-first: a named Hog Rider marked a tank took the Giant's rule and waited
+for the Mini P.E.K.K.A's elixir inside the rules' 4 s gap, the lane rule never ran, and its lane stayed a tank's for
+6 s (now: the Mini P.E.K.K.A when it can go, else met like any troop); a push at y >= 29 put the defender on row 31,
+where the game refused all 292 of our taps (now `placeable`: never the last row nor our king tower); the net took its
+own card left in hand, when the lane rule (or Hybrid) played another, for a refused tile and masked it all battle
+(`LearnedBrain.overruled`); the scorecard merged a push in the other lane within 3 s into the first and never counted
+a troop sent before the push began (now lane by lane, from 6 s before, as the rule counts; version 3). **The A/B**
+(`data/bot_matches/run_lane_0930.log`, 16:32-17:40, blocks of 5, the control from a worktree at `main`;
+`runs/review/scorecard_ab_lane_0930.log`): v4 6-4, v3 5-5 (v4's first 2 matches ran before the review's fixes, both
+won, left out). The first tower lost in 8 of 10 each, but at 23, 49, 63, 74, 95, 104, 114, 146 s against 22, 24, 26,
+26, 27, 36, 80, 108 s: by 60 s in 2 against 6, median 84 s against 26 s. Pushes with no troop in their lane 9%
+against 29%, the slowest answer 6.2 s against 14.7 s. v4 threw 2.1 defensive spells a match against 4.4, and they
+caught less: 0.33 troops they kill under each against 0.70, nothing in 76% against 57% (our troops meet the push
+first: the spell lands on troops already fighting, or dead). **Next:** a spell only on troops not already fighting
+ours; merge `lane-defence` (the user's call).
 
 **2026-09-30, 13:30-15:20: what loses matches, the overtime tiebreak, spells only where they kill (commits 305497e,
 15445e3, 3d0316a, 743821d; the user's "do them all").** `--brain guarded` is the default. **The review**
