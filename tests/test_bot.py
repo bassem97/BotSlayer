@@ -457,7 +457,8 @@ def test_the_loop_counts_their_deploys_from_the_clocks_and_tells_the_brain():
         loop.step()
         clock.t += 1.0
     assert len(loop.their.count.plays) == 1, loop.their.count.plays  # theirs once (two frames), ours not at all
-    assert seen[0] == 5.0 and seen[2] > 5.0 and seen[3] < 3.0 and seen[5] > seen[3], seen  # 5, regenerating, theirs
+    assert seen[0] == 5.0 and seen[3] > 5.0 and seen[4] < 3.0 and seen[5] > seen[4], seen  # 5, regenerating, theirs
+    # (taken on their clock's second frame: a clock's side is sure once it has shown 0.35 s)
 
 
 def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():

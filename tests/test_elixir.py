@@ -61,19 +61,20 @@ def test_what_they_spent_since_a_moment_gives_the_trade_of_an_exchange():
 def test_their_deploys_are_the_clocks_that_are_not_ours_counted_once_each():
     d = TheirDeploys(OpponentElixir(COSTS))
     d.new_battle(0.0)
-    assert d.look(1.0, [(9, 8)]) == 1 and abs(d.count.elixir - (5 + RATE - UNKNOWN)) < 1e-9  # a clock on their half
-    assert d.look(1.4, [(9, 8)]) == 0 and d.look(1.8, [(10, 8)]) == 0  # the same clock, still showing
-    assert d.look(4.5, [(9, 8)]) == 1  # gone and back: a new deploy there
+    assert d.look(1.0, [(9, 8)]) == 0  # a clock on their half: sure once it has shown 0.35 s
+    assert d.look(1.4, [(9, 8)]) == 1 and abs(d.count.elixir - (5 + 1.4 * RATE - UNKNOWN)) < 1e-9
+    assert d.look(1.8, [(10, 8)]) == 0  # the same clock, still showing
+    assert d.look(4.5, [(9, 8)]) + d.look(4.9, [(9, 8)]) == 1  # gone and back: a new deploy there
     d.our_play(10.0, (3, 17))
-    assert d.look(11.5, [(4, 18)]) == 0  # our own clock, a tile from where we tapped, 1.5 s after
-    assert d.look(11.5, [(4, 18), (14, 5)]) == 1  # theirs across the arena in the same frame
-    assert d.look(15.0, [(4, 18)]) == 1  # 5 s after our tap: our clock is long gone, this one is theirs
+    assert d.look(11.5, [(4, 18)]) + d.look(11.9, [(4, 18)]) == 0  # our own clock, a tile from where we tapped
+    assert d.look(12.0, [(4, 18), (14, 5)]) + d.look(12.4, [(4, 18), (14, 5)]) == 1  # theirs across the arena
+    assert d.look(15.0, [(4, 18)]) + d.look(15.4, [(4, 18)]) == 1  # 5 s after our tap: our clock is long gone
     d.new_battle(100.0)
-    assert d.count.elixir == 5.0 and d.look(100.5, [(9, 8)]) == 1
+    assert d.count.elixir == 5.0 and d.look(100.5, [(9, 8)]) + d.look(100.9, [(9, 8)]) == 1
     d.new_battle(200.0)
     d.our_play(200.0, (3, 17))
-    assert d.look(201.5, [(4, 18, True)]) == 1  # a red clock next to our tap: theirs, they deployed on us
-    assert d.look(210.0, [(4, 18, False)]) == 0  # a blue clock: ours, whoever tapped
+    assert d.look(201.5, [(4, 18, True)]) + d.look(201.9, [(4, 18, True)]) == 1  # red next to our tap: theirs
+    assert d.look(210.0, [(4, 18, False)]) + d.look(210.4, [(4, 18, False)]) == 0  # a blue clock: ours, whoever tapped
 
 
 def test_a_clock_is_one_play_while_it_shows_and_a_clock_beside_it_or_after_it_is_another():
@@ -93,6 +94,17 @@ def test_a_clock_is_one_play_while_it_shows_and_a_clock_beside_it_or_after_it_is
     assert plays(tank, ((3, 11), 3.5, 5.0, ())) == 2  # the support a tile behind, a second after the tank's clock
     assert plays(tank, ((3, 11), 1.5, 3.0, ())) == 2  # the support beside the tank's clock, both showing
     assert plays(tank, ((3, 10), 2.5, 4.0, ()), ((3, 12), 4.0, 5.5, ()), ((3, 10), 5.5, 7.0, ())) == 4  # a lane push
+
+
+def test_our_clock_flashing_red_on_its_first_frame_and_its_pulse_stays_ours():
+    # bot_20260929_212335, every frame: our blue clock reads red on its first frame (one or two) and on its pulse a
+    # second later, the box half as big again; their clocks read red on every frame
+    d = TheirDeploys(OpponentElixir(COSTS))
+    d.new_battle(0.0)
+    n = 0
+    for i in range(10, 30):  # our clock at (8, 23) from 1.0 s, theirs at (4, 15) from 1.2 s
+        n += d.look(i / 10, [(8, 23, i in (10, 11, 20))] + ([(4, 15, True)] if i >= 12 else []))
+    assert n == 1, n  # theirs, never our flashing clock
 
 
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():

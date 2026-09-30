@@ -61,15 +61,16 @@ class OpponentElixir:
 class TheirDeploys:
     """Their plays from the deploy clocks the eyes see (State.clocks: (x, y) tiles, with a third value when the
     eyes read the clock's colour: their clock is red, ours blue). Every deploy, ours or theirs, shows a clock over
-    the spot for about 1.5 s. Without the colour, a clock is ours when we tapped within NEAR tiles of it in the last
-    OURS_FOR seconds. A clock of theirs is one play while it shows: seen again within SAME tiles of where it was,
+    the spot for about 1.5 s. A clock is followed while it shows: seen again within SAME tiles of where it was,
     within SAME_FOR seconds or on one of the last two looks less than SHOWS ago (missed looks, a slow loop, a tile of
-    jitter), it is the same one; a clock beside it (each clock is matched once) or on its spot after it went is
-    another card, a tank's support.
-    The card is not read: the count takes the decks' average."""
+    jitter), it is the same one; a clock beside it (each is matched once) or on its spot after it went is another
+    card, a tank's support. Its side is what most of its looks say once it has shown SURE_FOR seconds: our blue
+    clock reads red on its first frame and on its pulse a second later. Without the colour, a look says ours when
+    we tapped within NEAR tiles of it in the last OURS_FOR seconds. The card is not read: the count takes the
+    decks' average."""
 
     OURS_FOR, NEAR = 4.5, 2
-    SAME_FOR, SAME, SHOWS = 0.6, 1, 1.5  # s, tiles, s: a clock shows about 1.5 s
+    SAME_FOR, SAME, SHOWS, SURE_FOR = 0.6, 1, 1.5, 0.35  # s, tiles, s, s (the 5th look at 10 a second)
 
     def __init__(self, count):
         self.count = count
@@ -77,33 +78,36 @@ class TheirDeploys:
 
     def new_battle(self, t=0.0):
         self.count.new_battle(t)
-        self.ours, self.seen, self.looks = [], [], 0  # (t, x, y): our taps; (t, look, x, y): their clocks showing
+        self.ours, self.seen, self.looks = [], [], 0  # (t, x, y): our taps; the clocks showing, as dicts
 
     def our_play(self, t, tile):
         self.ours.append((t, *tile))
 
     def look(self, t, clocks):
-        """The clocks on this frame -> how many new deploys of theirs they show; the count takes each, and what the
-        game gave back since the last look."""
+        """The clocks on this frame -> how many deploys of theirs this look made sure of; the count takes each, and
+        what the game gave back since the last look."""
         self.count.update(t)
         self.looks += 1
-        now = set()
+        now = {}
         for x, y, *colour in clocks:
-            theirs = colour[0] if colour else None
-            if theirs is False or (theirs is None and any(
-                    t - pt <= self.OURS_FOR and abs(x - px) <= self.NEAR and abs(y - py) <= self.NEAR
-                    for pt, px, py in self.ours)):
-                continue
-            now.add((x, y))
-        showing = [s for s in self.seen
-                   if t - s[0] <= self.SAME_FOR or (self.looks - s[1] <= 2 and t - s[0] <= self.SHOWS)]
-        new = 0
-        for x, y in sorted(now):
-            near = [s for s in showing if max(abs(x - s[2]), abs(y - s[3])) <= self.SAME]
-            if near:  # the same clock: the nearest one showing
-                showing.remove(min(near, key=lambda s: abs(x - s[2]) + abs(y - s[3])))
-            else:
+            red = colour[0] if colour else not any(
+                t - pt <= self.OURS_FOR and abs(x - px) <= self.NEAR and abs(y - py) <= self.NEAR
+                for pt, px, py in self.ours)
+            now[x, y] = now.get((x, y), False) or red
+        showing = [c for c in self.seen
+                   if t - c["t"] <= self.SAME_FOR or (self.looks - c["look"] <= 2 and t - c["t"] <= self.SHOWS)]
+        off = lambda xy, c: max(abs(xy[0] - c["x"]), abs(xy[1] - c["y"]))  # noqa: E731
+        seen, new = [], 0
+        for (x, y), red in sorted(now.items(), key=lambda kv: min((off(kv[0], c) for c in showing), default=99)):
+            near = [c for c in showing if off((x, y), c) <= self.SAME]
+            c = min(near, key=lambda c: off((x, y), c)) if near else {"first": t, "n": 0, "red": 0, "counted": False}
+            if near:  # the same clock: the nearest one showing, exact spots first
+                showing.remove(c)
+            c.update(t=t, look=self.looks, x=x, y=y, n=c["n"] + 1, red=c["red"] + red)
+            if not c["counted"] and t - c["first"] >= self.SURE_FOR and 2 * c["red"] > c["n"]:
+                c["counted"] = True
                 self.count.played(t, None)
                 new += 1
-        self.seen = [(t, self.looks, x, y) for x, y in now] + showing
+            seen.append(c)
+        self.seen = seen + showing
         return new
