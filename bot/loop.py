@@ -116,13 +116,19 @@ class Overlay:
         cv2.imshow("bot - watch mode, no taps", self.draw(frame, state, play))
         cv2.waitKey(1)
 
+    def lines(self, state):
+        """The text at the top: what the bot reads, then their elixir on a line of its own (a hand of long names fills
+        the first), `~`: counted from their clocks, an estimate."""
+        if state.screen != "battle":
+            return [f"{state.screen} {state.name or ''}"[:80]]
+        return [f"{state.hand} next {state.next_card} elixir {state.elixir}"[:80], f"theirs ~{state.their_elixir}"]
+
     def draw(self, frame, state, play):
         """-> the 540x960 image shown."""
         self.last = play or self.last
         img = cv2.resize(frame, (540, 960))
-        text = (f"{state.hand} next {state.next_card} elixir {state.elixir} theirs<={state.their_elixir}"
-                if state.screen == "battle" else f"{state.screen} {state.name or ''}")
-        cv2.putText(img, text[:80], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1, cv2.LINE_AA)
+        for i, line in enumerate(self.lines(state)):
+            cv2.putText(img, line, (6, 18 + 16 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 255), 1, cv2.LINE_AA)
         if state.screen == "battle":
             for u in state.units:
                 x, y = self.hands.tile_norm((u.x, u.y))

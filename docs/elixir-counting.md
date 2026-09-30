@@ -127,8 +127,9 @@ they punish a leak, they attack when the bot is low, they see a bot that never s
 - `update(t)`: add the regeneration for the phase since the last update, cap at 10 (and note when the cap was
   hit: a leak, so the count is exact again at 10).
 - `played(t, card)`: subtract the card's cost (an unknown card: the deck's average, 3.5 when nothing is known; an
-  ability 1-3). A play the eyes missed leaves the count too high, so the estimate is a **ceiling**: what they
-  have at most. That's the safe side for "can they answer this?".
+  ability 1-3). A play the eyes missed leaves the count too high; a card cheaper than the 3.5 average, or a
+  clock misread as theirs, leaves it too low. So it is an **estimate**, not a bound (the first version called it a
+  ceiling; the review of 2026-09-30 showed the cheap-deck side: a human's cycle deck averages under 3.5).
 - `advantage(ours)`: ours minus the estimate; `they_are_low = estimate <= 3`, `they_are_full = estimate >= 9`.
 
 Where the rules would use it: a Giant at the bridge when they are low and we have 6+ (they can't answer for

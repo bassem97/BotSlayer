@@ -1,7 +1,7 @@
 """The opponent's elixir, counted from their plays (docs/elixir-counting.md). Their bar is hidden in a live 1v1,
 so the count starts where the game does, 5 elixir, adds what the game gives back (1 every 2.8 s, twice that from
-2:00, three times from 4:00, never past 10) and takes off each card they play. A play the eyes miss leaves the
-count too high, so it is a ceiling: what they hold at most, the safe side for "can they answer this?"."""
+2:00, three times from 4:00, never past 10) and takes off each card they play. An estimate, not a bound: a play the
+eyes miss leaves it too high; a card cheaper than the UNKNOWN average, or a clock misread as theirs, too low."""
 START, CAP = 5.0, 10.0
 RATE = 1 / 2.8  # elixir a second in regular time
 PHASES = ((240.0, 3), (120.0, 2), (0.0, 1))  # from this battle second on, the rate is this many times RATE
@@ -37,7 +37,7 @@ class OpponentElixir:
         self.elixir = max(0.0, self.elixir - cost)
 
     def advantage(self, ours):
-        """What we hold (`ours`, read from our bar) over what they hold at most."""
+        """What we hold (`ours`, read from our bar) over what they are counted to hold."""
         return ours - self.elixir
 
     def spent_since(self, t):

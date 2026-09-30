@@ -171,14 +171,16 @@ human, not the private server's AI: humans punish a leak, attack when the bot is
 spends on spells or a tank killer. Weigh the work below by what a human would exploit.
 
 **2026-09-30, 00:00-01:00 (overnight, the user asleep): the opponent's elixir, and what the play logs say about the
-brains.** `bot/elixir.py` (commit a92b864): `OpponentElixir` counts what they hold at most from their plays (5 at the
-start, 1 every 2.8 s, twice from 2:00, three times from 4:00, never past 10, minus each play; a missed play leaves it
-high, so it is a ceiling) and keeps their spending for the trade of an exchange (`trade(t, ours)`: their spend since
-`t` minus ours, the user's "I spend 3, they spend 4, my troop wins: I am ahead"). Their plays come from the deploy
-clocks the live eyes already see on every frame (`UnitEyes.clocks`, `State.clocks`): `TheirDeploys` takes any clock
-not within 2 tiles of one of our own taps of the last 4.5 s, once while it shows; the loop feeds it every frame, puts
-the count on the state (`State.their_elixir`), logs it with every play (`theirs` in the play log) and `--watch` shows
-`theirs<=`. Checked on IL_Replay, where both sides' plays are known (`recording/elixir_replay.py`, 300 matches, 22,377
+brains.** `bot/elixir.py` (commit a92b864): `OpponentElixir` estimates what they hold from their plays (5 at the
+start, 1 every 2.8 s, twice from 2:00, three times from 4:00, never past 10, minus each play, 3.5 for a card it does
+not name: a missed play leaves it high, a cheap deck low) and keeps their spending for the trade of an exchange
+(`trade(t, ours)`: their spend since `t` minus ours, the user's "I spend 3, they spend 4, my troop wins: I am
+ahead"). Their plays come from the deploy clocks the live eyes already see on every frame (`UnitEyes.clocks`,
+`State.clocks`): a red clock is theirs, a blue one ours (without the colour: not within 2 tiles of one of our taps of
+the last 4.5 s); `TheirDeploys` counts each once while it shows, matched once within a tile, so a support card beside
+or behind their tank is a play of its own (the review's I3, commit b9a8c35); the loop feeds it every frame, puts the
+count on the state (`State.their_elixir`), logs it with every play (`theirs` in the play log) and `--watch` shows it
+on a line of its own, `theirs ~`. Checked on IL_Replay, where both sides' plays are known (`recording/elixir_replay.py`, 300 matches, 22,377
 plays): 94.7% of plays affordable by the count strictly, 98.8% within one elixir. Run offline on two recorded matches
 through the live eyes: 28 and 15 deploys of theirs against our 35 and 22 plays, the count 5 -> 0 -> 9.8 over a match;
 the truth would need a replay with their bar on screen. No brain uses it yet: `docs/superpowers/plans/2026-09-30-opponent-elixir.md`

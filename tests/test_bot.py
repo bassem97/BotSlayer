@@ -251,6 +251,13 @@ def test_watch_overlay_draws_units_and_threats():
     assert theirs[my - 24:my + 24, mx - 24:mx + 24].sum() > 60, "the Minions dot and the threat ring"
 
 
+def test_watch_shows_their_elixir_on_a_line_of_its_own_as_an_estimate():
+    hand = ["Mini P.E.K.K.A (Evo)", "Barbarian Barrel", "Goblin Gang", "Inferno Tower"]  # the longest names
+    state = State("battle", hand=hand, next_card="Ice Spirit", elixir=7.0, their_elixir=6.25)
+    lines = Overlay(None).lines(state)
+    assert lines[-1] == "theirs ~6.25" and all(len(line) <= 80 for line in lines), lines  # counted, not a bound
+
+
 def test_log_bait_never_logs_an_air_swarm():
     hand = ["Knight", "Inferno Tower", "The Log", "Princess"]
     p = LogBaitBrain(CARDS).decide(battle(hand, 6.0, [Threat(13, 20, 4, False, air=True)]), 0.0)

@@ -14,13 +14,15 @@
 
 - Lines at most 120 characters; comments and docstrings in plain words, like the rest of the repo.
 - No new dependency.
-- The count is a ceiling: never let a brain treat it as exact when deciding to spend everything.
+- The count is an estimate (a missed play leaves it high, a card cheaper than 3.5 low; "a ceiling" until the final
+  review): never let a brain treat it as exact when deciding to spend everything.
 - Commits carry no AI attribution.
 
 ## Review Focus
 
 - A clock of ours the loop did not tap itself (`--watch` mode never taps: every clock is theirs then; a human playing the bot's account by hand: their taps are unknown to the loop and would count as the opponent's). The watch window shows the count, so a person sees it drift; noted in the README.
-- Two clocks of theirs within 2 tiles inside 2 s (a support card behind a tank): counted once. The count is a ceiling either way; noted in the docstring.
+- Two clocks of theirs within 2 tiles inside 2 s (a support card behind a tank): counted once. The count is a ceiling either way; noted in the docstring. (Final review I3: they were merged, and
+  chained; since commit b9a8c35 each clock is matched once within a tile, so the support counts as its own play.)
 - A deploy of theirs the detector never boxed as a clock: missed, the count stays high (the ceiling).
 - Overtime: the count's phases are battle seconds from the loop's battle start; a battle that starts late in the loop's eyes (the first battle frame missed) shifts them. The loop's battle start is the first battle frame it reads, within a second of "FIGHT!".
 - A card cost missing from `data/cards/_reference/cards.json` (a new card): `recording/elixir_replay.py` carries the 13 derived costs; the live count takes the decks' average for a play it cannot name anyway.

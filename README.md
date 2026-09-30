@@ -29,7 +29,9 @@ opponent's); `unknown` (a draw, or the screen was missed) is left out of the rat
 
 Battles are saved to `data/bot_matches/`, each with the plays the bot made next to it (`bot_<time>.jsonl`: frame,
 time, slot, card, tile, elixir, and `theirs`: the opponent's elixir as the bot counts it from their deploy clocks,
-a ceiling; their clock is red and ours blue, so `--watch` and a hand-played match count right too; `--watch` shows it as `theirs<=`). Unknown screens between matches are never tapped: tap through them yourself when it
+an estimate: high when it missed a play, low when their cards cost less than 3.5 on average; their clock is red and
+ours blue, so `--watch` and a hand-played match count right too; `--watch` shows it on a line of its own,
+`theirs ~`). Unknown screens between matches are never tapped: tap through them yourself when it
 asks; their screenshots land in `data/bot_matches/unknown/` to be added to `bot/templates/screens.yaml`. Closing
 BlueStacks stops the run.
 
