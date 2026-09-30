@@ -63,6 +63,7 @@ class State:
     clocks: list = field(default_factory=list)  # deploy clocks seen: (x, y, theirs: red), ~1.5 s each
     their_elixir: float | None = None  # what they hold, an estimate from their plays (bot.elixir); the loop sets it
     their_cards: dict = field(default_factory=dict)  # {card: their deploys named so} this battle; the loop sets it
+    our_cards: dict = field(default_factory=dict)  # {card: when we last played it} this battle; the loop sets it
     towers: dict = field(default_factory=dict)  # in a battle: {tower: "up" | "destroyed" | "unknown"}
     tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
     tower_hit: dict = field(default_factory=dict)  # {enemy tower: when its trusted HP last went down}

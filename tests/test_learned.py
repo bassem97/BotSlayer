@@ -259,18 +259,17 @@ def test_guarded_hides_a_spell_with_nothing_to_kill_from_the_net_and_aims_the_on
 
 
 
-def test_guarded_hides_spells_when_the_detector_saw_nothing_they_kill_or_only_troops_like_ours():
+def test_guarded_hides_spells_when_the_detector_saw_nothing_they_kill_or_troops_like_ours_about():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     net = NetSpells()
     Guarded(RuleBrain(CARDS), net).decide(State("battle", hand=hand, elixir=6.0, named=True), 1.0)
     assert "Arrows" not in net.hands[-1]  # the detector looked and saw no one: no target
-    minions = State("battle", hand=hand, elixir=6.0,
+    minions = State("battle", hand=hand, elixir=6.0, our_cards={"Minions": 0.0},
                     units=[Unit("Minions", 14 + i % 2, 22, False, True, False) for i in range(3)])
     Guarded(RuleBrain(CARDS), net).decide(minions, 1.0)
-    assert "Arrows" not in net.hands[-1]  # "their" Minions, never seen deployed by them: ours, likely
-    minions.their_cards = {"Minions": 1}
-    p = Guarded(RuleBrain(CARDS), net).decide(minions, 1.0)
-    assert hand[p.slot] == "Arrows" and p.tile[0] >= 13, p  # theirs: the spell, on them
+    assert "Arrows" not in net.hands[-1]  # "their" Minions a second after ours went down: ours, likely
+    p = Guarded(RuleBrain(CARDS), net).decide(minions, 21.0)
+    assert hand[p.slot] == "Arrows" and p.tile[0] >= 13, p  # ours 21 s ago, gone by now: theirs, the spell on them
 
 def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
@@ -422,35 +421,51 @@ def test_guarded_sends_a_troop_after_its_spell_on_a_push():
     assert brain.decide(swarm, 1.0) == Play(0, (4, 24))  # a spell doesn't hold the lane: a troop follows it
 
 
+
 def test_guarded_counter_pushes_with_the_giant_once_a_push_it_met_is_beaten():
     """A push of theirs met by a troop of ours, then gone: the Giant at that lane's bridge, in front of the defenders
     left standing, while they are short of elixir (the punish rule, without our lane rule's defence, went 5-10)."""
     hand = ["Knight", "Giant", "Arrows", "Minions"]
     push = State("battle", hand=hand, elixir=9.0, threats=[(4, 20, 2, False, False)])
-    quiet = State("battle", hand=hand, elixir=9.0)
+    quiet = State("battle", hand=hand, elixir=9.0, units=[Unit("Knight", 4, 21, True, False, False)])
     brain = Guarded(RuleBrain(CARDS), NetWaits())
     assert brain.decide(push, 1.0) == Play(0, (4, 22))  # met: the lane's Knight
-    assert brain.decide(push, 3.0) is None  # still fighting
-    assert brain.decide(quiet, 3.5) is None  # gone for half a second: a missed look, perhaps
-    assert brain.decide(quiet, 4.5) == Play(1, (3, 18))  # beaten: the Giant at the left bridge
-    assert brain.decide(quiet, 6.0) is None  # once a push
+    assert brain.decide(quiet, 2.0) is None  # the first look after our play's cooldown: one missed frame, perhaps
+    assert brain.decide(push, 2.1) is None  # still fighting
+    assert brain.decide(quiet, 3.0) is None  # gone a moment
+    assert brain.decide(quiet, 4.0) == Play(1, (3, 18))  # gone 1 s: beaten; the Giant at the left bridge
+    assert brain.decide(quiet, 5.0) is None  # once a push
     brain = Guarded(RuleBrain(CARDS), NetWaits())
     brain.decide(push, 1.0)
-    assert brain.decide(quiet, 9.0) is None  # 6 s after it went: too late, they have their elixir back
+    brain.decide(quiet, 7.0)
+    assert brain.decide(quiet, 8.0) is None  # 7 s after it went: too late, they have their elixir back
 
 
-def test_guarded_counter_pushes_only_when_it_met_the_push_and_can_afford_it():
+def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_the_elixir():
     hand = ["Knight", "Giant", "Arrows", "Minions"]
-    quiet = State("battle", hand=hand, elixir=9.0)
+    ours = [Unit("Knight", 4, 21, True, False, False)]
+    push = State("battle", hand=hand, elixir=9.0, threats=[(4, 20, 2, False, False)])
+    quiet = State("battle", hand=hand, elixir=9.0, units=ours)
+
+    def after(brain, state):  # the push met at 1 s (or not), gone from 3 s: what goes at 4 s
+        brain.decide(state, 3.0)
+        return brain.decide(state, 4.0)
+
     unmet = Guarded(RuleBrain(CARDS), NetWaits())
-    unmet.held[0] = 0.0  # a troop 6 s before: not this push's
     unmet.decide(State("battle", hand=["Arrows", "Fireball", "Giant", None], elixir=9.0,
-                       threats=[(4, 20, 2, False, False)]), 6.5)  # no troop for it in hand
-    assert unmet.decide(quiet, 8.0) is None  # beaten by the tower alone: nothing of ours to push with
-    for state in (State("battle", hand=hand, elixir=6.0), State("battle", hand=hand, elixir=9.0, their_elixir=8.0)):
+                       threats=[(4, 20, 2, False, False)]), 1.0)  # the rules' Fireball: no troop for it in hand
+    assert after(unmet, quiet) is None  # met by a spell only
+    for state in (State("battle", hand=hand, elixir=9.0),  # none of ours left on our half: the Giant would go alone
+                  State("battle", hand=hand, elixir=6.0, units=ours),  # the Giant, and nothing behind it
+                  State("battle", hand=hand, elixir=9.0, their_elixir=8.0, units=ours)):  # they hold 8
         brain = Guarded(RuleBrain(CARDS), NetWaits())
-        brain.decide(State("battle", hand=hand, elixir=9.0, threats=[(4, 20, 2, False, False)]), 1.0)
-        assert brain.decide(state, 3.0) is None, state  # 6 elixir: the Giant and nothing behind; or they hold 8
+        brain.decide(push, 1.0)
+        assert after(brain, state) is None, state
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    brain.decide(push, 1.0)
+    brain.decide(quiet, 3.0)
+    brain.held[0] = 3.5  # a troop of ours sent there after the push went: it was met all the same
+    assert brain.decide(quiet, 4.0) == Play(1, (3, 18))
 
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:

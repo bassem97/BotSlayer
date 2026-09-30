@@ -165,6 +165,7 @@ class Loop:
         self.progress, self.stuck_warned = None, False  # last tap or battle frame; the STUCK warning given
         self.results, self.result_due, self.run_results, self.deck = results and Path(results), False, [], deck
         self.their = TheirDeploys(OpponentElixir(load_cards()))  # their elixir, counted from their deploy clocks
+        self.ours = {}  # card -> when we last played it, this battle
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -181,7 +182,7 @@ class Loop:
             if not self.in_battle:
                 if self.result_due:  # the result screen was never seen
                     self._result("unknown", None)
-                self.in_battle, self.battle_start, self.pressed = True, now, None
+                self.in_battle, self.battle_start, self.pressed, self.ours = True, now, None, {}
                 if hasattr(self.eyes, "new_battle"):
                     self.eyes.new_battle()  # the towers are read against this battle's start
                 if hasattr(self.brain, "new_battle"):
@@ -191,11 +192,13 @@ class Loop:
             self.last_battle = now
             self.their.look(now, state.clocks, state.units)
             state.their_elixir, state.their_cards = round(self.their.count.elixir, 2), dict(self.their.cards)
+            state.our_cards = dict(self.ours)
             if self.recorder:
                 self.recorder.write(frame)
             if now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now)):
                 self.last_play = now
                 self.their.our_play(now, play.tile)
+                self.ours[state.hand[play.slot]] = now
                 if self.watch:
                     self.say(f"would play slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
                 else:

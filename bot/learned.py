@@ -205,20 +205,22 @@ class Guarded:
     with a spell first, 6 sent troops to the other lane meanwhile (runs/review/opening_report_0930.log)."""
     LANE_HOLD = 6.0  # s a troop of ours sent to a lane holds it (no Giant: it walks past the push to their tower)
     KNOWN = 4  # of their cards named: half their deck, enough to say it has none the tank killer is kept for
-    # The counter-push: a push of theirs met by a troop of ours, gone from our half COUNTER_QUIET to COUNTER_AFTER s,
-    # gets the Giant at that lane's bridge, in front of what is left of our defence, with COUNTER_FROM elixir held and
-    # them counted at COUNTER_THEIRS or less (bot.elixir; not counted: no limit). Once a push; a push is its lane's
-    # enemy troops with no gap of PUSH_GAP s.
+    # The counter-push: a push of theirs met by a troop of ours (sent into it, or there LANE_HOLD s before it came),
+    # gone from our half COUNTER_QUIET s by what this brain saw (the loop asks nothing for 1 s after a play: one missed
+    # frame then is no beaten push) and at most COUNTER_AFTER s, with a troop of ours still on our half in that lane,
+    # gets the Giant at the lane's bridge, with COUNTER_FROM elixir held and them counted at COUNTER_THEIRS or less
+    # (bot.elixir; not counted: no limit). Once a push; a push is its lane's enemy troops with no gap of PUSH_GAP s.
     COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 7.0, 6.0, 3.0
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
         self.held = {}  # lane (0 left, 1 right) -> when a troop of ours last went there, on our half
-        self.pushes = {}  # lane -> [first, last seen, counter-pushed] of their last push there
+        self.pushes = {}  # lane -> [first, last seen, counter-pushed, met] of their last push there
+        self.calm = None  # when this brain first saw our half clear of them, since they were last on it
 
     def new_battle(self, t):
         self.learned.new_battle(t)
-        self.held, self.pushes = {}, {}
+        self.held, self.pushes, self.calm = {}, {}, None
 
     def decide(self, state, t):
         for lane in {int(th[0] >= COLS / 2) for th in state.threats}:
@@ -226,10 +228,14 @@ class Guarded:
             if p and t - p[1] <= self.PUSH_GAP:
                 p[1] = t
             else:
-                self.pushes[lane] = [t, t, False]
+                self.pushes[lane] = [t, t, False, t - self.held.get(lane, float("-inf")) < self.LANE_HOLD]
+        self.calm = None if state.threats else (t if self.calm is None else self.calm)
         play = self._decide(state, t)
         if play and self._holds(state, play):
-            self.held[int(play.tile[0] >= COLS / 2)] = t
+            lane = int(play.tile[0] >= COLS / 2)
+            self.held[lane] = t
+            if (p := self.pushes.get(lane)) and t - p[1] <= self.PUSH_GAP:
+                p[3] = True  # met
         return play
 
     def _decide(self, state, t):
@@ -250,12 +256,14 @@ class Guarded:
         giant = next((i for i, c in enumerate(state.hand) if c and base(c) in self.rules.TANKS), None)
         theirs = getattr(state, "their_elixir", None)
         if (giant is None or (state.elixir or 0) < max(self.COUNTER_FROM, self.rules.cards[base(state.hand[giant])][0])
-                or theirs is not None and theirs > self.COUNTER_THEIRS):
+                or theirs is not None and theirs > self.COUNTER_THEIRS
+                or self.calm is None or t - self.calm < self.COUNTER_QUIET):
             return None
+        standing = {int(u.x >= COLS / 2) for u in getattr(state, "units", None) or ()
+                    if u.ours and not u.tank and u.y >= OWN_FIRST_ROW}  # what is left of our defence
         for lane, p in self.pushes.items():
-            first, last, done = p
-            met = first - self.LANE_HOLD <= self.held.get(lane, float("-inf")) <= last
-            if not done and met and self.COUNTER_QUIET <= t - last <= self.COUNTER_AFTER:
+            _, last, done, met = p
+            if not done and met and lane in standing and t - last <= self.COUNTER_AFTER:
                 p[2] = True
                 return Play(giant, (self.rules.LANES[lane], self.rules.BRIDGE))
         return None
@@ -293,11 +301,11 @@ class Guarded:
         """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops
         anywhere is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
         goes where it catches the most. A frame the detector saw no one on hides them too, and a troop read as
-        theirs but named like a card of our deck counts only once they were seen deploying it (spell_units)."""
+        theirs but named like a card we played in the last 20 s doesn't count (spell_units)."""
         units = getattr(state, "units", None) or []
         if not units and not getattr(state, "named", False):  # no detector: nothing to check a spell against
             return self.learned.decide(state, t)
-        units = spell_units(units, getattr(self.rules, "DECK", ()), getattr(state, "their_cards", None))
+        units = spell_units(units, getattr(state, "our_cards", None), t)
         hand = [None if c and base(c) in SPELL_KILLS and spell_target(base(c), units)[1] < SPELL_NEEDS[base(c)]
                 else c for c in state.hand]
         play = self.learned.decide(replace(state, hand=hand), t)

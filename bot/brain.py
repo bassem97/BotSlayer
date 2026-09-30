@@ -27,6 +27,7 @@ SPELL_RADIUS = {"Arrows": 3.5, "Fireball": 2.5}  # tiles
 SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the spell to be worth its elixir
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
+OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
 KING_TILES = (range(7, 11), range(26, 32))  # our king tower and the wall behind it: no troop lands (lessons.KING)
 
 # A group of enemy troops on our half: tile of its centre, how many, a tank among them, all of them flying. The
@@ -71,11 +72,12 @@ def placeable(x, y):
     return (x, KING_TILES[1].start - 1) if x in KING_TILES[0] and y in KING_TILES[1] else (x, y)
 
 
-def spell_units(units, deck, their_cards):
-    """The units a spell may count: not one read as theirs whose card is in our own `deck` unless they were seen
-    deploying it (their_cards). The side model reads a third of our troops as theirs: 6 of the lane rule's spells on
-    "their" Minions (we play Minions) killed nothing, 2026-09-30."""
-    doubt = set(deck) - set(their_cards or ())
+def spell_units(units, our_cards, t):
+    """The units a spell may count: not one read as theirs named like a card we played in the last OURS_ALIVE s
+    (our_cards: {card: when}). The side model reads a third of our troops as theirs: 6 of the lane rule's spells on
+    "their" Minions (we play Minions) killed nothing, 2026-09-30. Their deploys' names can't clear a card: our own
+    troop by their clock gives its name to their deploy ("Minions" so in 4 of 6 matches that named it)."""
+    doubt = {base(c) for c, when in (our_cards or {}).items() if t - when <= OURS_ALIVE}
     return [u for u in units if u.ours or u.name not in doubt]
 
 
@@ -99,7 +101,6 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    DECK = ("Giant", "Knight", "Archers", "Musketeer", "Mini P.E.K.K.A", "Minions", "Arrows", "Fireball")  # starter
     LABEL = "giant-v5"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
@@ -139,7 +140,7 @@ class RuleBrain:
             units = getattr(state, "units", None) or []
             named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
             return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
-                                spell_units(units, self.DECK, getattr(state, "their_cards", None)) if named else None,
+                                spell_units(units, getattr(state, "our_cards", None), t) if named else None,
                                 self._rushers(state))
         return self._attack(state, options, t)
 

@@ -379,15 +379,15 @@ def test_rule_brain_spells_nothing_where_the_detector_saw_no_troop_it_kills():
     assert hand[RuleBrain(CARDS).decide(s, 0.0).slot] == "Knight"
 
 
-def test_rule_brain_never_spells_minions_it_has_not_seen_them_deploy():
+def test_rule_brain_never_spells_troops_like_ours_while_ours_may_be_about():
     """The A/B's 7 spells on troops named like cards of our own deck (6 on Minions) killed something once: we play
     Minions too, and the side model reads a third of ours as theirs."""
     hand = ["Musketeer", "Fireball", "Arrows", "Giant"]
     s = battle(hand, 6.0, [(13, 19, 3, False, True)])
     s.units = [Unit("Minions", 13 + i % 2, 19, False, True, False) for i in range(3)]
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (13, 21))  # never seen deployed by them: the Musketeer
-    s.their_cards = {"Minions": 1}
-    assert hand[RuleBrain(CARDS).decide(s, 0.0).slot] == "Arrows"  # their Minions, named at their deploy
+    s.our_cards = {"Minions": 10.0}  # ours went down at 10 s
+    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (13, 21))  # 5 s on: likely ours, read as theirs; the Musketeer
+    assert hand[RuleBrain(CARDS).decide(s, 31.0).slot] == "Arrows"  # 21 s on: ours are gone, these are theirs
 
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
@@ -743,6 +743,22 @@ def test_the_loop_names_their_deploys_and_tells_the_brain():
         loop.step()
         clock.t += 0.5
     assert seen[0] == {} and seen[-2] == {} and seen[-1] == {"Hog Rider": 1}, seen  # named 1.5 s after its clock
+
+
+def test_the_loop_tells_the_brain_when_each_of_our_cards_last_went():
+    seen = []
+
+    class Brain:
+        def decide(self, state, t):
+            seen.append(dict(state.our_cards))
+            return Play(0, (3, 27))
+
+    clock, script = Clock(), Script([FIGHT, FIGHT, FIGHT])
+    loop = Loop(script, script, Brain(), FakeHands(), clock=clock, say=lambda m: None)
+    for _ in range(3):
+        loop.step()
+        clock.t += 1.0
+    assert seen == [{}, {"Knight": 0.0}, {"Knight": 1.0}], seen
 
 def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
     class Eyes_(Script):
