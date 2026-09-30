@@ -165,8 +165,12 @@ with the first fine-tune's own training (AdamW at 0.00005), found 0.50 / 0.60 / 
 not the learning rate. The size test, the first build's labels cut to the rebuilt set's 431 frames, found 0.58 /
 0.67 / 0.62 / 0.53, the first fine-tune within 0.02 (`bluestacks_small.pt`): not the size. The rebuilt labels make
 the weaker detector, and the likeliest part is the moment: they show the troop standing over its clock, the first
-build (and the check, and the live eyes) the troop walking, the clock gone. The next labelled round should keep
-the feet rule and the other fixes and take the troop walking off its clock (as the side crops do, 1.5 s later).
+build (and the check, and the live eyes) the troop walking, the clock gone. **The walk round confirms it**
+(`bluestacks_units --walk`: the first look after the clock went, the rules unchanged; `bluestacks_walk.pt`): found
+0.61 / ours 0.64 / name 0.65 / both 0.53, a tie with the first fine-tune within the check's noise, so
+`bluestacks.pt` stays the first fine-tune and the walk model waits beside it. By eye about 10 of its 50 boxes are
+guesses on grass beside a troop that has walked off (the clock round had none and the weaker detector): the next
+round should take the detector's box within the walking reach and never guess, and use more matches.
 The side model: the dataset's reads 0.68 of ours as ours and 0.83 of theirs as theirs (the shipped detector,
 their troops judged 1.5-2.1 s after their clock, each deploy once); the fine-tuned ones, trained on crops cut the
 same way, read 0.60 / 0.86 (`models/sides/bluestacks_v3.pt`) and 0.51 / 0.89 (v2, crops with duplicates), and the

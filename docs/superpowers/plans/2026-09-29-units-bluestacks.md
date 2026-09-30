@@ -608,7 +608,9 @@ Expected: two lines; the fine-tuned one PASS. FAIL on `found`: more frames (the 
   Then run B (the rebuilt set, the first fine-tune's own AdamW at 0.00005): 0.50 / 0.60 / 0.56 / 0.48, so not the
   learning rate; and the size test (the first build's labels cut to 431 train frames): 0.58 / 0.67 / 0.62 / 0.53,
   so not the size. The rebuilt labels themselves lose; the likeliest part is their moment (the troop over its
-  clock). `runs/units_bs_auto_check.log`, `runs/units_bs_small_check.log`.
+  clock). `runs/units_bs_auto_check.log`, `runs/units_bs_small_check.log`. The walk round (`--walk`, the first look
+  after the clock went, the rules unchanged; `runs/units_bs_walk/check.log`): 0.61 / 0.64 / 0.65 / 0.53, a tie with
+  the first fine-tune; `bluestacks.pt` stays, `bluestacks_walk.pt` beside it.
 
 - [x] **Step 6: Commit**
 

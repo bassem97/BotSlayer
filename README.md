@@ -99,13 +99,17 @@ uv run python -m tests.test_smoke
    matches label them: every play it makes is logged with its tile, and the troop stands still over its deploy
    clock for a second and a half before it walks.
    ```bash
-   .venv/Scripts/python.exe -m recording.bluestacks_units --weights models/units/best.pt --out data/datasets/units_bs   # play logs -> labelled frames (+ sheet.png to check by eye); a fresh folder
-   .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --lr0 0.002 --keep last --project runs/units_bs --out models/units/bluestacks.pt --export ""
+   .venv/Scripts/python.exe -m recording.bluestacks_units --walk --weights models/units/best.pt --out data/datasets/units_bs   # play logs -> labelled frames (+ sheet.png to check by eye); a fresh folder
+   .venv/Scripts/python.exe -m src.training.train_units --model models/units/best.pt --data data/datasets/units_bs/data.yaml --epochs 15 --keep last --project runs/units_bs --out models/units/bluestacks.pt --export ""
    .venv/Scripts/python.exe -m recording.units_check --weights models/units/best.pt models/units/bluestacks.pt   # on held-out matches: found / ours / name at our plays, theirs at their deploys; the clocks from --reference (the dataset model) for every weights
    .venv/Scripts/python.exe -m recording.bluestacks_units --sides --out data/datasets/units_bs   # side crops from that build: the troops walking off their clocks 1.5 s later, ours from our labels, theirs from their red clocks -> data/datasets/sides_bs
    ```
-   `settings_bluestacks.yaml` points at `bluestacks.pt` (the last epoch: the trainer's own pick goes by the
-   pseudo-labelled towers); the YouTube layouts keep the dataset model. The side model stays the dataset's: no
+   `--walk` labels each troop at the first look after its clock went, walking, as the check and the live eyes see
+   it; without it, over its clock, the labels look cleaner by eye but the detector reads worse (name 0.56 against
+   0.65 on the same held-out frames). Train with the trainer's own optimizer (AdamW at 0.00005 here), as the shipped
+   fine-tune was: `--lr0` switches to SGD, which did no better. `settings_bluestacks.yaml` points at
+   `bluestacks.pt` (the last epoch: the trainer's own pick goes by the pseudo-labelled towers); the YouTube layouts
+   keep the dataset model. The side model stays the dataset's: no
    side model fine-tuned on these frames has read both sides right 85% of the time yet (the check's `theirs` line;
    `docs/superpowers/plans/2026-09-30-their-troops.md`).
 
