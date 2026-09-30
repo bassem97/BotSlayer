@@ -4,6 +4,7 @@ Tiles are the arena's 18 x 32 grid: x from the left, y from the opponent's king 
 rows 15-16. Troops go on our half only (pockets after a tower falls: later); spells anywhere.
 """
 import json
+import math
 from collections import namedtuple
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,18 @@ CARDS_JSON = Path("data/cards/_reference/cards.json")
 COLS, ROWS = ARENA_TILES
 OWN_FIRST_ROW = 17
 GROUND_ONLY = {"The Log", "Barbarian Barrel", "Earthquake"}  # spells that can't touch an air group
+# What our level-5 spells kill of the troops met here (levels 5-7): Arrows 3 x 69 = 207, Fireball 388 area damage.
+# Barbarians, Knights, a Mini P.E.K.K.A, Musketeers outlive both: on 2026-09-30, 40 of our Arrows and 24 Fireballs
+# landed on Barbarians, and half our defensive spells on no enemy unit at all (runs/review/spell_aim_0930.log).
+_LIGHT = {"Skeletons", "Goblins", "Spear Goblins", "Minions", "Minion Horde", "Bats", "Princess", "Dart Goblin",
+          "Fire Spirit", "Ice Spirit", "Electro Spirit", "Heal Spirit", "Skeleton Army", "Goblin Gang", "Rascal Girls"}
+SPELL_KILLS = {"Arrows": _LIGHT,
+               "Fireball": _LIGHT | {"Archers", "Bomber", "Firecracker", "Magic Archer", "Zappies",
+                                     "Skeleton Dragons", "Mother Witch", "Flying Machine"}}
+SPELL_RADIUS = {"Arrows": 3.5, "Fireball": 2.5}  # tiles
+SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the spell to be worth its elixir
+LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
+OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 
 # A group of enemy troops on our half: tile of its centre, how many, a tank among them, all of them flying. The
 # level-badge finder never knows `air` (False); the unit detector does.
@@ -41,12 +54,37 @@ def legal(card_type, tile):
     return 0 <= x < COLS and 0 <= y < ROWS and (card_type == "Spell" or y >= OWN_FIRST_ROW)
 
 
+def ahead(x, y):
+    """Where an enemy troop at tile (x, y) will be when a spell lands: LEAD tiles on toward our princess tower of its
+    lane, never past it."""
+    tx, ty = OUR_TOWERS[int(x >= COLS / 2)]
+    d = math.hypot(tx - x, ty - y)
+    k = min(LEAD, d) / d if d else 0.0
+    return x + (tx - x) * k, y + (ty - y) * k
+
+
+def spell_catch(card, tile, units):
+    """How many enemy troops `card` kills that will be under it, thrown on `tile`."""
+    cx, cy = tile[0] + 0.5, tile[1] + 0.5
+    return sum(math.hypot(cx - x, cy - y) <= SPELL_RADIUS[card]
+               for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in SPELL_KILLS[card]))
+
+
+def spell_target(card, units):
+    """-> (tile, caught): where `card` catches the most enemy troops it kills, where they will be; (None, 0) if none."""
+    spots = {(min(COLS - 1, max(0, int(x))), min(ROWS - 1, max(0, int(y))))
+             for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in SPELL_KILLS[card])}
+    return max(((tile, spell_catch(card, tile, units)) for tile in sorted(spots)), key=lambda tc: tc[1],
+               default=(None, 0))
+
+
 class RuleBrain:
     """M1: plays the starter deck without seeing troops. A Giant from the back of a lane when elixir allows, or at the
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v2"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back
+    LABEL = "giant-v3"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5
@@ -73,7 +111,7 @@ class RuleBrain:
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
             return self._defend([Threat(*th) for th in state.threats], options, t,
-                                {base(c) for c in state.hand if c})
+                                {base(c) for c in state.hand if c}, getattr(state, "units", None) or [])
         return self._attack(state, options, t)
 
     def _counter_lane(self, state):
@@ -111,9 +149,11 @@ class RuleBrain:
     def _tank_tile(self, x, y):
         return x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 1))  # right at it
 
-    def _defend(self, threats, options, t, in_hand):
+    def _defend(self, threats, options, t, in_hand, units=()):
         """A tank gets the Mini P.E.K.K.A right at it; the biggest group of small troops gets the first spell in SPELLS
-        it is big enough for, never a tank's group; otherwise the first defender in DEFENDERS goes 2 tiles in front of
+        it is big enough for, never a tank's group (with the unit detector's names: the first spell with SPELL_NEEDS
+        troops it kills on our half, where they will be when it lands, aimed there); otherwise the first defender in
+        DEFENDERS goes 2 tiles in front of
         the attacker nearest our king (the tank, if there is one), never on the river. One play per DEFEND_GAP. With a
         tank coming and the Mini P.E.K.K.A in hand but not yet affordable, it waits for the elixir instead of spending
         it on something else; inside the gap too, with it affordable, `saving` says so (the Guarded brain waits)."""
@@ -134,15 +174,25 @@ class RuleBrain:
         if gap:
             return None
         group = max((th for th in threats if not th.tank), key=lambda th: th.n, default=None)
-        spell = group and next((s for s, n in self.SPELLS if s in slot and group.n >= n
-                                and not (group.air and s in GROUND_ONLY)), None)
+        spell = spell_tile = None
+        for s, n in self.SPELLS if group else ():
+            if s not in slot or (group.air and s in GROUND_ONLY):
+                continue
+            if units and s in SPELL_KILLS:  # the detector names them: only troops the spell kills count
+                tile, caught = spell_target(s, [u for u in units if u.y >= OWN_FIRST_ROW - 3])
+                if caught >= SPELL_NEEDS[s]:
+                    spell, spell_tile = s, tile
+                    break
+            elif group.n >= n:
+                spell, spell_tile = s, (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))
+                break
         x, y = max(tanks or threats, key=lambda th: th.y)[:2]
         x = min(max(x, 0), COLS - 1)
         play = why = None
         if tanks and self.TANK_KILLER in slot:
             play, why = Play(slot[self.TANK_KILLER], self._tank_tile(x, y)), "tank"
         elif spell:
-            play, why = Play(slot[spell], (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))), "spell"
+            play, why = Play(slot[spell], spell_tile), "spell"
         elif defender := next((d for d in self.DEFENDERS if d in slot), None):
             play, why = Play(slot[defender], (x, max(OWN_FIRST_ROW, min(ROWS - 1, y + 2)))), "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):

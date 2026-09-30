@@ -7,6 +7,7 @@ import torch
 
 from bot.brain import COLS, ROWS, base, legal, load_cards
 from bot.eyes import State
+from bot.units import Unit
 from bot.brain import Finisher, Play, RuleBrain
 from bot.learned import BrainNet, Encoder, Guarded, Hybrid, LearnedBrain, save
 from bot.loop import make_brain
@@ -202,6 +203,35 @@ class NetPlays:
         pass
 
 
+class NetSpells:
+    """A learned brain that plays Arrows at (9, 20) when it holds them, else slot 0 at (9, 24)."""
+
+    def __init__(self):
+        self.hands = []
+
+    def decide(self, state, t, force=False):
+        self.hands.append(list(state.hand))
+        if "Arrows" in state.hand:
+            return Play(state.hand.index("Arrows"), (9, 20))
+        return Play(0, (9, 24))
+
+    def new_battle(self, t):
+        pass
+
+
+def test_guarded_hides_a_spell_with_nothing_to_kill_from_the_net_and_aims_the_one_it_plays():
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
+    knight = State("battle", hand=hand, elixir=6.0, threats=[(4, 20, 1, False, False)],
+                   units=[Unit("Knight", 4, 20, False, False, False)])
+    net = NetSpells()
+    assert Guarded(RuleBrain(CARDS), net).decide(knight, 1.0) == Play(0, (9, 24))  # no Arrows on a Knight
+    assert "Arrows" not in net.hands[-1]
+    skeletons = State("battle", hand=hand, elixir=6.0,
+                      units=[Unit("Skeletons", 14 + i % 2, 22, False, False, False) for i in range(4)])
+    p = Guarded(RuleBrain(CARDS), NetSpells()).decide(skeletons, 1.0)
+    assert hand[p.slot] == "Arrows" and abs(p.tile[0] - 14) <= 1 and p.tile[1] >= 22, p  # on them, not at (9, 20)
+
+
 def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
@@ -273,8 +303,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v2-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v2-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v3-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v3-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

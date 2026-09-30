@@ -318,6 +318,22 @@ def test_rule_brain_fireballs_a_pair_and_keeps_arrows_for_swarms():
     assert r == Play(0, (4, 24)), r  # a tank's group never gets a spell
 
 
+def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be():
+    """2026-09-30: half our defensive spells landed on no enemy unit, and 40 Arrows and 24 Fireballs on Barbarians,
+    which outlive both at our level. With the unit detector's names, a spell needs troops it kills under it."""
+    hand = ["Knight", "Fireball", "Arrows", "Giant"]
+    s = battle(hand, 6.0, [(4, 20, 4, False)])
+    s.units = [Unit("Barbarians", 4, 20 + i % 2, False, False, False) for i in range(4)]
+    p = RuleBrain(CARDS).decide(s, 0.0)
+    assert hand[p.slot] == "Knight", p  # a troop in front of them, not a spell they walk through
+    s = battle(hand, 6.0, [(13, 19, 3, False)])
+    s.units = [Unit("Goblins", 13 + i % 2, 19, False, False, False) for i in range(3)]
+    p = RuleBrain(CARDS).decide(s, 0.0)
+    assert hand[p.slot] == "Arrows" and p.tile[1] > 19, p  # aimed ahead, toward our tower: where they'll be
+    s = battle(hand, 6.0, [(4, 22, 4, False)])  # no unit detector (badges only): the swarm rule as before
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(2, (4, 22))
+
+
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []
     assert CARDS["Giant"] == (5, "Troop") and CARDS["Arrows"] == (3, "Spell")

@@ -1,11 +1,13 @@
 """The learned brain (M2 part 2): what a pro would play in this spot, learned from the lessons. Everything the live
 bot and the training share lives here, so the two can't see different inputs: the Encoder (a lesson or a live state
 -> unit planes on the 18x32 grid, a numbers vector, hand tokens), the net, and LearnedBrain.decide(state, t)."""
+from dataclasses import replace
+
 import numpy as np
 import torch
 from torch import nn
 
-from bot.brain import COLS, ROWS, Play, base, load_cards
+from bot.brain import COLS, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, base, load_cards, spell_catch, spell_target
 from bot.units import AIR, TANKS, card_name
 from recording.lessons import ANYWHERE, legal_tiles
 
@@ -208,7 +210,23 @@ class Guarded:
             if self.rules.saving is not None:  # waiting for the tank killer's elixir
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
-        return self.learned.decide(state, t)
+        return self._net(state, t)
+
+    def _net(self, state, t):
+        """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops
+        anywhere is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
+        goes where it catches the most."""
+        units = getattr(state, "units", None) or []
+        if not units:
+            return self.learned.decide(state, t)
+        hand = [None if c and base(c) in SPELL_KILLS and spell_target(base(c), units)[1] < SPELL_NEEDS[base(c)]
+                else c for c in state.hand]
+        play = self.learned.decide(replace(state, hand=hand), t)
+        if play and (card := base(state.hand[play.slot])) in SPELL_KILLS:
+            tile, caught = spell_target(card, units)
+            if spell_catch(card, play.tile, units) < caught:
+                play = Play(play.slot, tile)
+        return play
 
 
 class Hybrid:
