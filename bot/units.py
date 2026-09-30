@@ -59,7 +59,7 @@ class UnitEyes:
         self.names = {i: card_name(n, cards) for i, n in names.items()}
         self.skip = {i for i, n in names.items() if n in NOT_A_UNIT or n.startswith("pad_")}
         self.clock = {i for i, n in names.items() if n == "clock"}
-        self.clocks = []  # the deploy clocks on the last frame, tiles: every deploy shows one for ~1.5 s
+        self.clocks = []  # the deploy clocks on the last frame: (x, y, theirs), a tile each; theirs when red
         self.air = {i for i, n in names.items() if n in AIR}
         self.tank = {i for i, n in names.items() if n in TANKS}
 
@@ -74,8 +74,8 @@ class UnitEyes:
         v = view(f, arena)
         d = self.detector.detect(v)
         boxes = [(xyxy, int(c)) for xyxy, c in zip(d.xyxy, d.class_id) if int(c) not in self.skip]
-        self.clocks = [self._tile((x1 + x2) / 2, (y1 + y2) / 2) for (x1, y1, x2, y2), c in zip(d.xyxy, d.class_id)
-                       if int(c) in self.clock]
+        self.clocks = [(*self._tile((x1 + x2) / 2, (y1 + y2) / 2), clock_theirs(v, (x1, y1, x2, y2)))
+                       for (x1, y1, x2, y2), c in zip(d.xyxy, d.class_id) if int(c) in self.clock]
         crops = [v[int(y1):int(y2) + 1, int(x1):int(x2) + 1] for (x1, y1, x2, y2), _ in boxes]
         sides = self.sides.classify([c if c.size else v[:1, :1] for c in crops]) if crops else []
         (vx0, vy0, vx1, vy1), (w, h) = DATASET_VIEW, DATASET_SIZE
@@ -93,6 +93,18 @@ class UnitEyes:
         (vx0, vy0, vx1, vy1), (w, h) = DATASET_VIEW, DATASET_SIZE
         ax, ay = vx0 + vx / w * (vx1 - vx0), vy0 + vy / h * (vy1 - vy0)
         return min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
+
+
+def clock_theirs(v, xyxy):
+    """A deploy clock's box on the view -> True when the deploy is theirs: their clock face is red, ours blue
+    (measured on the bot's recordings: red minus blue -86 to -23 on ours, +22 to +180 on theirs)."""
+    x1, y1, x2, y2 = xyxy
+    cx, cy, qw, qh = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 4, (y2 - y1) / 4
+    face = v[max(0, int(cy - qh)):int(cy + qh) + 1, max(0, int(cx - qw)):int(cx + qw) + 1]
+    if not face.size:
+        return False
+    b, _, r = face.reshape(-1, 3).mean(0)
+    return bool(r > b)
 
 
 def view(f, arena):

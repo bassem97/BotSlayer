@@ -70,6 +70,10 @@ def test_their_deploys_are_the_clocks_that_are_not_ours_counted_once_each():
     assert d.look(15.0, [(4, 18)]) == 1  # 5 s after our tap: our clock is long gone, this one is theirs
     d.new_battle(100.0)
     assert d.count.elixir == 5.0 and d.look(100.5, [(9, 8)]) == 1
+    d.new_battle(200.0)
+    d.our_play(200.0, (3, 17))
+    assert d.look(201.5, [(4, 18, True)]) == 1  # a red clock next to our tap: theirs, they deployed on us
+    assert d.look(210.0, [(4, 18, False)]) == 0  # a blue clock: ours, whoever tapped
 
 
 def test_the_replay_check_counts_each_side_and_the_plays_the_count_could_afford():

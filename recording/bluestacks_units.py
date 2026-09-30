@@ -27,7 +27,7 @@ import numpy as np
 import yaml
 
 from bot.brain import COLS, ROWS, base
-from bot.units import DATASET_SIZE, DATASET_VIEW, NOT_A_UNIT, view
+from bot.units import DATASET_SIZE, DATASET_VIEW, NOT_A_UNIT, clock_theirs, view
 from src.config import load_settings
 from src.vision.ui_regions import ArenaCalibration
 from src.vision.unit_detector import UnitDetector
@@ -117,23 +117,25 @@ def last_lag(plays, i):
 
 
 THEIRS_SCAN = 10  # frames between looks for their clocks (a clock shows ~15 frames)
-OURS_FOR = CLOCK_FROM + 30  # frames after one of our logged plays during which a clock near its tile is ours
 
 
-def their_clocks(cap, plays, detector, arena, every=THEIRS_SCAN):
-    """Their deploys in a recording: a clock seen at two looks STEP apart that is not one of our logged plays
-    (within NEXT_NEAR tiles of its tile, up to OURS_FOR frames after it). -> [(frame of the second look, spot)]."""
-    ours = [(p["frame"], tile_in_view(p["tile"], arena)) for p in plays if p.get("tile")]
-    r = (NEXT_NEAR / COLS, NEXT_NEAR / ROWS)
+def _xyxy(b):
+    """A box (cx, cy, w, h in 0-1 of the view) -> pixel corners on the view."""
+    W, H = DATASET_SIZE
+    return (b[0] - b[2] / 2) * W, (b[1] - b[3] / 2) * H, (b[0] + b[2] / 2) * W, (b[1] + b[3] / 2) * H
+
+
+def their_clocks(cap, detector, arena, every=THEIRS_SCAN):
+    """Their deploys in a recording: a red clock (theirs; ours is blue) seen at two looks STEP apart.
+    -> [(frame of the second look, spot)]."""
     got, frame, n = [], 0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     while frame < n:
         cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
         ok, f = cap.read()
         if not ok:
             break
-        clocks = [b for b in detections(view(cv2.resize(f, (540, 960)), arena), detector) if b[4] == "clock"
-                  and not any(0 <= frame - pf <= OURS_FOR and abs(b[0] - at[0]) <= r[0] and abs(b[1] - at[1]) <= r[1]
-                              for pf, at in ours)]
+        v = view(cv2.resize(f, (540, 960)), arena)
+        clocks = [b for b in detections(v, detector) if b[4] == "clock" and clock_theirs(v, _xyxy(b))]
         if clocks:
             cap.set(cv2.CAP_PROP_POS_FRAMES, frame + STEP)
             ok, f = cap.read()
@@ -269,9 +271,8 @@ def sides(out, matches, to, detector, arena):
         cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
         if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT) < 1:
             continue
-        plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         split = split_of(log.stem)
-        for k, (frame, spot) in enumerate(their_clocks(cap, plays, detector, arena)):
+        for k, (frame, spot) in enumerate(their_clocks(cap, detector, arena)):
             cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
             ok, f = cap.read()
             if not ok:

@@ -295,15 +295,22 @@ def test_unit_eyes_put_a_troop_at_its_feet_and_ask_the_side_model():
         def classify(self, crops):
             return [("theirs", 0.9)] * len(crops)
 
-    eyes = UnitEyes(Det(), Sides(), load_cards())
-    [u] = eyes.units(synth_frame(), ArenaCalibration(CFG["arena"]))  # "text" is HUD, the clock is not a unit
-    assert Det.shape[:2] == DATASET_SIZE[::-1], Det.shape  # detected on the view the dataset shows, at its size
+    from recording.test_bluestacks_units import frame_rect
+    eyes, arena = UnitEyes(Det(), Sides(), load_cards()), ArenaCalibration(CFG["arena"])
     (x0, y0, x1, y1), (w, h) = DATASET_VIEW, DATASET_SIZE
+    frame = synth_frame()
+    fx1, fy1, fx2, fy2 = frame_rect((285 / w, 195 / h, 30 / w, 30 / h), arena, frame.shape[1], frame.shape[0])
+    frame[fy1:fy2, fx1:fx2] = (0, 0, 255)  # their deploy clock: red
+    [u] = eyes.units(frame, arena)  # "text" is HUD, the clock is not a unit
+    assert Det.shape[:2] == DATASET_SIZE[::-1], Det.shape  # detected on the view the dataset shows, at its size
     ax, ay = x0 + 284 / w * (x1 - x0), y0 + 600 / h * (y1 - y0)  # its feet, back in arena coordinates
     assert u == Unit("Hog Rider", int(ax * COLS), int(ay * ROWS), False, False, False), u
     cx, cy = x0 + 285 / w * (x1 - x0), y0 + 195 / h * (y1 - y0)  # the deploy clock, by its centre
-    assert eyes.clocks == [(int(cx * COLS), int(cy * ROWS))], eyes.clocks  # a deploy on their half, for the count
-    state = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {}, units=eyes).read(synth_frame())
+    assert eyes.clocks == [(int(cx * COLS), int(cy * ROWS), True)], eyes.clocks  # theirs: red, for the count
+    frame[fy1:fy2, fx1:fx2] = (255, 0, 0)  # ours: blue
+    eyes.units(frame, arena)
+    assert eyes.clocks[0][2] is False
+    state = Eyes(CFG, FakeDetector(["Knight", "Giant", None, "Arrows", "Musketeer"]), {}, units=eyes).read(frame)
     assert state.screen == "battle" and state.clocks == eyes.clocks, state
 
 

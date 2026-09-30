@@ -100,9 +100,10 @@ def test_the_check_scores_their_deploys_read_as_theirs():
     from recording.bluestacks_units import tile_in_view, tile_of
     from recording.units_check import check_theirs, passes_sides
     assert tile_of(tile_in_view((9, 8), ARENA), ARENA) == (9, 8) and tile_of(tile_in_view((0, 31), ARENA), ARENA) == (0, 31)
+    from recording.test_bluestacks_units import RED, write_match as write_painted
     with tempfile.TemporaryDirectory() as d:
-        write_match(d, VAL, [], frames=60)
         spot = tile_in_view((9, 8), ARENA)
+        write_painted(d, VAL, [], frames=60, paint=[((*spot, 0.05, 0.05), RED)])  # their red clock at the spot
         theirs = FakeUnits([Unit("Knight", 9, 8, False, False, False)])  # on their half, read as theirs
         m = check_theirs(d, theirs, ARENA, FakeDetector(spot, looks=2))  # a clock at the first two looks of the scan
         assert m["n"] == 2 and m["found"] == 1.0 and m["theirs"] == 1.0, m  # one deploy, looked at with the clock gone

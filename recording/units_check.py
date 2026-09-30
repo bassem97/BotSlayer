@@ -85,8 +85,7 @@ def check_theirs(matches, units, arena, detector, lags=(15, 21)):
         if split_of(log.stem) != "val":
             continue
         cap = cv2.VideoCapture(str(log.with_suffix(".mp4")))
-        plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        for frame, spot in their_clocks(cap, plays, detector, arena):
+        for frame, spot in their_clocks(cap, detector, arena):
             tx, ty = tile_of(spot, arena)
             for lag in lags:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, frame + lag)

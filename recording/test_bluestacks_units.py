@@ -9,7 +9,7 @@ import numpy as np
 import supervision as sv
 import yaml
 
-from bot.units import DATASET_SIZE
+from bot.units import DATASET_SIZE, DATASET_VIEW
 from recording.bluestacks_units import (CLOCK_FROM, CLOCK_TO, SPAWN, STEP, build, label_spawn, last_lag, sheet,
                                         spawn_box, spawn_frame, split_of, tile_in_view)
 from src.config import load_settings
@@ -43,10 +43,26 @@ class FakeDetector:
         return det(self.per_call[self.calls - 1] if self.calls <= len(self.per_call) else self.always)
 
 
-def write_match(d, name, plays, frames=60):
+RED, BLUE = (0, 0, 255), (255, 0, 0)  # BGR: their deploy clock is red, ours blue
+
+
+def frame_rect(box, arena, w=540, h=960):
+    """A box (cx, cy, w, h in 0-1 of the view) -> (x1, y1, x2, y2) pixels of a w x h frame."""
+    (vx0, vy0), (vx1, vy1) = arena.to_frame(*DATASET_VIEW[:2]), arena.to_frame(*DATASET_VIEW[2:])
+    cx, cy, bw, bh = box
+    return (int((vx0 + (cx - bw / 2) * (vx1 - vx0)) * w), int((vy0 + (cy - bh / 2) * (vy1 - vy0)) * h),
+            int((vx0 + (cx + bw / 2) * (vx1 - vx0)) * w), int((vy0 + (cy + bh / 2) * (vy1 - vy0)) * h))
+
+
+def write_match(d, name, plays, frames=60, paint=()):
+    """A grey recording, with `paint`: (view box, BGR colour) squares on every frame, e.g. a deploy clock."""
     w = cv2.VideoWriter(str(Path(d) / f"{name}.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10, (540, 960))
     for i in range(frames):
-        w.write(np.full((960, 540, 3), 60 + i, np.uint8))
+        img = np.full((960, 540, 3), 60 + i, np.uint8)
+        for box, colour in paint:
+            x1, y1, x2, y2 = frame_rect(box, ARENA)
+            img[y1:y2, x1:x2] = colour
+        w.write(img)
     w.release()
     (Path(d) / f"{name}.jsonl").write_text("".join(json.dumps(p) + "\n" for p in plays), encoding="utf-8")
 
@@ -166,19 +182,20 @@ def test_build_writes_the_spawn_frame_of_each_troop_play_and_skips_what_it_canno
             pass
 
 
-def test_their_deploys_are_clocks_that_are_not_one_of_our_plays():
+def test_their_deploys_are_the_red_clocks_seen_twice():
     from recording.bluestacks_units import their_clocks
-    mine = (*tile_in_view((3, 17), ARENA), 0.05, 0.05, "clock", 0.9)  # our play, logged at frame 2
-    other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)  # on their half
+    mine = (*tile_in_view((3, 17), ARENA), 0.05, 0.05, "clock", 0.9)  # our clock: blue
+    other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)  # theirs: red, on their half
+    close = (*tile_in_view((4, 18), ARENA), 0.05, 0.05, "clock", 0.9)  # theirs, red, right next to our play
     with tempfile.TemporaryDirectory() as d:
-        write_match(d, "m", [], frames=60)
+        write_match(d, "m", [], frames=60, paint=[(mine[:4], BLUE), (other[:4], RED), (close[:4], RED)])
         cap = cv2.VideoCapture(str(Path(d) / "m.mp4"))
-        plays = [{"frame": 2, "card": "Knight", "tile": [3, 17]}]
-        # looks every 10 frames: 0, 10, 20, 30 (theirs: a second look at 33), 40, 50; ours at 10 and 20 is skipped
-        det = FakeDetector([[], [mine], [mine], [other], [other], [], []])
-        got = their_clocks(cap, plays, det, ARENA)
-        assert got == [(33, (0.5, 0.25))] and det.calls == 7, (got, det.calls)  # theirs once, at its second look
-        assert their_clocks(cap, plays, FakeDetector([[], [], [], [other]]), ARENA) == []  # seen once: a flicker
+        # looks every 10 frames: 0, 10, 20, 30, 40, 50, and a second look 3 frames after any red clock
+        det = FakeDetector([[], [mine], [mine], [other], [other], [close], [close], []])
+        got = their_clocks(cap, det, ARENA)
+        near = (round(close[0], 6), round(close[1], 6))  # detections round to 6 places
+        assert got == [(33, (0.5, 0.25)), (43, near)] and det.calls == 8, (got, det.calls)
+        assert their_clocks(cap, FakeDetector([[], [], [], [other]]), ARENA) == []  # seen once: a flicker
         cap.release()
 
 
@@ -196,6 +213,7 @@ def test_side_crops_are_our_labelled_boxes_and_the_units_over_their_clocks():
         (out / "data.yaml").write_text(yaml.safe_dump({"names": NAMES}))
         other = (0.5, 0.25, 0.05, 0.05, "clock", 0.9)
         unit = (0.5, 0.22, 0.06, 0.06, "skeleton", 0.6)  # its feet at 0.25: standing over their clock
+        write_match(d, match, [], paint=[(other[:4], RED)])  # the recording again, with their red clock painted
         # their_clocks looks at frames 0, 10, 13, 20, 30, 40, 50; then sides looks at 13 again for the unit
         det = FakeDetector([[], [other, unit], [other, unit], [], [], [], [], [other, unit]])
         got = sides(out, d, Path(d) / "sides_bs", det, ARENA)

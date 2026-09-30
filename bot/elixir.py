@@ -59,10 +59,11 @@ class OpponentElixir:
 
 
 class TheirDeploys:
-    """Their plays from the deploy clocks the eyes see (State.clocks, tiles): every deploy, ours or theirs, shows a
-    clock over the spot for about 1.5 s. A clock is ours when we tapped within NEAR tiles of it in the last OURS_FOR
-    seconds; any other clock is theirs, counted once (a clock seen within NEAR tiles in the last CLOCK_FOR seconds
-    is the same one, still showing). The card is not read: the count takes the decks' average."""
+    """Their plays from the deploy clocks the eyes see (State.clocks: (x, y) tiles, with a third value when the
+    eyes read the clock's colour: their clock is red, ours blue). Every deploy, ours or theirs, shows a clock over
+    the spot for about 1.5 s. Without the colour, a clock is ours when we tapped within NEAR tiles of it in the last
+    OURS_FOR seconds. A clock of theirs is counted once (a clock seen within NEAR tiles in the last CLOCK_FOR
+    seconds is the same one, still showing). The card is not read: the count takes the decks' average."""
 
     OURS_FOR, CLOCK_FOR, NEAR = 4.5, 2.0, 2
 
@@ -82,9 +83,11 @@ class TheirDeploys:
         game gave back since the last look."""
         self.count.update(t)
         new = 0
-        for x, y in clocks:
-            if any(t - pt <= self.OURS_FOR and abs(x - px) <= self.NEAR and abs(y - py) <= self.NEAR
-                   for pt, px, py in self.ours):
+        for x, y, *colour in clocks:
+            theirs = colour[0] if colour else None
+            if theirs is False or (theirs is None and any(
+                    t - pt <= self.OURS_FOR and abs(x - px) <= self.NEAR and abs(y - py) <= self.NEAR
+                    for pt, px, py in self.ours)):
                 continue
             same = any(t - st <= self.CLOCK_FOR and abs(x - sx) <= self.NEAR and abs(y - sy) <= self.NEAR
                        for st, sx, sy in self.seen)
