@@ -268,11 +268,11 @@ def _view_at(cap, frame, arena):
     return view(cv2.resize(f, (540, 960)), arena) if ok else None
 
 
-def sides(out, matches, to, detector, arena, later=LATER):
+def sides(out, matches, to, detector, arena, later=LATER, say=print):
     """Crops for the side model, cut `later` frames after the deploy clock's second look, when the clock is gone and
     the troop walks (a crop over the clock gives the side away: theirs is red, ours blue): ours from our labelled
     frames in `out` (the unit then nearest our card's feet), theirs from their red clocks in the recordings under
-    `matches` (their_clocks). -> counts. `to` must be fresh."""
+    `matches` (their_clocks). -> counts; `say` names each recording it cannot read. `to` must be fresh."""
     out, to = Path(out), Path(to)
     if any(to.glob("*/*/*")):
         raise FileExistsError(f"{to} already holds crops: cut into a fresh folder")
@@ -291,21 +291,24 @@ def sides(out, matches, to, detector, arena, later=LATER):
             cv2.imwrite(str(path), crop)
         return crop is not None
 
-    for f in sorted(out.glob("labels/*/*.txt")):
-        match, frame = f.stem.rsplit("_", 1)
-        c, cx, cy, w, h = f.read_text().splitlines()[0].split()
-        feet = (float(cx), float(cy) + float(h) / 2)
-        got["ours"] += cut(_view_at(capture(match), int(frame) + later, arena), feet,
-                           to / f.parent.name / "ours" / f"{f.stem}.jpg")
-    for log in sorted(Path(matches).glob("bot_*.jsonl")):
-        cap = capture(log.stem)
-        if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT) < 1:
-            continue
-        for k, (frame, spot) in enumerate(their_clocks(cap, detector, arena)):
-            got["theirs"] += cut(_view_at(cap, frame + later, arena), spot,
-                                 to / split_of(log.stem) / "theirs" / f"{log.stem}_{frame + later}_{k}.jpg")
-    for cap in caps.values():
-        cap.release()
+    try:
+        for f in sorted(out.glob("labels/*/*.txt")):
+            match, frame = f.stem.rsplit("_", 1)
+            c, cx, cy, w, h = f.read_text().splitlines()[0].split()
+            feet = (float(cx), float(cy) + float(h) / 2)
+            got["ours"] += cut(_view_at(capture(match), int(frame) + later, arena), feet,
+                               to / f.parent.name / "ours" / f"{f.stem}.jpg")
+        for log in sorted(Path(matches).glob("bot_*.jsonl")):
+            cap = capture(log.stem)
+            if not cap.isOpened() or cap.get(cv2.CAP_PROP_FRAME_COUNT) < 1:
+                say(f"{log.stem}: no recording to read, skipped")
+                continue
+            for k, (frame, spot) in enumerate(their_clocks(cap, detector, arena)):
+                got["theirs"] += cut(_view_at(cap, frame + later, arena), spot,
+                                     to / split_of(log.stem) / "theirs" / f"{log.stem}_{frame + later}_{k}.jpg")
+    finally:
+        for cap in caps.values():
+            cap.release()
     return {k: int(n) for k, n in got.items()}
 
 

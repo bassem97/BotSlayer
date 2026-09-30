@@ -224,6 +224,16 @@ def test_a_red_clock_that_two_looks_catch_is_one_deploy():
         cap.release()
 
 
+def test_side_crops_say_which_recordings_they_skip():
+    from recording.bluestacks_units import sides
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "units_bs" / "labels" / "train").mkdir(parents=True)
+        (Path(d) / "bot_20260929_000000.jsonl").write_text("")  # a play log whose recording was never written
+        said = []
+        assert sides(Path(d) / "units_bs", d, Path(d) / "sides_bs", FakeDetector(), ARENA, say=said.append) == {}
+        assert said == ["bot_20260929_000000: no recording to read, skipped"], said
+
+
 def test_side_crops_are_the_troops_walking_off_their_clocks():
     from recording.bluestacks_units import SIDE_SIZE, sides
     match = next(f"bot_20260929_{i:06d}" for i in range(100) if split_of(f"bot_20260929_{i:06d}") == "train")

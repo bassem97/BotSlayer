@@ -111,7 +111,8 @@ def test_a_refused_play_retried_next_to_it_does_not_count_as_landed_on_the_retry
 def test_the_check_scores_their_deploys_read_as_theirs():
     from recording.bluestacks_units import tile_in_view, tile_of
     from recording.units_check import check_theirs, passes_sides
-    assert tile_of(tile_in_view((9, 8), ARENA), ARENA) == (9, 8) and tile_of(tile_in_view((0, 31), ARENA), ARENA) == (0, 31)
+    for tile in ((9, 8), (0, 31)):
+        assert tile_of(tile_in_view(tile, ARENA), ARENA) == tile
     from recording.test_bluestacks_units import RED, write_match as write_painted
     with tempfile.TemporaryDirectory() as d:
         spot = tile_in_view((9, 8), ARENA)
@@ -123,6 +124,23 @@ def test_the_check_scores_their_deploys_read_as_theirs():
         ours = FakeUnits([Unit("Knight", 9, 8, True, False, False)])  # read as ours: the side model is wrong
         assert check_theirs(d, ours, ARENA, FakeDetector(spot, looks=2))["theirs"] == 0.0
     assert passes_sides(0.9, 0.9) and not passes_sides(0.9, 0.5) and not passes_sides(0.5, 0.9)
+
+
+def test_the_check_refuses_weights_that_are_not_there():
+    import contextlib
+    import io
+    import sys
+    from recording import units_check
+    argv, err = sys.argv, io.StringIO()
+    sys.argv = ["units_check", "--reference", "models/units/not_there.pt"]
+    try:
+        with contextlib.redirect_stderr(err):
+            units_check.main()
+        assert False, "every weights would have scored 0: no clocks found"
+    except SystemExit as e:
+        assert e.code == 2 and "models/units/not_there.pt" in err.getvalue(), err.getvalue()
+    finally:
+        sys.argv = argv
 
 
 if __name__ == "__main__":

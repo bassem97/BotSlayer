@@ -116,9 +116,12 @@ def main():
                          "frames for every weights checked")
     args = ap.parse_args()
     cfg, cards = load_settings(args.settings), load_cards()
+    weights = args.weights or [cfg["models"]["units"]]
+    if missing := [w for w in (args.reference, *weights) if not Path(w).is_file()]:
+        ap.error(f"no weights at {', '.join(missing)}: a detector without them finds nothing and scores 0")
     arena, sides = ArenaCalibration(cfg["arena"]), CardDetector(cfg["models"]["sides"], SIDES_MIN_CONF)
     reference = UnitDetector(args.reference, cfg["models"]["unit_min_conf"])
-    for w in args.weights or [cfg["models"]["units"]]:
+    for w in weights:
         detector = UnitDetector(w, cfg["models"]["unit_min_conf"])
         eyes = UnitEyes(detector, sides, cards)
         m = check(args.matches, eyes, arena, detector=reference)
@@ -128,7 +131,8 @@ def main():
               f"(found >= {FOUND_FROM}, name >= {NAME_FROM})")
         t = check_theirs(args.matches, eyes, arena, reference)
         print(f"  theirs, at their deploys: {t['n']} frames; found {t['found']:.2f}, of those theirs {t['theirs']:.2f} "
-              f"-> side model {'PASS' if passes_sides(m['ours'], t['theirs']) else 'FAIL'} (ours and theirs >= {SIDES_FROM})")
+              f"-> side model {'PASS' if passes_sides(m['ours'], t['theirs']) else 'FAIL'} "
+              f"(ours and theirs >= {SIDES_FROM})")
 
 
 if __name__ == "__main__":
