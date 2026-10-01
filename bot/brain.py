@@ -374,6 +374,9 @@ class Finisher:
     TOWERS = {"enemy_left": (3, 5), "enemy_king": (8, 2), "enemy_right": (14, 5)}  # the tile a spell goes on
     FLIGHT = 3.0  # s: a spell thrown at a tower lands and its HP reads again before another follows
     QUIET = 2.0  # s without its HP going down: nothing of ours is taking the tower
+    # ...unless a troop of ours stands at it (within ON_TOWER tiles of its spell tile): at 17:26 on 2026-10-01 our
+    # Giant's last hit took a tower from 56 to rubble, the 56 unchanged for 2 s, and a Fireball went on the rubble.
+    ON_TOWER = (3, 4)  # tiles across, tiles down
     TIEBREAK = 8.0  # s of overtime left: a Fireball thrown now (~3 s to land) still counts
 
     def __init__(self, brain, cards):
@@ -395,8 +398,11 @@ class Finisher:
                 weakest = min(hp, key=hp.get)
                 self.cast[weakest] = t
                 return Play(spells[max(ready, key=self.TOWER_DAMAGE.get)], self.TOWERS[weakest])
+        ours = [(u.x, u.y) for u in getattr(state, "units", None) or () if u.ours]
         for tower, left in sorted(hp.items(), key=lambda th: th[1]):
+            (tx, ty), (dx, dy) = self.TOWERS[tower], self.ON_TOWER
             if (towers.get(tower) == "destroyed" or t - self.cast.get(tower, float("-inf")) < self.FLIGHT
+                    or any(abs(x - tx) <= dx and 0 <= y - ty <= dy for x, y in ours)
                     or t - hit.get(tower, float("-inf")) < self.QUIET
                     or sum(self.TOWER_DAMAGE[s] for s in spells) < left):
                 continue
