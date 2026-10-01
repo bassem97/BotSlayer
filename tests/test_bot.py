@@ -335,7 +335,10 @@ def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be
     s = battle(hand, 6.0, [(4, 20, 4, False)])
     s.units = [Unit("Barbarians", 4, 20 + i % 2, False, False, False) for i in range(4)]
     p = RuleBrain(CARDS).decide(s, 0.0)
-    assert hand[p.slot] == "Knight", p  # a troop in front of them, not a spell they walk through
+    assert hand[p.slot] == "Fireball", p  # v9: they outlive it, all but dead, for the tower (SPELL_CRIPPLES)
+    s.hand = hand = ["Knight", "Minions", "Arrows", "Giant"]
+    p = RuleBrain(CARDS).decide(s, 0.0)
+    assert hand[p.slot] != "Arrows", p  # Arrows still leaves them standing: a troop, not a spell they walk through
     s = battle(hand, 6.0, [(13, 19, 3, False)])
     s.units = [Unit("Goblins", 13 + i % 2, 19, False, False, False) for i in range(3)]
     p = RuleBrain(CARDS).decide(s, 0.0)
@@ -428,6 +431,20 @@ def test_rule_brain_sends_minions_over_a_push_that_cannot_hit_air():
     s.units = [Unit("Knight", 4 + i % 2, 18, False, False, False) for i in range(5)]
     s.our_cards = {"Knight": 0.0}  # "their" Knights, ours a second ago: likely ours, read as theirs
     assert RuleBrain(CARDS).decide(s, 1.0) == Play(0, (4, 21))
+
+
+def test_rule_brain_fireballs_barbarians():
+    """v9, the user's idea: Fireball (4) on Barbarians (5), in 27 of the 48 pushes that took a tower from v6 and v7;
+    it leaves them all but dead for the tower."""
+    s = battle(["Fireball", "Knight", "Giant", "Musketeer"], 5.0, [(4, 19, 5, False)])
+    s.units = [Unit("Barbarians", 3 + i % 3, 19, False, False, False) for i in range(4)]
+    p = RuleBrain(CARDS).decide(s, 0.0)
+    assert p.slot == 0 and abs(p.tile[0] - 4) <= 1 and p.tile[1] >= 19, p  # on them, where they walk to
+    s.units = s.units[:2]  # 2 of them: not worth 4 elixir
+    assert RuleBrain(CARDS).decide(s, 0.0).slot != 0
+    s.units = [Unit("Barbarians", 3 + i % 3, 19, False, False, False) for i in range(4)]
+    s.hand = ["Arrows", "Knight", "Giant", "Musketeer"]  # Arrows doesn't hurt them enough
+    assert RuleBrain(CARDS).decide(s, 0.0).slot != 0
 
 def test_cards_table_has_the_starter_deck():
     assert [c for c in STARTER if c not in CARDS] == []

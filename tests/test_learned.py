@@ -495,6 +495,16 @@ def test_guarded_never_lets_a_lone_troop_hide_a_push_or_a_swarm():
                  units=[Unit("Skeletons", 4 + i % 2, 20 + i // 2, False, False, False) for i in range(6)])
     assert Guarded(RuleBrain(CARDS), NetWaits()).decide(army, 1.0) is not None  # six under one badge: not lone
 
+
+def test_guarded_lets_the_net_fireball_barbarians():
+    class NetFireball:
+        def decide(self, state, t, force=False):
+            return Play(state.hand.index("Fireball"), (4, 20)) if "Fireball" in state.hand else None
+    units = [Unit("Barbarians", 3 + i % 3, 19, False, False, False) for i in range(4)]
+    calm = State("battle", hand=["Fireball", "Knight", "Giant", "Musketeer"], elixir=5.0, threats=[], units=units)
+    p = Guarded(RuleBrain(CARDS), NetFireball()).decide(calm, 1.0)
+    assert p and p.slot == 0, p  # not hidden from the net: they're worth it
+
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:
         model = shy_brain(d)
@@ -504,8 +514,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v7-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v7-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v9-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v9-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

@@ -25,6 +25,9 @@ SPELL_KILLS = {"Arrows": _LIGHT,
                                      "Skeleton Dragons", "Mother Witch", "Flying Machine"}}
 SPELL_RADIUS = {"Arrows": 3.5, "Fireball": 2.5}  # tiles
 SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the spell to be worth its elixir
+# Troops a spell may not kill but leaves all but dead for the tower: worth it on CRIPPLE_NEEDS of them. Fireball (4) on
+# Barbarians (5, five of them): in 27 of the 48 pushes that took a tower from v6 and v7 (2026-10-01; the user's idea).
+SPELL_CRIPPLES, CRIPPLE_NEEDS = {"Fireball": frozenset({"Barbarians"})}, 3
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
@@ -91,19 +94,35 @@ def spell_units(units, our_cards, t):
     return [u for u in units if u.ours or u.name not in doubt]
 
 
-def spell_catch(card, tile, units):
-    """How many enemy troops `card` kills that will be under it, thrown on `tile`."""
+def spell_catch(card, tile, units, names=None):
+    """How many enemy troops `card` kills (or of `names`) that will be under it, thrown on `tile`."""
+    names = SPELL_KILLS[card] if names is None else names
     cx, cy = tile[0] + 0.5, tile[1] + 0.5
     return sum(math.hypot(cx - x, cy - y) <= SPELL_RADIUS[card]
-               for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in SPELL_KILLS[card]))
+               for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in names))
 
 
-def spell_target(card, units):
-    """-> (tile, caught): where `card` catches the most enemy troops it kills, where they will be; (None, 0) if none."""
+def spell_target(card, units, names=None):
+    """-> (tile, caught): where `card` catches the most enemy troops it kills (or of `names`), where they will be;
+    (None, 0) if none."""
+    names = SPELL_KILLS[card] if names is None else names
     spots = {(min(COLS - 1, max(0, int(x))), min(ROWS - 1, max(0, int(y))))
-             for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in SPELL_KILLS[card])}
-    return max(((tile, spell_catch(card, tile, units)) for tile in sorted(spots)), key=lambda tc: tc[1],
+             for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in names)}
+    return max(((tile, spell_catch(card, tile, units, names)) for tile in sorted(spots)), key=lambda tc: tc[1],
                default=(None, 0))
+
+
+def spell_worth(card, units):
+    """-> (tile, names): where `card` is worth its elixir, on SPELL_NEEDS troops it kills, else on CRIPPLE_NEEDS it
+    leaves all but dead (SPELL_CRIPPLES), and which names counted; (None, None) if nowhere."""
+    tile, caught = spell_target(card, units)
+    if caught >= SPELL_NEEDS[card]:
+        return tile, SPELL_KILLS[card]
+    if card in SPELL_CRIPPLES:
+        tile, caught = spell_target(card, units, SPELL_CRIPPLES[card])
+        if caught >= CRIPPLE_NEEDS:
+            return tile, SPELL_CRIPPLES[card]
+    return None, None
 
 
 class RuleBrain:
@@ -111,13 +130,14 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v7"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v9"  # its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
     # and (guarded) no counter-push; "giant-v5" up to 2026-09-30 21:30: defenders met a push 2 tiles on wherever it
     # was (the bridge: beyond our tower's reach), ranged ones in front of it, the Knight first over melee
-    # "giant-v6" up to 2026-10-01: (guarded) the counter-push only with 7 elixir held
+    # "giant-v6" up to 2026-10-01: (guarded) the counter-push only with 7 elixir held; "giant-v7" up to 2026-10-01
+    # 17:00: no Fireball on Barbarians ("giant-v8", on its own branch: pairs, no better than v7)
     LANES = (3, 14)  # columns of the left and right lane
     BACK, BRIDGE = 27, 18  # rows: behind our princess towers; our side of the bridge
     ENEMY_TOWER_ROW = 5
@@ -231,8 +251,8 @@ class RuleBrain:
             if s not in slot or (group.air and s in GROUND_ONLY):
                 continue
             if units is not None and s in SPELL_KILLS:  # the detector names them: only troops the spell kills count
-                tile, caught = spell_target(s, [u for u in units if u.y >= OWN_FIRST_ROW - 3])
-                if caught >= SPELL_NEEDS[s]:
+                tile, _ = spell_worth(s, [u for u in units if u.y >= OWN_FIRST_ROW - 3])
+                if tile:
                     spell, spell_tile = s, tile
                     break
             elif group.n >= n:
