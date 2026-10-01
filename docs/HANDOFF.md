@@ -224,7 +224,11 @@ fired 5 times in 20 matches: our elixir was under 7 after 126 of 150 beaten push
 against 5-5, round 2 5-5 against 3-7). Giants at a bridge 21 against 6; a tower taken in 11 against 7 of 20, sooner
 (median 85 s against 130 s); troops killed per spell 1.20 against 0.54; defence about even (a tower lost in 13
 against 10, median 72 s against 73 s; `hp60` 1216 against 1097). Blocks swung hard both ways (v7's blocks 5-0, 2-3, 3-2,
-2-3; v6's 1-4, 4-1, 0-5, 3-2): opponents vary more between blocks than the arms do. Stalls: a free reward chest after a match and a Battle
+2-3; v6's 1-4, 4-1, 0-5, 3-2): opponents vary more between blocks than the arms do. **20 more each** (03:25-05:41, the
+same log; the scorecard over all 40 in the same file): 11-9 each, so over 40 **v7 23-17, v6 19-21** (one-sided
+Fisher p 0.25): Giants at a bridge 39 against 14, `hp60` 872 against 1298, a tower taken in 20 against 18 of 40
+(median 86 s against 101 s), a tower lost in 26 against 22 but later (median 84 s against 59 s), spells killing
+nothing 43% against 54%. v7 is likely no worse and maybe better; 40 a side can't show a 10-point gap. Stalls: a free reward chest after a match and a Battle
 Log left open, both tapped through (the user allowed tapping reward screens to the menu, never a priced button).
 
 **2026-09-30, 18:00-20:00: spells with a real target, the counter-push (branch `spells-counter`: ea41093,
