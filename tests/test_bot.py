@@ -262,6 +262,17 @@ def test_finisher_leaves_a_tower_to_the_troops_still_hitting_it():
     assert brain.decide(finish_state({"enemy_right": 104}, hit={"enemy_right": 9.0}), 11.5) == Play(1, (14, 5))
 
 
+
+def test_finisher_leaves_a_tower_our_troops_stand_at():
+    """17:26 on 2026-10-01 (the user saw it): our Giant knocked their left tower down while its 56 still showed, its
+    HP unchanged for 2 s (the last hit took it from 56 to rubble), and a Fireball went on the rubble."""
+    brain = Finisher(Knights(), load_cards())
+    s = finish_state({"enemy_left": 56}, hit={"enemy_left": 6.0})
+    s.units = [Unit("Giant", 3, 7, True, False, True)]
+    assert brain.decide(s, 10.0) == Play(0, (3, 17))  # ours at it: it's theirs to take
+    s.units = [Unit("Giant", 3, 7, False, False, True), Unit("Knight", 14, 7, True, False, False)]
+    assert brain.decide(s, 10.0) == Play(1, (3, 5))  # one of theirs there, ours at the other tower: spell it
+
 def test_finisher_spells_a_tower_they_can_take_before_anything_else():
     brain = Finisher(Knights(), load_cards())
     # measured on this server's towers (level 5): Fireball 75, Arrows 3 x 14; the king left at 164 was out of reach
