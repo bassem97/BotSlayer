@@ -223,6 +223,27 @@ day, mostly on v9's wins, so v7's blocks after them met stronger players; the or
 56 unchanged for 2 s, and a Fireball went on the rubble while their Barbarians stood by it. Fixed on branch
 `finisher-fix` (e69904e, on top of `v9`): no tower spell while a troop of ours stands at that tower.
 
+**2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
+`steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
+`loss_report.py`/`loss_deep.py` in the session's scratchpad; `runs/review/loss_study_1001.jsonl`,
+`runs/review/loss_report_1001.txt`): the 48 first princess towers v6 and v7 lost in the 80 A/B matches. 44 fell to a
+push our troops met in time (none sent late in v7, 3 in v6; 1 with none sent); a counter-push came in the 25 s before
+5 of v7's 26: not what loses towers. The tower was already chipped when that last push began (median 955 of 1750;
+under 500 in 18), our elixir was low (median 3.1, under 4 in 25), and our defenders went in one at a time (1 or 2,
+5.8 s apart, median 7 elixir), the elixir before it spent on earlier defence (101 of 150) more than on Giants (25).
+Barbarians were in 27 of those pushes, Knight 22, Mini P.E.K.K.A 21; 28 had a troop Arrows kills, and 15 defensive
+spells went in all 48. We lose the trades, push after push, more than any one push. **The margin**
+(`bot/scorecard.py`: their princess towers' lost share of HP less ours, -2 to 2; `--vs A B` prints one-sided
+p-values on wins (Fisher), margin and hp60 (Mann-Whitney)): it follows results (wins +0.64 on average, losses -0.48;
+11 of 80 matches the other way) and says **v7 is no better than v6**: margin +0.05 against +0.16 (p 0.66 that v7
+beats v6), hp60 872 against 1298 (p 0.10), wins 23-17 against 19-21 (p 0.25)
+(`runs/review/scorecard_vs_counter5_1001.log`). **The side model, re-measured** (`badge_probe.py`,
+`runs/review/badge_probe.jsonl`): `units_check` takes the unit nearest a deploy, and that is often a troop of the
+other side (Goblins and Barbarians, not in our deck, at our deploys; our Musketeers and Knights at theirs). Counting
+only units named as the card we played, it reads **0.90 of ours as ours**, not 0.68. The level badge's colour (red
+theirs, blue ours, a strip at the box's top) shows on only 28% of our troops and agrees with the model 89% of the
+time it shows: not worth wiring in.
+
 **2026-09-30 22:00 - 2026-10-01 03:30: defenders, our towers' HP, the counter-push from 5 (branches `defenders`:
 086f174, 287a309, 4cf79cb = giant-v6, and `counter5` on top of it: 2749f7e = giant-v7; the user's "do them all",
 then "make yourself busy" overnight; neither merged).** **Why v5 lost early** (`opening_v5.py` over its early
