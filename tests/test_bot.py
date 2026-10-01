@@ -638,16 +638,35 @@ def test_scorecard_scores_a_brain_over_its_matches():
     from bot.scorecard import score
     rows = [{"result": "win"}, {"result": "loss"}]
     recs = [{"lost": 50.0, "took": None, "spells": [["Arrows", 2, 1], ["Fireball", 1, 0]], "full": 0.2, "plays": 10,
-             "plays_full": 1, "answers": [1.0, None], "hp60": 1750},
+             "plays_full": 1, "answers": [1.0, None], "hp60": 1750, "margin": -1.0},
             {"lost": None, "took": 90.0, "spells": [], "full": 0.4, "plays": 10, "plays_full": 3, "answers": [2.0, 3.0],
-             "hp60": 250}]
+             "hp60": 250, "margin": 0.5}]
     sc = score(rows, recs)
     assert sc["result"] == "1-1 (50%)" and (sc["n"], sc["lost"], sc["lost_s"], sc["lost_60"]) == (2, 1, 50.0, 1)
     assert (sc["took"], sc["took_s"], sc["spells"]) == (1, 90.0, 1.0)
     assert (sc["under"], sc["kills"], sc["none"]) == (1.5, 0.5, 0.5)
     assert abs(sc["full"] - 0.3) < 1e-9 and sc["at_full"] == 0.2 and (sc["answer"], sc["unanswered"]) == (2.0, 0.25)
-    assert sc["hp60"] == 1000.0  # the median HP our towers lost in the first minute
+    assert sc["hp60"] == 1000.0 and sc["margin"] == -0.25  # the median HP lost in the first minute; mean margin
 
+
+
+def test_scorecard_margin_is_their_princess_towers_lost_less_ours():
+    from bot.scorecard import margin
+    first = {"enemy_left": 2000, "enemy_right": 2000, "friendly_left": 1750, "friendly_right": 1750}
+    last = {"enemy_left": 1000, "enemy_right": 2000, "friendly_left": 875, "friendly_right": 1750}
+    assert margin(first, last, {}) == 0.0  # half a tower each
+    assert margin(first, last, {"enemy_right": 90.0}) == 1.0  # theirs down: all of it, whatever was read last
+    assert margin({}, {}, {"friendly_left": 40.0}) == -1.0  # nothing read: only what fell counts
+
+
+def test_scorecard_compares_two_brains_match_by_match():
+    from bot.scorecard import compare
+    a = [{"result": "win", "margin": 1.0, "hp60": 0}] * 6 + [{"result": "loss", "margin": -0.5, "hp60": 500}] * 4
+    b = [{"result": "win", "margin": 0.5, "hp60": 400}] * 4 + [{"result": "loss", "margin": -1.0, "hp60": 900}] * 6
+    p = compare(a, b)  # one-sided p-values that a beats b
+    assert set(p) == {"wins", "margin", "hp60"} and all(0 <= v <= 1 for v in p.values()), p
+    assert p["margin"] < p["wins"] < 0.5 and p["hp60"] < 0.01, p  # margins split them sooner than wins
+    assert compare(b, a)["margin"] > 0.5
 
 def test_scorecard_reads_a_recorded_battle():
     from bot.scorecard import read_clip
@@ -660,7 +679,7 @@ def test_scorecard_reads_a_recorded_battle():
         rec = read_clip(mp4, notes, eyes)
     assert rec["seconds"] == 2.0 and rec["full"] == 0.5 and (rec["plays"], rec["plays_full"]) == (2, 1), rec
     assert rec["spells"] == [("Arrows", 0, 0)] and rec["answers"] == [] and rec["lost"] is rec["took"] is None, rec
-    assert rec["hp60"] == 0, rec  # no HP read, no tower down: nothing lost
+    assert rec["hp60"] == 0 and rec["margin"] == 0.0, rec  # no HP read, no tower down: nothing lost
 
 class FakeShell:
     def __init__(self):
