@@ -204,6 +204,29 @@ to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is ag
 leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
 below by what a human would exploit.
 
+**2026-09-30 22:00 - 2026-10-01 03:30: defenders, our towers' HP, the counter-push from 5 (branches `defenders`:
+086f174, 287a309, 4cf79cb = giant-v6, and `counter5` on top of it: 2749f7e = giant-v7; the user's "do them all",
+then "make yourself busy" overnight; neither merged).** **Why v5 lost early** (`opening_v5.py` over its early
+losses): melee defenders met a push on the bridge, out of our tower's reach, while a troop walked past onto the tower;
+ranged ones stood in front of the push and died; a ground-only push (Barbarians) took a tower through three ground
+defenders in a row. **v6:** a melee defender meets a push no further out than row 21 (`KILL_ROW`), a ranged one
+(`RANGED`) stands behind the lane's tower while it stands (`BEHIND_ROW` 27), Minions go first (`OVER_MELEE`) over a
+push whose troops the detector saw as many as its badges and none hits air (`NO_AIR`), and a lone Skeleton or spirit
+(`LONE_OK`) is left to the tower; `placeable()` keeps a tile off row 31 and the king's tiles. **Our towers' HP**:
+`OUR_HP_BOXES`, row 3 of `digits.png` (our blue bars' digits, from 26 numbers read by eye; on 9 unseen, 6 right, 3
+unread under the bar's flash, none wrong), `State.our_hp`; the scorecard's `hp60` is HP our towers lost in the first
+minute. **v6 against v5** (`data/bot_matches/run_defenders_0930.log`, 23:44-00:54, control a worktree at 304a885;
+`runs/review/scorecard_ab_defenders_0930.log`): **v6 6-4, v5 4-6**; a tower lost by 60 s in 0 of 10 against 4,
+`hp60` 676 against 1242, spells killing nothing 28% against 48%. **v7:** `Guarded.COUNTER_FROM` 7 -> 5 (at 7 it
+fired 5 times in 20 matches: our elixir was under 7 after 126 of 150 beaten pushes). **v7 against v6**
+(`data/bot_matches/run_counter5_1001.log`, 01:00-03:20, 2 rounds of blocks of 5, the order flipped in the second;
+`runs/review/scorecard_ab_counter5_1001.log`): **v7 12-8, v6 8-12** (20 each; one-sided Fisher p 0.17; round 1 7-3
+against 5-5, round 2 5-5 against 3-7). Giants at a bridge 21 against 6; a tower taken in 11 against 7 of 20, sooner
+(median 85 s against 130 s); troops killed per spell 1.20 against 0.54; defence about even (a tower lost in 13
+against 10, median 72 s against 73 s; `hp60` 1216 against 1097). Blocks swung hard both ways (v7's blocks 5-0, 2-3, 3-2,
+2-3; v6's 1-4, 4-1, 0-5, 3-2): opponents vary more between blocks than the arms do. Stalls: a free reward chest after a match and a Battle
+Log left open, both tapped through (the user allowed tapping reward screens to the menu, never a priced button).
+
 **2026-09-30, 18:00-20:00: spells with a real target, the counter-push (branch `spells-counter`: ea41093,
 2327fa2, f59a970; the user's "do them all", then "keep yourself busy" for the 3 h they were away; not merged; the
 `punish-rule` branch is kept as the local tag `archive/punish-rule`).** **Why the lane rule's spells killed nothing**
