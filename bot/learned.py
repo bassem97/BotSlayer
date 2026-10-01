@@ -7,8 +7,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from bot.brain import (COLS, LONE_OK, OWN_FIRST_ROW, ROWS, SPELL_KILLS, SPELL_NEEDS, Play, Threat, base, load_cards,
-                       spell_catch, spell_target, spell_units, spell_worth)
+from bot.brain import (COLS, LONE_OK, OWN_FIRST_ROW, ROWS, SPELL_KILLS, Play, Threat, base, load_cards, spell_catch,
+                       spell_units, spell_worth)
 from bot.units import AIR, TANKS, card_name
 from recording.lessons import ANYWHERE, legal_tiles
 
@@ -309,8 +309,8 @@ class Guarded:
         return play
 
     def _net(self, state, t):
-        """The net's play, with the unit detector's names: a spell that would kill fewer than SPELL_NEEDS troops
-        anywhere is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
+        """The net's play, with the unit detector's names: a spell worth its elixir nowhere (spell_worth: SPELL_NEEDS
+        troops it kills, or CRIPPLE_NEEDS it leaves all but dead on our half) is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
         goes where it catches the most. A frame the detector saw no one on hides them too, and a troop read as
         theirs but named like a card we played in the last 20 s doesn't count (spell_units)."""
         units = getattr(state, "units", None) or []

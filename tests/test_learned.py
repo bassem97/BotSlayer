@@ -504,6 +504,13 @@ def test_guarded_lets_the_net_fireball_barbarians():
     calm = State("battle", hand=["Fireball", "Knight", "Giant", "Musketeer"], elixir=5.0, threats=[], units=units)
     p = Guarded(RuleBrain(CARDS), NetFireball()).decide(calm, 1.0)
     assert p and p.slot == 0, p  # not hidden from the net: they're worth it
+    calm.units = units + [Unit("Archers", 14, 10, False, False, False), Unit("Archers", 15, 10, False, False, False)]
+    p = Guarded(RuleBrain(CARDS), NetFireball()).decide(calm, 1.0)
+    assert p.tile[1] >= 19 and p.tile[0] <= 6, p  # 4 Barbarians on our half beat 2 Archers on theirs (the review)
+    calm.units = units[:2]
+    assert Guarded(RuleBrain(CARDS), NetFireball()).decide(calm, 1.0) is None  # 2 of them: hidden
+    calm.units = [u._replace(y=5) for u in units]
+    assert Guarded(RuleBrain(CARDS), NetFireball()).decide(calm, 1.0) is None  # on their half: not a defence
 
 def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
     with tempfile.TemporaryDirectory() as d:

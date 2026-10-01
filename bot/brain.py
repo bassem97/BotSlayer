@@ -113,16 +113,20 @@ def spell_target(card, units, names=None):
 
 
 def spell_worth(card, units):
-    """-> (tile, names): where `card` is worth its elixir, on SPELL_NEEDS troops it kills, else on CRIPPLE_NEEDS it
-    leaves all but dead (SPELL_CRIPPLES), and which names counted; (None, None) if nowhere."""
-    tile, caught = spell_target(card, units)
-    if caught >= SPELL_NEEDS[card]:
-        return tile, SPELL_KILLS[card]
+    """-> (tile, names): where `card` is worth its elixir most, on SPELL_NEEDS troops it kills or on CRIPPLE_NEEDS it
+    leaves all but dead (SPELL_CRIPPLES; on our half and the river only: a defence), each against its own need, and
+    which names counted; (None, None) if nowhere (the review: 2 Archers on their half took a Fireball meant for 5
+    Barbarians at our tower)."""
+    best = (0.0, None, None)
+    kill_tile, killed = spell_target(card, units)
+    if killed >= SPELL_NEEDS[card]:
+        best = (killed / SPELL_NEEDS[card], kill_tile, SPELL_KILLS[card])
     if card in SPELL_CRIPPLES:
-        tile, caught = spell_target(card, units, SPELL_CRIPPLES[card])
-        if caught >= CRIPPLE_NEEDS:
-            return tile, SPELL_CRIPPLES[card]
-    return None, None
+        names = SPELL_CRIPPLES[card]
+        tile, caught = spell_target(card, [u for u in units if u.y >= OWN_FIRST_ROW - 3], names)
+        if caught >= CRIPPLE_NEEDS and caught / CRIPPLE_NEEDS > best[0]:
+            best = (caught / CRIPPLE_NEEDS, tile, names)
+    return best[1], best[2]
 
 
 class RuleBrain:
