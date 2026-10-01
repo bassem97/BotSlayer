@@ -1,4 +1,4 @@
-# CRbot handoff (2026-09-28, night)
+# BotSlayer handoff (2026-09-28, night)
 
 Read this first when picking the project up in a new Claude session or account. It says what exists, what is
 running, what is next and the user's standing rules. Details live in the files it points to.
@@ -34,20 +34,20 @@ the player saw, which card, which tile), then a model trains on them.
 
 ## Environment
 
-- Windows 11, repo at `C:\Users\basse\Desktop\SyntaxEror\CRbot`, Python 3.12 venv in `.venv` (uv's own venv launcher
+- Windows 11, repo at `C:\Users\basse\Desktop\SyntaxEror\BotSlayer`, Python 3.12 venv in `.venv` (uv's own venv launcher
   is blocked by Windows App Control: `py install 3.12` + `py -V:3.12 -m venv .venv`, then `uv sync`).
 - GPU: RTX 5070 Ti laptop (CUDA 12.8 torch). ffmpeg with NVENC.
 - BlueStacks portrait 1440x2560, adb on at `127.0.0.1:5555`, game account "BotSlayer" (~550 trophies, level 52).
 - Tests are plain scripts, all pass (42 + 13 + 6 + 5 + 3 + 2 + 1):
   `python -m tests.test_bot`, `tests.test_smoke`, `tests.test_tags`, `recording.test_lessons`,
   `recording.test_split_matches`, `recording.test_crop_game`, `recording.test_fit_layout`.
-- Claude's memory for this project (same PC): `C:\Users\basse\.claude\projects\C--Users-basse-Desktop-SyntaxEror-CRbot\memory\`.
+- Claude's memory for this project (same PC): `C:\Users\basse\.claude\projects\C--Users-basse-Desktop-SyntaxEror-BotSlayer\memory\`.
   Some of it is older than this file; where they disagree, this file is newer.
 
 ## Git
 
 - Everything is on **`main`** since 2026-09-29 evening: `bot-m1` and `m2-lessons` were fast-forwarded into it and
-  deleted; `origin/main` (https://github.com/bassem97/CRbot.git) matches. Work on `main` or a new branch per
+  deleted; `origin/main` (https://github.com/bassem97/BotSlayer.git) matches. Work on `main` or a new branch per
   milestone; push only when the user asks.
 
 ## The bot today
