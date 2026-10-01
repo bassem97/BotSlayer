@@ -204,6 +204,25 @@ to train it; user, 2026-09-30), not an AI: every win rate in `results.csv` is ag
 leak, attack when the bot is low, and see a brain that never spends on spells or a tank killer. Weigh the work
 below by what a human would exploit.
 
+**2026-10-01, 16:30-20:50: v9, Fireball on Barbarians (branch `v9`: 16b06d6, ac2ef8d, from `main` = v7; the
+user's idea; not merged).** Barbarians were in 27 of the 48 pushes that took a tower from v6 and v7 (the loss study,
+branch `steady-score`) and no spell went on them: `SPELL_KILLS` leaves them out since 2026-09-30 (24 Fireballs and
+40 Arrows on Barbarians that outlived both at our level). v9 counts them as a Fireball's on 3 or more
+(`SPELL_CRIPPLES`, `CRIPPLE_NEEDS`, `spell_worth`: the target worth the most, kills and cripples each against their
+own need; cripples on our half and the river only), for the rules and unhidden for the net. The Opus review's one
+important finding (2 Archers on their half took a Fireball meant for 5 Barbarians at our tower) fixed test-first
+(ac2ef8d). **v9 against v7** (`data/bot_matches/run_v9_1001.log`, 17:06-20:47, stopped 18:03-18:47 when BlueStacks
+closed and 19:10-19:52 on a lost connection, both matches unread and not counted; blocks of 5, the order flipped
+after the second round; `runs/review/scorecard_vs_v9_1001.log`, scored with `steady-score`'s scorecard): **v9 14-6,
+v7 7-12** (and one result unread); margin +0.40 against +0.05, hp60 603 against 1081, a tower lost in 9 against 14
+of 20, taken in 11 against 12 (sooner, 94 s against 124 s). One-sided p that v9 beats v7: **wins 0.028**, margin
+0.12, hp60 0.16. Its spells "kill nothing" 77% by the scorecard (cripples aren't kills; troops under each 1.57
+against 1.14). v9's blocks went 5-0, 2-3, 5-0, 2-3, v7's 2-3, 3-2, 1-3, 1-4; trophies rose 765 to ~1,100 over the
+day, mostly on v9's wins, so v7's blocks after them met stronger players; the order flip evens part of it.
+**The Finisher bug the user saw** (match 6, v7, 17:26): our Giant's last hit took their tower from 56 to rubble, the
+56 unchanged for 2 s, and a Fireball went on the rubble while their Barbarians stood by it. Fixed on branch
+`finisher-fix` (e69904e, on top of `v9`): no tower spell while a troop of ours stands at that tower.
+
 **2026-09-30 22:00 - 2026-10-01 03:30: defenders, our towers' HP, the counter-push from 5 (branches `defenders`:
 086f174, 287a309, 4cf79cb = giant-v6, and `counter5` on top of it: 2749f7e = giant-v7; the user's "do them all",
 then "make yourself busy" overnight; neither merged).** **Why v5 lost early** (`opening_v5.py` over its early
