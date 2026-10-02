@@ -29,7 +29,8 @@ DEV = "127.0.0.1:5555"
 TITLE = (slice(250, 350), slice(300, 1140))  # "TV Royale" (the banner under it names the channel)
 OK_BOX, OK = (slice(2250, 2400), slice(540, 900)), (721, 2323)  # a replay's result screen: its OK button
 MENU, TV_BUTTON = (1310, 272), (919, 566)  # the main menu's button (top right); TV Royale in its list
-BANNER, NEXT_CHANNEL = (slice(390, 540), slice(200, 1240)), (1320, 439)  # the channel's name; its right arrow
+# The channel's name; its left arrow: once a list is all watched, the previous league (the user's choice).
+BANNER, NEXT_CHANNEL = (slice(390, 540), slice(200, 1240)), (109, 439)
 LIST_TOP = 580  # entries start under the banner
 MATCH_MAX = 480  # s a match may take, overtime included
 
