@@ -103,6 +103,25 @@ def test_towers_wait_for_card_panel():
     assert set(towers.update(synth_frame(), 0.5).values()) == {"up"}
 
 
+def test_a_king_that_wakes_up_stays_up_while_a_princess_tower_falls():
+    """A princess tower down wakes their king (its cannon turns, its look changes for good): on 2026-10-02 that read
+    the king as destroyed, and the Finisher left it at 52 HP with a Fireball in hand. A king's fall ends the battle,
+    so a king never reads destroyed: its reference is taken again."""
+    arena = ArenaCalibration(CFG["arena"])
+    towers = TowerDetector(arena, CFG["arena"], CFG["ui"])
+    f = synth_frame()
+    towers.update(f, 0.0)
+    changed = f.copy()
+    rng = np.random.default_rng(1)
+    for name in ("enemy_king", "enemy_left"):  # a new look at both: the king awake, the princess tower rubble
+        (x, y), (pw, ph) = arena.towers[name], CFG["arena"]["tower_patch"]
+        (x1, y1), (x2, y2) = (arena.to_pixels(x + s * pw / 2, y + s * ph / 2, f.shape) for s in (-1, 1))
+        changed[y1:y2, x1:x2] = rng.integers(0, 255, (y2 - y1, x2 - x1, 3), np.uint8)
+    for t in range(40, 60):
+        status = towers.update(changed, float(t))
+    assert status["enemy_left"] == "destroyed" and status["enemy_king"] == "up", status
+
+
 def test_a_tower_outside_the_frame_stays_unknown():
     """Videos cut to the game by crop_game can lose the enemy king's tower above the frame."""
     arena_cfg = {**CFG["arena"], "box": [0.0, -0.2, 1.0, 0.8]}

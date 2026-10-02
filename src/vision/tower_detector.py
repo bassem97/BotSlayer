@@ -47,7 +47,9 @@ class TowerDetector:
                 self.low_since.pop(name, None)
                 self.status[name] = "up"
             elif t - self.low_since.setdefault(name, t) >= self.hold:
-                if t - self.start < self.settle:  # too early for a tower to fall: the reference was covered
+                # Too early for a tower to fall: the reference was covered. A king never falls while the battle
+                # runs (its fall ends it): it woke up when a princess tower fell, and looks so from then on.
+                if t - self.start < self.settle or name.endswith("_king"):
                     self.refs[name] = patch
                     self.low_since.pop(name, None)
                 else:
