@@ -223,6 +223,17 @@ day, mostly on v9's wins, so v7's blocks after them met stronger players; the or
 56 unchanged for 2 s, and a Fireball went on the rubble while their Barbarians stood by it. Fixed on branch
 `finisher-fix` (e69904e, on top of `v9`): no tower spell while a troop of ours stands at that tower.
 
+**2026-10-02: v10 (the detector `bluestacks_1001.pt`, branch `detector-1001`) is no better; the woken-king fix.**
+**The king fix** (2d8e671, on main): a princess tower down wakes their king and changes its look for good, and the
+tower tracker read the king as destroyed from then on, so the Finisher never threw at a king (the user saw a king left
+at 52 HP, Fireball in hand). A king now never reads destroyed. Every Finisher result before it had the bug.
+**v10 against v9** (`data/bot_matches/run_v10_1002.log` without the fix: v10 6-4, v9 4-2; then both with the fix,
+`run_v10k_1002.log`, labels giant-v10k / giant-v9k): **v10k 9-11, v9k 13-9**; one-sided p that v10k beats v9k 0.89.
+`bot.scorecard --vs` printed no rows for these labels (not looked into). Main stays v9k with `bluestacks.pt`.
+**TV Royale labels:** 31 matches -> `units_tv_walk3` (132 frames); `bluestacks_tv.pt` (1001 fine-tuned with them)
+names 0.51 of other cards' troops right on the TV val matches against 1001's 0.31, but finds fewer (0.24 against 0.30;
+`units_check --all-cards`), and ties 1001 on our own matches: not wired in. Next: boxes for every troop, not only ours.
+
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
 `loss_report.py`/`loss_deep.py` in the session's scratchpad; `runs/review/loss_study_1001.jsonl`,
