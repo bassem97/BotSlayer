@@ -233,6 +233,26 @@ at 52 HP, Fireball in hand). A king now never reads destroyed. Every Finisher re
 **TV Royale labels:** 31 matches -> `units_tv_walk3` (132 frames); `bluestacks_tv.pt` (1001 fine-tuned with them)
 names 0.51 of other cards' troops right on the TV val matches against 1001's 0.31, but finds fewer (0.24 against 0.30;
 `units_check --all-cards`), and ties 1001 on our own matches: not wired in. Next: boxes for every troop, not only ours.
+`bot.scorecard --since` takes "YYYY-MM-DD HH:MM" with a space: "2026-10-02T14:20" sorts after every row and prints
+none (that was the empty --vs above). Properly scored: margin +0.18 (v10k) against +0.17; v10k lost less HP in the
+first minute (687 against 1,251, p 0.033) and its spells killed more (0.88 a spell against 0.24; none in 52% against
+82%): the new eyes aim spells better, not yet into wins.
+
+**2026-10-02 evening (branch `loop-stop`, the user away):**
+- **Stop file:** `data/bot_matches/STOP` makes the battle being played the last (OK, not Play Again, then the menu);
+  `bot.loop` refuses to start while it's there; the A/B runner checks it between blocks. Live: touched in match 2 of
+  3, the bot stopped at the menu after it. Twice today a stop at the result lost the race with Play Again.
+- **Reward screens:** after its 15 s an unknown screen is tapped at two empty spots by turns (the arena's middle, the
+  bottom middle: Trophy Road's OK), at most 60 taps (the user's OK). A chest stalled the A/B 30 min today.
+- **TV Royale, both sides:** `tv_royale --channels 2` (Ultimate Champion, then the left arrow to Royal Champion; left
+  alone it slid down to Arena 1), 20 more matches (51 in all). `lessons --theirs` reads their hand too (the TV layout
+  now has their next card and elixir boxes) into `their_plays.jsonl`; `recording.tv_tiles` gives both sides' plays
+  their tile from their deploy clock (ours blue 1,138 of 1,245 troop plays, theirs red 1,328 of 1,422; 89% of theirs
+  on their half) and writes the play logs; `units_tv_both`: 421 frames (132 with ours only), 62 classes boxed.
+- **Today's lost towers** (`runs/review/loss_report_1002.txt`, `loss_deep_1002.txt`, the 28 of the v9k/v10k A/B):
+  still met in time and lost (26 of 28). Against yesterday: our elixir when the last push began median 4.6 (3.1),
+  the tower 800 HP (955); still 1 or 2 of ours into it (1 alone in 9), 6 s apart; 14 pushes had a troop Arrows kills
+  and 11 defensive spells went. Barbarians in 14. The lever left: more of ours at once into a big push.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
