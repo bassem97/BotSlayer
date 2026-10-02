@@ -10,7 +10,7 @@ from bot.brain import COLS, ROWS, Finisher, LogBaitBrain, Play, RuleBrain, Threa
 from bot.eyes import OUR_HP_BOXES, WINNER, Eyes, MatchClock, State, TowerHP, read_clock, read_hp, read_winner
 from bot.units import DATASET_SIZE, DATASET_VIEW, Unit, UnitEyes, card_name, enrich, threats as unit_threats
 from bot.hands import Hands, parse_size
-from bot.loop import Loop, Overlay, Recorder, read_results
+from bot.loop import TAP_THROUGH, TAPS_MAX, Loop, Overlay, Recorder, read_results
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame, write_video
 
@@ -988,11 +988,35 @@ def test_a_closed_bluestacks_window_stops_the_run():
     raise AssertionError("grab() on a closed window must raise ConnectionError: run() turns it into 'stopped: ...'")
 
 
-def test_unknown_screen_warns_once_saves_it_and_never_taps():
+def test_unknown_screen_warns_once_saves_it_then_taps_through_it_at_two_empty_spots():
+    """A reward chest, a reward reveal, Trophy Road after a match: the user lets the bot tap them away (2026-10-01 and
+    -02), at the arena's empty middle and the bottom middle (Trophy Road's OK) by turns, a second apart."""
     with tempfile.TemporaryDirectory() as d:
         hands, said, _ = drive([UNKNOWN] * 200, unknown_dir=Path(d))  # 20 s
-        assert hands.calls == [] and sum("unknown screen" in m for m in said) == 1, said
+        assert sum("unknown screen" in m for m in said) == 1, said
         assert len(list(Path(d).glob("*.png"))) == 1
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert presses[:2] == [TAP_THROUGH[0], TAP_THROUGH[1]] and 4 <= len(presses) <= 6, presses  # from 15 s, 1 a second
+    hands, _, _ = drive([UNKNOWN] * 2000)  # 200 s: a screen taps don't move on gets TAPS_MAX taps, no more
+    assert len(hands.calls) == TAPS_MAX, len(hands.calls)
+
+
+def test_a_stop_file_makes_the_battle_being_played_the_last():
+    with tempfile.TemporaryDirectory() as d:
+        stop = Path(d) / "STOP"
+        result = State("button", button=(0.6, 0.9), name="ok_result", winner="win", again=(0.35, 0.9))
+        states = [MENU] * 110 + [FIGHT] * 400 + [UNKNOWN] * 40 + [result] * 20 + [MENU] * 110
+        clock, hands, said, script = Clock(), FakeHands(), [], Script(states)
+        loop = Loop(script, script, AlwaysPlay(), hands, matches=5, clock=clock, say=said.append, stop_file=stop)
+        for i, _ in enumerate(states):
+            if i == 300:
+                stop.touch()  # mid-battle: "finish this match and stop"
+            if not loop.step():
+                break
+            clock.t += 0.1
+        presses = [c[1] for c in hands.calls if c[0] == "press"]
+        assert presses == [MENU.button, result.button], presses  # OK, never Play Again
+        assert any("stop file" in m for m in said) and "all matches played" in said[-1], said
 
 
 def test_minimised_window_taps_nothing():

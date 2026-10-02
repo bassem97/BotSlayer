@@ -5,11 +5,12 @@
     python -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (or learned, hybrid)
     python -m bot.loop --matches 3 --deck logbait   # the deck set in the game: giant (starter, default) or logbait
 
-F12 stops it at once. Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
+F12 stops it at once; a file data/bot_matches/STOP makes the battle being played the last (OK, not Play Again, then
+it stops at the menu; delete the file to play again). Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
 the buttons in bot/templates/screens.yaml (Battle, or the stop, only once the menu has stayed 10 s: Trophy Road can
-open over it); on any other screen it waits, and after 15 s (60 s right after Battle: matchmaking) asks you to tap
-through it, saves a screenshot to data/bot_matches/unknown/ (to add that screen later) and carries on at the next menu
-or battle. While matches are left, the result screen's Play Again goes straight to the next one. Closing BlueStacks
+open over it); on any other screen it waits, and after 15 s (60 s right after Battle: matchmaking) says so, saves a screenshot to
+data/bot_matches/unknown/ (to add that screen later) and taps through it (a reward chest, a reward, Trophy Road: the
+user's OK) at two empty spots by turns, at most TAPS_MAX times, until the next menu or battle. While matches are left, the result screen's Play Again goes straight to the next one. Closing BlueStacks
 stops the run.
 
 Each result ("WINNER!" over our banner or the opponent's) is added to data/bot_matches/results.csv with the result
@@ -49,6 +50,10 @@ FLICKER = 1.0  # s: an unreadable frame or two inside a known screen (animations
 STUCK = 60.0  # s on known screens without a tap or a battle: something keeps it from settling, ask for help
 MIN_BATTLE = 30.0  # s: a shorter "battle" was a look-alike screen and does not use up a match
 OUT = Path("data/bot_matches")
+STOP_FILE = OUT / "STOP"  # there: the battle being played is the last (the user's "finish this match and stop")
+TAP_THROUGH = ((0.5, 0.39), (0.5, 0.96))  # frame-normalized: the arena's empty middle, the bottom middle (Trophy
+# Road's OK; on the menu, the Battle tab): what tapped today's reward chests and Trophy Road away (2026-10-02)
+TAP_EVERY, TAPS_MAX = 1.0, 60  # s between taps on an unknown screen; taps on one before it only waits
 RESULTS = OUT / "results.csv"  # time,result,clip,source,deck; result win | loss | unknown (no "WINNER!": draw/missed)
 
 
@@ -153,7 +158,7 @@ class Overlay:
 class Loop:
     def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
                  clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep,
-                 results=None, deck="giant"):
+                 results=None, deck="giant", stop_file=None):
         self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
         self.matches_left, self.watch, self.recorder = matches, watch, recorder
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
@@ -166,6 +171,8 @@ class Loop:
         self.results, self.result_due, self.run_results, self.deck = results and Path(results), False, [], deck
         self.their = TheirDeploys(OpponentElixir(load_cards()))  # their elixir, counted from their deploy clocks
         self.ours = {}  # card -> when we last played it, this battle
+        self.stop_file = stop_file and Path(stop_file)
+        self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -178,7 +185,7 @@ class Loop:
         self.progress = self.progress or now
         if state.screen == "battle":
             self.progress, self.stuck_warned = now, False
-            self.button, self.other_since, self.warned = None, None, False
+            self.button, self.other_since, self.warned, self.taps = None, None, False, 0
             if not self.in_battle:
                 if self.result_due:  # the result screen was never seen
                     self._result("unknown", None)
@@ -224,10 +231,13 @@ class Loop:
                     self.say(f"ignored a {length:.0f} s look-alike battle")
             if not self.in_battle:  # a panel flicker inside the gap still belongs to the battle
                 if state.screen in ("menu", "button"):
-                    self.other_since, self.warned = None, False
+                    self.other_since, self.warned, self.taps = None, False, 0
                     if self.result_due and state.winner:
                         self._result(state.winner, frame)
                     if self._steady(state, now):
+                        if self.stop_file and self.matches_left > 0 and self.stop_file.exists():
+                            self.matches_left = 0
+                            self.say(f"stop file ({self.stop_file}): no more matches")
                         if state.screen == "menu" and self.matches_left <= 0:
                             self.say("all matches played")
                             return False
@@ -291,8 +301,15 @@ class Loop:
             self.button = None
         if now - self.other_since >= (MATCHMAKING if self.pressed == "menu" else UNKNOWN_AFTER) and not self.warned:
             self.warned = True
-            self.say("unknown screen for 15 s: please tap through it; I carry on at the menu or the next battle")
+            self.say("unknown screen for 15 s: tapping through it; I carry on at the menu or the next battle")
             self._snapshot(frame)
+        if self.warned and self.taps < TAPS_MAX and now - self.tapped_at >= TAP_EVERY:
+            point = TAP_THROUGH[self.taps % len(TAP_THROUGH)]
+            self.taps, self.tapped_at = self.taps + 1, now
+            if not self.watch:
+                self.hands.press(point)
+            if self.taps == TAPS_MAX:
+                self.say(f"tapped {TAPS_MAX} times and still on it: please check the screen")
 
     def _snapshot(self, frame):
         if frame is not None:
@@ -356,6 +373,8 @@ def main():
     args = ap.parse_args()
     if args.stats:
         return stats()
+    if STOP_FILE.exists():
+        return print(f"{STOP_FILE} is there (a run was told to stop): delete it to play")
     cfg = load_settings(args.settings)
     eyes = live_eyes(cfg)
     if not args.watch:
@@ -366,7 +385,7 @@ def main():
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck).run()
+         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck, stop_file=STOP_FILE).run()
 
 
 if __name__ == "__main__":
