@@ -188,6 +188,15 @@ def test_every_single_unit_troop_or_building_gets_its_class():
     got = card_classes(names, cards)
     assert got == {"Knight": "knight", "Hog Rider": "hog-rider", "Archers": "archer", "Cannon": "cannon"}, got
 
+
+def test_an_evolved_play_is_labelled_with_its_evolution_class():
+    from recording.bluestacks_units import play_class
+    classes, ids = {"Knight": "knight", "Bats": "bat"}, {"knight": 37, "knight-evolution": 38, "bat": 4}
+    assert play_class("Knight (Evo)", classes, ids) == "knight-evolution"
+    assert play_class("Knight", classes, ids) == "knight"
+    assert play_class("Bats (Evo)", classes, ids) == "bat"  # no evolution class for it: the plain one
+    assert play_class("Arrows", classes, ids) is None and play_class(None, classes, ids) is None
+
 def test_matches_split_by_name_one_in_five_to_val():
     assert split_of("bot_20260929_194224") == split_of("bot_20260929_194224")
     sides = [split_of(f"bot_2026092{i % 10}_{i:06d}") for i in range(1000)]

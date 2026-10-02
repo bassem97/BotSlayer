@@ -86,6 +86,13 @@ def card_classes(names, cards):
     return out
 
 
+def play_class(card, classes, ids):
+    """A logged play's card -> the class its troop is labelled with: its evolution's class for an evolved play
+    ("Knight (Evo)") when the detector has one ("knight-evolution"), else the card's (`classes`); None if neither."""
+    cls = classes.get(base(card or ""))
+    return f"{cls}-evolution" if cls and "(Evo)" in card and f"{cls}-evolution" in ids else cls
+
+
 def median_boxes(labels, names):
     """A YOLO labels folder and its classes ({id: name}) -> {name: (w, h)}, each class's median box (classes never
     boxed are left out): the stand-in for a troop of any card the detector misses (--all-cards)."""
@@ -247,7 +254,7 @@ def build(matches, out, detector, arena, say=print, walk=False, classes=None, si
         split, n = split_of(match), 0
         plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         for i, play in enumerate(plays):
-            cls = (classes or CLASS).get(base(play["card"] or ""))
+            cls = play_class(play["card"], classes or CLASS, ids)
             if cls is None:
                 continue
             found = spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena,
