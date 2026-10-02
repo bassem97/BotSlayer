@@ -197,6 +197,20 @@ def test_an_evolved_play_is_labelled_with_its_evolution_class():
     assert play_class("Bats (Evo)", classes, ids) == "bat"  # no evolution class for it: the plain one
     assert play_class("Arrows", classes, ids) is None and play_class(None, classes, ids) is None
 
+
+def test_a_walking_troop_is_the_detectors_nearest_box_within_reach_renamed_never_a_guess():
+    """TV Royale: over its clock a troop is still a golden spawn glow; a moment after the clock goes it walks, a tile
+    or so off, in its own look. The detector's box nearest the spot within REACH is it, whatever it named it."""
+    from recording.bluestacks_units import REACH
+    ids = {"witch": 10, "ice-golem": 11, "knight": 37}
+    at = (0.5, 0.5)
+    walked = (0.5 + 0.9 / 18, 0.5 - 0.03, 0.06, 0.06, "ice-golem", 0.7)  # its feet ~a tile off; misnamed
+    far = (0.5 + 3 / 18, 0.5, 0.06, 0.06, "knight", 0.9)  # 3 tiles away: someone else
+    labels = label_spawn(at, "witch", [walked, far], ids, reach=REACH)
+    assert labels[0] == (10, *walked[:4]), labels  # ours, renamed to the card played
+    assert (37, *far[:4]) in labels  # the other keeps its own class
+    assert label_spawn(at, "witch", [far], ids, reach=REACH) == []  # nothing in reach: no frame, no guessed box
+
 def test_matches_split_by_name_one_in_five_to_val():
     assert split_of("bot_20260929_194224") == split_of("bot_20260929_194224")
     sides = [split_of(f"bot_2026092{i % 10}_{i:06d}") for i in range(1000)]

@@ -50,6 +50,7 @@ NEXT_NEAR = 2  # tiles: a later play this close could show its own clock in the 
 # Distances below are fractions of the view (568x896, the arena only): 1/COLS across and 1/ROWS down are about a tile.
 NEAR = (0.6 / COLS, 1.0 / ROWS)  # our card's units stand this close to the clock's spot: the centre across, the
 # feet down (wider, and a bystander took the label: 16 of 40 boxes wrong by eye on the first build)
+REACH = (1.5 / COLS, 1.5 / ROWS)  # --reach: a troop walking off its clock is within this of its spot (TV Royale)
 CLOCK_NEAR = (1.5 / COLS, 1.5 / ROWS)  # the deploy clock shows this close to the tapped tile
 OVERLAP = 0.2  # a pseudo-label of a unit overlapping one of ours this much (IoU) is the same troop seen twice: dropped
 PSEUDO_CONF = 0.5  # the detector's other boxes kept as labels, with its own class, from this confidence
@@ -216,24 +217,25 @@ def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO, walk=False):
     return None
 
 
-def label_spawn(at, cls, boxes, ids, sizes=SPAWN):
+def label_spawn(at, cls, boxes, ids, sizes=SPAWN, reach=None):
     """Labels (class id, cx, cy, w, h) for the spawn frame: the unit-class boxes standing on `at` (NEAR, by their
     feet) are our card's units, nearest first, at most as many as it spawns; a single unit the detector missed gets
     its spawn box; a multi-unit card with fewer than two boxes there gives no labels at all (no frame: one box is a
     bystander, most likely). Every other box at PSEUDO_CONF+ keeps its class, unless it overlaps one of ours (the
-    same troop seen twice)."""
-    near = sorted((b for b in boxes if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, at), NEAR))),
+    same troop seen twice). With `reach` (walking, a moment after the clock went: TV Royale), our units are the
+    unit boxes within it, whatever the detector named them, and a card with none gets no frame (never a guess)."""
+    near = sorted((b for b in boxes if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, at), reach or NEAR))),
                   key=lambda b: sum(_stands(b, at)))[:UNITS.get(cls, 1)]
     if UNITS.get(cls, 1) > 1 and len(near) < 2:
         return []
-    if not near and spawn_box(cls, at, sizes) is None:
+    if not near and (reach or spawn_box(cls, at, sizes) is None):
         return []  # a card with no box of its own there and no dataset box to stand in for it
     ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at, sizes))]
     return ours + [(ids[b[4]], *b[:4]) for b in boxes if b not in near and b[5] >= PSEUDO_CONF
                    and (not _unit(b[4]) or not any(_iou(b, o[1:]) >= OVERLAP for o in ours))]
 
 
-def build(matches, out, detector, arena, say=print, walk=False, classes=None, sizes=SPAWN):
+def build(matches, out, detector, arena, say=print, walk=False, classes=None, sizes=SPAWN, reach=None):
     """Every play log under `matches` -> <out>/images|labels/<split>/<match>_<frame> (the spawn frame of each troop
     play), and <out>/data.yaml (the original dataset's train set listed once, ours twice). -> counts per split, our
     labelled cards, the multi-unit plays left unboxed, and the matches skipped. `out` must be fresh: the stems of
@@ -262,7 +264,7 @@ def build(matches, out, detector, arena, say=print, walk=False, classes=None, si
             if found is None:
                 continue
             lag, boxes, spot, v = found
-            labels = label_spawn(spot, cls, boxes, ids, sizes)
+            labels = label_spawn(spot, cls, boxes, ids, sizes, reach)
             if not labels:
                 got["unboxed"][cls] += 1
                 continue
@@ -387,6 +389,9 @@ def main():
                     help="the detector whose boxes become labels: the dataset model, which the fine-tune starts from")
     ap.add_argument("--walk", action="store_true",
                     help="label each troop at the first look after its clock went (walking), not over its clock")
+    ap.add_argument("--reach", action="store_true",
+                    help="with --walk: our troop is the detector's nearest unit box within walking reach of its clock, "
+                         "renamed to the card played; none, no frame (TV Royale, where the clock moment is a spawn glow)")
     ap.add_argument("--all-cards", action="store_true",
                     help="label every troop or building card the detector has a class for (TV Royale replays)")
     ap.add_argument("--sides", action="store_true",
@@ -400,7 +405,8 @@ def main():
     names = yaml.safe_load((ORIGINAL / "data.yaml").read_text(encoding="utf-8"))["names"]
     classes = {**card_classes(names, load_cards()), **CLASS} if args.all_cards else None
     sizes = {**median_boxes(ORIGINAL / "labels/train", names), **SPAWN} if args.all_cards else SPAWN
-    got = build(args.matches, args.out, detector, arena, walk=args.walk, classes=classes, sizes=sizes)
+    got = build(args.matches, args.out, detector, arena, walk=args.walk, classes=classes, sizes=sizes,
+                reach=REACH if args.reach else None)
     print(f"train {got['train']} frames, val {got['val']} frames, skipped {len(got['skipped'])} match(es) "
           f"-> {args.out}")
     print(f"our cards boxed: {dict(got['cards'])}; multi-unit plays left unboxed: {dict(got['unboxed'])}")
