@@ -164,6 +164,18 @@ def test_a_plays_window_ends_before_a_neighbouring_plays_clock_can_show():
     assert last_lag([plays[0], dict(plays[0])], 0) < CLOCK_FROM  # a double tap: nothing to look at
 
 
+
+def test_every_single_unit_troop_or_building_gets_its_class():
+    """TV Royale replays show every card: each one the detector has a class for is labelled, but a card spawning
+    several units only once their count is known (one box of a group would teach the rest as background)."""
+    from recording.bluestacks_units import card_classes
+    names = {0: "knight", 1: "hog-rider", 2: "skeleton", 3: "barbarian", 4: "archer", 5: "cannon", 6: "clock",
+             7: "king-tower", 8: "the-log"}
+    cards = {"Knight": (3, "Troop"), "Hog Rider": (4, "Troop"), "Skeletons": (1, "Troop"), "Barbarians": (5, "Troop"),
+             "Archers": (3, "Troop"), "Cannon": (3, "Building"), "The Log": (2, "Spell")}
+    got = card_classes(names, cards)
+    assert got == {"Knight": "knight", "Hog Rider": "hog-rider", "Archers": "archer", "Cannon": "cannon"}, got
+
 def test_matches_split_by_name_one_in_five_to_val():
     assert split_of("bot_20260929_194224") == split_of("bot_20260929_194224")
     sides = [split_of(f"bot_2026092{i % 10}_{i:06d}") for i in range(1000)]

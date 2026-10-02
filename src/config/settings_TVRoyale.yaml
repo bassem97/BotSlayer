@@ -1,0 +1,153 @@
+# TV Royale replays recorded from BlueStacks (1440x2560, 540x960 clips in data/tvroyale): both hands, ours at the
+# bottom. Boxes measured on a replay screenshot (2026-10-02); the arena is the live BlueStacks one moved down
+# (the enemy towers' HP bars at 0.25 of the frame, not 0.144) and scaled 0.983.
+video:
+  process_width: 540
+  frame_step: 2
+models:
+  cards: models/cards/best.pt
+  units: models/units/bluestacks_1001.pt
+  sides: models/sides/best.pt
+  card_min_conf: 0.6
+  unit_min_conf: 0.35
+  track_min_conf: 0.5
+ui:
+  friendly:
+    hand:
+    - - 0.133
+      - 0.868
+      - 0.258
+      - 0.953
+    - - 0.265
+      - 0.868
+      - 0.389
+      - 0.953
+    - - 0.396
+      - 0.868
+      - 0.52
+      - 0.953
+    - - 0.529
+      - 0.868
+      - 0.653
+      - 0.953
+    next_card:
+    - 0.031
+    - 0.878
+    - 0.092
+    - 0.92
+    elixir:
+    - 0.089
+    - 0.964
+    - 0.969
+    - 0.985
+  enemy:
+    hand:
+    - - 0.133
+      - 0.048
+      - 0.258
+      - 0.131
+    - - 0.265
+      - 0.048
+      - 0.389
+      - 0.131
+    - - 0.396
+      - 0.048
+      - 0.52
+      - 0.131
+    - - 0.529
+      - 0.048
+      - 0.653
+      - 0.131
+    next_card:
+    - 0.031
+    - 0.074
+    - 0.092
+    - 0.116
+    elixir:
+    - 0.089
+    - 0.015
+    - 0.969
+    - 0.038
+  elixir_hsv_low:
+  - 115
+  - 80
+  - 105
+  elixir_hsv_high:
+  - 179
+  - 255
+  - 255
+arena:
+  box:
+  - 0.023
+  - 0.125
+  - 0.979
+  - 0.892
+  bridges_x:
+  - 0.2
+  - 0.8
+  towers:
+    enemy_left:
+    - 0.195
+    - 0.168
+    enemy_king:
+    - 0.5
+    - 0.054
+    enemy_right:
+    - 0.799
+    - 0.168
+    friendly_left:
+    - 0.195
+    - 0.77
+    friendly_king:
+    - 0.5
+    - 0.858
+    friendly_right:
+    - 0.799
+    - 0.77
+  tower_patch:
+  - 0.14
+  - 0.08
+  tower_similarity: 0.4
+  tower_destroyed_after: 8.0
+  tower_settle: 30.0
+units:
+  classes:
+  - tank
+  - mini_tank
+  - swarm
+  - air
+  - building
+  - spell_effect
+  - tower
+  value:
+    tank: 3.0
+    mini_tank: 2.0
+    swarm: 1.5
+    air: 1.5
+    building: 1.0
+    spell_effect: 0.0
+tracking:
+  lost_seconds: 1.0
+events:
+  stable_frames: 3
+  tower_attack_range: 6.0
+  tower_attack_cooldown: 5.0
+pressure:
+  levels:
+    low: 0.3
+    medium: 1.5
+    high: 3.0
+advisor:
+  small_spells:
+  - Zap
+  - The Log
+  - Arrows
+  - Giant Snowball
+  - Barbarian Barrel
+  - Tornado
+  big_spells:
+  - Fireball
+  - Poison
+  - Rocket
+  - Lightning
+  - Earthquake

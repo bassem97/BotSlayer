@@ -26,8 +26,8 @@ import cv2
 import numpy as np
 import yaml
 
-from bot.brain import COLS, ROWS, base
-from bot.units import DATASET_SIZE, DATASET_VIEW, NOT_A_UNIT, clock_theirs, view
+from bot.brain import COLS, ROWS, base, load_cards
+from bot.units import DATASET_SIZE, DATASET_VIEW, NOT_A_UNIT, card_name, clock_theirs, view
 from src.config import load_settings
 from src.vision.ui_regions import ArenaCalibration
 from src.vision.unit_detector import UnitDetector
@@ -38,6 +38,12 @@ CLASS = {"Knight": "knight", "Archers": "archer", "Minions": "minion", "Musketee
          "Mini P.E.K.K.A": "mini-pekka"}  # the starter deck's troops -> the detector's classes
 UNITS = {"knight": 1, "musketeer": 1, "giant": 1, "mini-pekka": 1, "archer": 2, "minion": 3}  # units a card spawns
 # A single-unit card's box when the detector misses it: the dataset's median box (w, h in 0-1 of the 568x896 view).
+# Cards spawning several units: labelled only with their count in UNITS (one box of a group would teach the rest as
+# background). For --all-cards (TV Royale replays show every card).
+MULTI = frozenset({"Skeletons", "Skeleton Army", "Goblins", "Spear Goblins", "Goblin Gang", "Barbarians",
+                   "Elite Barbarians", "Minion Horde", "Bats", "Guards", "Royal Recruits", "Wall Breakers",
+                   "Royal Hogs", "Rascals", "Skeleton Dragons", "Three Musketeers", "Archers", "Minions",
+                   "Goblin Demolisher", "Suspicious Bush", "Phoenix"})
 SPAWN = {"knight": (0.121, 0.076), "musketeer": (0.071, 0.067), "giant": (0.184, 0.107), "mini-pekka": (0.085, 0.058)}
 CLOCK_FROM, CLOCK_TO, STEP = 15, 45, 3  # frames after the logged one where the deploy clock is looked for
 NEXT_NEAR = 2  # tiles: a later play this close could show its own clock in the window, which then ends before it
@@ -67,6 +73,17 @@ def tile_of(at, arena):
     fx, fy = x0 + at[0] * (x1 - x0), y0 + at[1] * (y1 - y0)
     ax, ay = (fx - arena.left) / (arena.right - arena.left), (fy - arena.top) / (arena.bottom - arena.top)
     return min(COLS - 1, max(0, int(ax * COLS))), min(ROWS - 1, max(0, int(ay * ROWS)))
+
+
+def card_classes(names, cards):
+    """The detector's classes ({id: name}) -> {card: class} for every troop or building card in `cards` the
+    detector has a class for, leaving out MULTI cards whose unit count isn't in UNITS."""
+    out = {}
+    for cls in names.values():
+        card = card_name(cls, cards)
+        if (card in cards and cards[card][1] in ("Troop", "Building") and (card not in MULTI or cls in UNITS)):
+            out.setdefault(card, cls)
+    return out
 
 
 def spawn_box(cls, at):
@@ -186,20 +203,22 @@ def label_spawn(at, cls, boxes, ids):
     bystander, most likely). Every other box at PSEUDO_CONF+ keeps its class, unless it overlaps one of ours (the
     same troop seen twice)."""
     near = sorted((b for b in boxes if _unit(b[4]) and all(d <= r for d, r in zip(_stands(b, at), NEAR))),
-                  key=lambda b: sum(_stands(b, at)))[:UNITS[cls]]
-    if UNITS[cls] > 1 and len(near) < 2:
+                  key=lambda b: sum(_stands(b, at)))[:UNITS.get(cls, 1)]
+    if UNITS.get(cls, 1) > 1 and len(near) < 2:
         return []
+    if not near and spawn_box(cls, at) is None:
+        return []  # a card with no box of its own there and no dataset box to stand in for it
     ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at))]
     return ours + [(ids[b[4]], *b[:4]) for b in boxes if b not in near and b[5] >= PSEUDO_CONF
                    and (not _unit(b[4]) or not any(_iou(b, o[1:]) >= OVERLAP for o in ours))]
 
 
-def build(matches, out, detector, arena, say=print, walk=False):
+def build(matches, out, detector, arena, say=print, walk=False, classes=None):
     """Every play log under `matches` -> <out>/images|labels/<split>/<match>_<frame> (the spawn frame of each troop
     play), and <out>/data.yaml (the original dataset's train set listed once, ours twice). -> counts per split, our
     labelled cards, the multi-unit plays left unboxed, and the matches skipped. `out` must be fresh: the stems of
     an older build would stay next to the new ones. `walk`: each troop at the first look after its clock went
-    (spawn_frame), not over its clock."""
+    (spawn_frame), not over its clock. `classes`: {card: detector class} labelled (CLASS: our deck's troops)."""
     out, names = Path(out), yaml.safe_load((ORIGINAL / "data.yaml").read_text(encoding="utf-8"))["names"]
     if any(out.glob("*/*/*")):
         raise FileExistsError(f"{out} already holds a build: build into a fresh folder")
@@ -215,7 +234,7 @@ def build(matches, out, detector, arena, say=print, walk=False):
         split, n = split_of(match), 0
         plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         for i, play in enumerate(plays):
-            cls = CLASS.get(base(play["card"] or ""))
+            cls = (classes or CLASS).get(base(play["card"] or ""))
             if cls is None:
                 continue
             found = spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena,
@@ -348,6 +367,8 @@ def main():
                     help="the detector whose boxes become labels: the dataset model, which the fine-tune starts from")
     ap.add_argument("--walk", action="store_true",
                     help="label each troop at the first look after its clock went (walking), not over its clock")
+    ap.add_argument("--all-cards", action="store_true",
+                    help="label every troop or building card the detector has a class for (TV Royale replays)")
     ap.add_argument("--sides", action="store_true",
                     help="no build: cut the side model's crops from the build in --out to <out>/../sides_bs")
     args = ap.parse_args()
@@ -356,7 +377,9 @@ def main():
     if args.sides:
         print("side crops:", sides(args.out, args.matches, Path(args.out).parent / "sides_bs", detector, arena))
         return
-    got = build(args.matches, args.out, detector, arena, walk=args.walk)
+    names = yaml.safe_load((ORIGINAL / "data.yaml").read_text(encoding="utf-8"))["names"]
+    classes = {**card_classes(names, load_cards()), **CLASS} if args.all_cards else None
+    got = build(args.matches, args.out, detector, arena, walk=args.walk, classes=classes)
     print(f"train {got['train']} frames, val {got['val']} frames, skipped {len(got['skipped'])} match(es) "
           f"-> {args.out}")
     print(f"our cards boxed: {dict(got['cards'])}; multi-unit plays left unboxed: {dict(got['unboxed'])}")

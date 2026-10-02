@@ -49,3 +49,4 @@ Triple_Musk_Valor_: settings_Triple_Musk_Valor.yaml   # replay: both hands
 Rage_Clash_: null                             # shows a 'Cards Played' tracker instead of the hand
 Specter_-_Clash_Royale_: null                 # same tracker overlay
 ClashRoyaleYt_: null                          # 2 of its 3 clips were Merge Tactics; 1 clip not worth a layout
+tv_: settings_TVRoyale.yaml  # TV Royale replays recorded from BlueStacks (data/tvroyale)
