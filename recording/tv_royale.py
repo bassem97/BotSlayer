@@ -3,6 +3,7 @@ TV Royale, then plays every match not yet watched, one by one, channel after cha
 
     python -m recording.tv_royale                  # until every channel's list is done
     python -m recording.tv_royale --matches 20     # at most 20 matches
+    python -m recording.tv_royale --channels 2     # Ultimate Champion, then (left arrow) Royal Champion
 
 Recordings go to data/replays/replay_<time>.mp4 (540x960 at 10 fps, as the bot records), each match's list entry
 (both players' decks) to data/replays/list_<time>.png. It taps only free buttons: the menu, TV Royale, Watch, a
@@ -29,7 +30,8 @@ DEV = "127.0.0.1:5555"
 TITLE = (slice(250, 350), slice(300, 1140))  # "TV Royale" (the banner under it names the channel)
 OK_BOX, OK = (slice(2250, 2400), slice(540, 900)), (721, 2323)  # a replay's result screen: its OK button
 MENU, TV_BUTTON = (1310, 272), (919, 566)  # the main menu's button (top right); TV Royale in its list
-# The channel's name; its left arrow: once a list is all watched, the previous league (the user's choice).
+# The channel's name; its left arrow: once a list is all watched, the league below (Ultimate Champion's: Royal
+# Champion, the user's choice). Left alone it went on down to Arena 1: --channels stops it.
 BANNER, NEXT_CHANNEL = (slice(390, 540), slice(200, 1240)), (109, 439)
 LIST_TOP = 580  # entries start under the banner
 MATCH_MAX = 480  # s a match may take, overtime included
@@ -120,7 +122,7 @@ def open_tv(title):
     return like(shot(), TITLE, title, 14)
 
 
-def watch(n, title, ok, stop):
+def watch(n, title, ok, stop, most=99):
     seen, channels, i = [], [], 0
     while i < n and not stop.is_set():
         f = shot()
@@ -136,12 +138,16 @@ def watch(n, title, ok, stop):
             time.sleep(2)
             if np.abs(shot()[LIST_TOP:2300].astype(np.int16) - f[LIST_TOP:2300]).mean() < 3:
                 channels.append(cv2.resize(f[BANNER], (104, 15)).astype(np.int16))
+                if len(channels) >= most:
+                    log(f"{most} channel(s) watched")
+                    return
                 adb("tap", *NEXT_CHANNEL)
                 time.sleep(4)
                 now = cv2.resize(shot()[BANNER], (104, 15)).astype(np.int16)
                 if any(np.abs(now - c).mean() < 8 for c in channels):
                     log("every channel watched")
                     return
+                cv2.imwrite(str(OUT / f"channel_{datetime.now():%H%M%S}.png"), shot()[BANNER])  # which league
                 log("end of the list: next channel")
             continue
         (bx, by), d = pick
@@ -170,6 +176,7 @@ def watch(n, title, ok, stop):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--matches", type=int, default=1000)
+    ap.add_argument("--channels", type=int, default=99, help="stop after this many channels' lists")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run([ADB, "connect", DEV], capture_output=True)
@@ -181,7 +188,7 @@ def main():
     recorder = threading.Thread(target=record, args=(stop,), daemon=True)
     recorder.start()
     try:
-        watch(args.matches, title, ok, stop)
+        watch(args.matches, title, ok, stop, args.channels)
     finally:
         stop.set()
         recorder.join(timeout=5)
