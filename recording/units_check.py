@@ -21,7 +21,7 @@ import cv2
 
 from bot.brain import base, load_cards
 from bot.units import SIDES_MIN_CONF, UnitEyes
-from recording.bluestacks_units import CLASS, last_lag, spawn_frame, split_of, their_clocks, tile_in_view, tile_of
+from recording.bluestacks_units import CLASS, card_classes, last_lag, spawn_frame, split_of, their_clocks, tile_in_view, tile_of
 from src.config import load_settings
 from src.vision.card_detector import CardDetector
 from src.vision.ui_regions import ArenaCalibration
@@ -33,12 +33,13 @@ FOUND_FROM, NAME_FROM = 0.70, 0.70  # the gate: a unit at the tile this often, n
 SIDES_FROM = 0.85  # the gate for a side model: our troops read as ours, theirs as theirs, this often
 
 
-def check(matches, units, arena, lags=LAGS, detector=None):
+def check(matches, units, arena, lags=LAGS, detector=None, known=CLASS):
     """-> rates over the val matches' troop plays at each lag: found (a unit within 2 tiles of the tile), and of
     those: ours, name (the card's), both; landed: the share of plays kept. With a `detector`, a play with no deploy
     clock (spawn_frame) is left out: the tap never landed (its window ends where a neighbouring play could show
     its own clock, as in the build). The CLI passes one reference detector here for every weights it checks, so a
-    model that misses clocks cannot shrink its own denominator."""
+    model that misses clocks cannot shrink its own denominator. Only plays of `known` cards are scored (the starter
+    deck's by default; --all-cards: every card the detector has a class for)."""
     n = Counter()
     for log in sorted(Path(matches).glob("bot_*.jsonl")):
         if split_of(log.stem) != "val":
@@ -47,7 +48,7 @@ def check(matches, units, arena, lags=LAGS, detector=None):
         plays = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         for i, play in enumerate(plays):
             card = base(play["card"] or "")
-            if card not in CLASS:
+            if card not in known:
                 continue
             n["plays"] += 1
             if detector and spawn_frame(cap, play["frame"], tile_in_view(play["tile"], arena), detector, arena,
@@ -115,6 +116,9 @@ def main():
     ap.add_argument("--matches", default="data/bot_matches")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--weights", nargs="*", default=None)
+    ap.add_argument("--all-cards", action="store_true",
+                    help="score every troop or building card the detector has a class for (TV Royale), not only "
+                         "the starter deck's")
     ap.add_argument("--reference", default="models/units/best.pt",
                     help="the detector that finds the deploy clocks (which plays landed, their deploys): the same "
                          "frames for every weights checked")
@@ -128,7 +132,8 @@ def main():
     for w in weights:
         detector = UnitDetector(w, cfg["models"]["unit_min_conf"])
         eyes = UnitEyes(detector, sides, cards)
-        m = check(args.matches, eyes, arena, detector=reference)
+        known = card_classes(detector.names, cards) if args.all_cards else CLASS
+        m = check(args.matches, eyes, arena, detector=reference, known=known)
         print(f"{w}: {m['landed']:.0%} of the plays landed, {m['n']} play frames; found {m['found']:.2f}, of those "
               f"ours {m['ours']:.2f}, "
               f"name {m['name']:.2f}, both {m['both']:.2f} -> {'PASS' if passes(m) else 'FAIL'} "

@@ -64,6 +64,16 @@ def test_the_check_scores_found_side_and_name_at_the_tile_on_val_matches_only():
     assert passes({"found": 0.7, "name": 0.7}) and not passes({"found": 0.9, "name": 0.5})
 
 
+def test_with_known_cards_every_card_the_detector_names_is_scored_not_only_the_starter_decks():
+    plays = [{"frame": 2, "t": 0.2, "slot": 0, "card": "Hog Rider", "tile": [3, 17], "elixir": 9.0}]
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, VAL, plays)
+        hog = FakeUnits([Unit("Hog Rider", 3, 18, True, False, False)])
+        assert check(d, hog, ARENA)["n"] == 0  # the starter deck's cards only, by default
+        m = check(d, hog, ARENA, known={"Hog Rider"})
+        assert m["n"] == 2 and m["name"] == 1.0, m
+
+
 class FakeDetector:
     """A deploy clock at the tile for the first `looks` calls, then nothing."""
 
