@@ -253,6 +253,11 @@ first minute (687 against 1,251, p 0.033) and its spells killed more (0.88 a spe
   still met in time and lost (26 of 28). Against yesterday: our elixir when the last push began median 4.6 (3.1),
   the tower 800 HP (955); still 1 or 2 of ours into it (1 alone in 9), 6 s apart; 14 pushes had a troop Arrows kills
   and 11 defensive spells went. Barbarians in 14. The lever left: more of ours at once into a big push.
+- **v11** (branch `detector-both`: v9k with `bluestacks_both.pt`, 1001 fine-tuned with `units_tv_both`): TV val
+  (410 play frames) names 0.37 (1001 0.20) but finds 0.20 (0.27); a lower unit_min_conf finds more and names fewer,
+  0.35 stays best. **v11 against v9k** (`data/bot_matches/run_v11_1002.log`, 22:26-00:15): **v11 4-11, v9k 8-7**.
+  Not adopted: main stays v9k with `bluestacks.pt`. Three detectors from our and TV frames (1001, tv, both) have now
+  failed to win more: the TV labels' unboxed troops teach background; more labels per frame before another try.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
