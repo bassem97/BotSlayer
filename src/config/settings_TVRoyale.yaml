@@ -58,6 +58,16 @@ ui:
       - 0.048
       - 0.653
       - 0.131
+    next_card:  # measured on tv_20261002_102750_m01 (2026-10-02): "Next" sits under the card, top left
+    - 0.031
+    - 0.073
+    - 0.092
+    - 0.115
+    elixir:
+    - 0.089
+    - 0.020
+    - 0.969
+    - 0.036
     next_card:
     - 0.031
     - 0.074

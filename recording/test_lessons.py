@@ -100,6 +100,45 @@ def test_the_gate_sheet_draws_each_play_on_its_clip():
         assert ((c[..., 0] == 255) & (c[..., 1] == 120) & (c[..., 2] == 0)).sum() > 10
 
 
+class BothHands:
+    """Card model stand-in for a layout showing both hands (TV Royale): extract() reads ours, then theirs, each
+    frame; `ours` and `theirs` answer in turn."""
+
+    def __init__(self, ours, theirs):
+        self.scripts, self.calls = (ours, theirs), 0
+
+    def classify(self, crops):
+        self.calls += 1
+        return self.scripts[(self.calls - 1) % 2].classify(crops)
+
+
+def test_with_their_hand_on_screen_their_plays_go_to_their_own_file():
+    import yaml
+    import recording.lessons as lessons
+    theirs_hand = ["Hog Rider", "Freeze", "Guards", "Minions", "Executioner"]
+    theirs_after = ["Executioner", "Freeze", "Guards", "Minions", "Bats"]  # Hog Rider played from slot 1
+    with tempfile.TemporaryDirectory() as d:
+        layout = Path(d) / "settings_both.yaml"
+        ui = dict(CFG["ui"], enemy={"hand": [[x1, 0.02, x2, 0.08] for x1, _, x2, _ in CFG["ui"]["friendly"]["hand"]],
+                                    "next_card": [0.03, 0.03, 0.09, 0.07], "elixir": [0.09, 0.01, 0.97, 0.02]})
+        layout.write_text(yaml.safe_dump(dict(CFG, ui=ui)), encoding="utf-8")
+        clip, out = Path(d) / "synthetic_m01.mp4", Path(d) / "plays"
+        clip_with_a_play(clip, 10)
+        found, lessons.settings_for = lessons.settings_for, lambda c: layout
+        try:
+            report = extract(clip, BothHands(Script(switch=200), Script(switch=100, hand=theirs_hand,
+                                                                        after=theirs_after)), out, CARDS,
+                             theirs=True)
+        finally:
+            lessons.settings_for = found
+        assert "1 plays" in report and "1 of theirs" in report, report
+        ours = [json.loads(x) for x in (out / clip.stem / "lessons.jsonl").read_text().splitlines()]
+        assert [x["card"] for x in ours if x["kind"] == "play"] == ["Knight"]  # theirs never mixed into ours
+        (t,) = [json.loads(x) for x in (out / clip.stem / "their_plays.jsonl").read_text().splitlines()]
+        assert (t["card"], t["slot"], t["tile"]) == ("Hog Rider", 1, None), t  # the tile: from its red clock later
+        assert t["hand"] == theirs_hand[:4] and 9.8 <= t["t_battle"] <= 10.0, t
+
+
 def test_a_clip_whose_hand_never_reads_gives_no_lessons():
     with tempfile.TemporaryDirectory() as d:
         clip, out = Path(d) / "synthetic_m01.mp4", Path(d) / "plays"

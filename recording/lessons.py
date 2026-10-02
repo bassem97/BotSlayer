@@ -5,9 +5,12 @@ started, towers up/down), plus sampled waits: moments with elixir to spend where
     python -m recording.lessons                       # every clip in data/matches -> data/plays/<clip>/
     python -m recording.lessons data/matches/X.mp4    # one clip
     python -m recording.lessons --summary             # counts over data/plays
+    python -m recording.lessons data/tvroyale --out data/plays_tv --theirs   # TV Royale: their plays too
 
-Per clip: data/plays/<clip>/lessons.jsonl (one lesson a line) and img/<n>.jpg (the arena, 144x256). Resumable: a
-clip is done once its folder exists; it is written as <clip>.part and renamed at the end, so a killed run redoes it.
+Per clip: data/plays/<clip>/lessons.jsonl (one lesson a line) and img/<n>.jpg (the arena, 144x256). With --theirs,
+a layout that shows their hand too (TV Royale) also gives their_plays.jsonl: each card the top player played (card,
+slot, hand, next, when; the tile null: it comes from their red deploy clock), kept apart so nothing training on our
+plays reads them. Resumable: a clip is done once its folder exists; it is written as <clip>.part and renamed at the end, so a killed run redoes it.
 """
 import argparse
 import json
@@ -97,8 +100,9 @@ def match_tags(plays, tags):
             used.add(j)
 
 
-def extract(clip, detector, out_root, cards, units=None):
-    """One clip -> out_root/<clip stem>/. Returns a one-line report. `units`: a ready UnitEyes, or None (no units)."""
+def extract(clip, detector, out_root, cards, units=None, theirs=False):
+    """One clip -> out_root/<clip stem>/. Returns a one-line report. `units`: a ready UnitEyes, or None (no units).
+    `theirs`: their hand read too, where the layout shows it (--theirs)."""
     clip, out_root = Path(clip), Path(out_root)
     done, part = out_root / clip.stem, out_root / f"{clip.stem}.part"
     if done.exists():
@@ -118,6 +122,8 @@ def extract(clip, detector, out_root, cards, units=None):
         towers, tracker, spots = TowerDetector(arena, cfg["arena"], cfg["ui"]), TagTracker(), StaticSpots()
         recent, plays, waits, tags, start, next_wait, shape = deque(), [], [], [], None, 0.0, None
         last_read = [0.0] * 4  # per slot: when it last showed the card the hand holds there
+        their_hand = Hand(cfg["events"]["stable_frames"]) if theirs and "enemy" in ui.teams else None
+        their_read, their_plays = [0.0] * 4, []
         for frame, t in reader.frames(max(1, round(reader.fps / FPS))):
             if start is None:
                 if not match_hud_visible(frame, low, high):
@@ -136,6 +142,13 @@ def extract(clip, detector, out_root, cards, units=None):
                 left = last_read[slot - 1]
                 before = next((s for s in reversed(recent) if s["t"] <= left - LOOKBACK), recent[0])
                 plays.append({**before, "t": left, "card": card, "slot": slot})
+            if their_hand:
+                labels = [label for label, _ in detector.classify(ui.get_card_regions(frame, "enemy"))]
+                their_read = [t if label is not None and label == card else last for label, card, last
+                              in zip(labels, their_hand.cards, their_read)]
+                hand_was, next_was = list(their_hand.cards), their_hand.next_card
+                their_plays += [{"t": their_read[slot - 1], "card": card, "slot": slot, "hand": hand_was, "next": next_was}
+                           for card, slot in their_hand.update(labels)]
             points = find_tags(frame, arena)
             spots.add(points)
             tags += tracker.update(t, points)
@@ -168,22 +181,27 @@ def extract(clip, detector, out_root, cards, units=None):
                 "hand": s["hand"], "next": s["next"], "elixir": s["elixir"], "towers": s["towers"],
                 "units": [[u.name, u.x, u.y, u.ours] for u in units.units(s["frame"], arena)] if units else [],
                 "img": f"img/{n:04d}.jpg"}) + "\n")
+    if their_hand:
+        (part / "their_plays.jsonl").write_text("".join(json.dumps({
+            "t": round(x["t"], 2), "t_battle": round(x["t"] - start, 2), "card": x["card"], "slot": x["slot"],
+            "tile": None, "hand": x["hand"], "next": x["next"]}) + "\n" for x in their_plays), encoding="utf-8")
     part.rename(done)
     found = sum(p["tag"] is not None for p in plays)
-    return f"{clip.name}: {len(plays)} plays ({found} with a tile), {len(waits)} waits"
+    return (f"{clip.name}: {len(plays)} plays ({found} with a tile), {len(waits)} waits"
+            + (f", {len(their_plays)} of theirs" if their_hand else ""))
 
 
 _detector = _units = None
 
 
-def _work(clip, out_root, model, min_conf, units_model, sides_model):
+def _work(clip, out_root, model, min_conf, units_model, sides_model, theirs=False):
     """Pool worker: the models load once per process, on its first clip. A failure is reported, not raised."""
     global _detector, _units
     if _detector is None:
         _detector = CardDetector(model, min_conf)
         _units = UnitEyes(UnitDetector(units_model), CardDetector(sides_model, SIDES_MIN_CONF), load_cards())
     try:
-        return extract(clip, _detector, out_root, load_cards(), _units if _units.ready else None)
+        return extract(clip, _detector, out_root, load_cards(), _units if _units.ready else None, theirs)
     except Exception as e:  # noqa: BLE001 - one bad clip must not stop a long batch; it is redone next run
         return f"{Path(clip).name}: FAILED, will retry next run ({type(e).__name__}: {e})"
 
@@ -215,6 +233,7 @@ def main():
     ap.add_argument("--min-conf", type=float, default=0.6)
     ap.add_argument("--units", default="models/units/best.pt", help="troop detector; without it lessons get no units")
     ap.add_argument("--sides", default="models/sides/best.pt")
+    ap.add_argument("--theirs", action="store_true", help="their plays too, where the layout shows their hand")
     ap.add_argument("--summary", action="store_true", help="count the lessons already extracted, then stop")
     args = ap.parse_args()
     if args.summary:
@@ -222,7 +241,7 @@ def main():
     clips = [c for c in find_videos(args.src) if not (Path(args.out) / c.stem).exists()]
     print(f"{len(clips)} clip(s) to do", flush=True)
     work = partial(_work, out_root=args.out, model=args.model, min_conf=args.min_conf, units_model=args.units,
-                   sides_model=args.sides)
+                   sides_model=args.sides, theirs=args.theirs)
     with Pool(max(1, min(args.jobs, len(clips)))) as pool:
         for line in pool.imap_unordered(work, clips):
             print(line, flush=True)
