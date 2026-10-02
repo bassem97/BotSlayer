@@ -91,6 +91,18 @@ def test_a_spawned_troop_gets_the_datasets_box_standing_on_its_tile():
     assert spawn_box("archer", (0.5, 0.5)) is None  # two archers: only the detector can box them
 
 
+
+def test_any_card_gets_its_median_dataset_box_when_the_detector_misses_it():
+    from recording.bluestacks_units import median_boxes
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "a.txt").write_text("3 0.5 0.5 0.10 0.20\n5 0.2 0.2 0.30 0.30\n")
+        (Path(d) / "b.txt").write_text("3 0.4 0.4 0.14 0.24\n3 0.6 0.6 0.12 0.22\n")
+        sizes = median_boxes(d, {3: "witch", 5: "cannon", 7: "royal-ghost"})
+    assert sizes == {"witch": (0.12, 0.22), "cannon": (0.3, 0.3)}, sizes
+    cx, cy, w, h = spawn_box("witch", (0.5, 0.5), sizes)
+    assert (w, h) == (0.12, 0.22) and abs((cy + h / 2) - 0.5) < 0.02
+    assert spawn_box("royal-ghost", (0.5, 0.5), sizes) is None  # never boxed in the dataset: no guess
+
 def test_the_tile_maps_into_the_view_where_the_live_detector_looks():
     x, y = tile_in_view((9, 16), ARENA)  # the middle of the river
     assert 0.45 < x < 0.55 and 0.45 < y < 0.58, (x, y)

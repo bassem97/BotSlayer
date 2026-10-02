@@ -86,11 +86,24 @@ def card_classes(names, cards):
     return out
 
 
-def spawn_box(cls, at):
-    """The box of a just-spawned troop of class `cls` whose feet stand at `at` (view coordinates), or None."""
-    if cls not in SPAWN:
+def median_boxes(labels, names):
+    """A YOLO labels folder and its classes ({id: name}) -> {name: (w, h)}, each class's median box (classes never
+    boxed are left out): the stand-in for a troop of any card the detector misses (--all-cards)."""
+    sizes = {}
+    for f in Path(labels).glob("*.txt"):
+        for line in f.read_text().splitlines():
+            c, _, _, w, h = line.split()
+            sizes.setdefault(names.get(int(c)), []).append((float(w), float(h)))
+    return {n: (float(np.median([w for w, _ in v])), float(np.median([h for _, h in v])))
+            for n, v in sizes.items() if n is not None}
+
+
+def spawn_box(cls, at, sizes=SPAWN):
+    """The box of a just-spawned troop of class `cls` whose feet stand at `at` (view coordinates), or None.
+    `sizes`: {class: (w, h)}, SPAWN (the starter deck's) unless given."""
+    if cls not in sizes:
         return None
-    w, h = SPAWN[cls]
+    w, h = sizes[cls]
     cx, cy = min(max(at[0], w / 2), 1 - w / 2), min(max(at[1] - h * 0.45, h / 2), 1 - h / 2)
     return cx, cy, w, h
 
@@ -196,7 +209,7 @@ def spawn_frame(cap, frame, at, detector, arena, until=CLOCK_TO, walk=False):
     return None
 
 
-def label_spawn(at, cls, boxes, ids):
+def label_spawn(at, cls, boxes, ids, sizes=SPAWN):
     """Labels (class id, cx, cy, w, h) for the spawn frame: the unit-class boxes standing on `at` (NEAR, by their
     feet) are our card's units, nearest first, at most as many as it spawns; a single unit the detector missed gets
     its spawn box; a multi-unit card with fewer than two boxes there gives no labels at all (no frame: one box is a
@@ -206,14 +219,14 @@ def label_spawn(at, cls, boxes, ids):
                   key=lambda b: sum(_stands(b, at)))[:UNITS.get(cls, 1)]
     if UNITS.get(cls, 1) > 1 and len(near) < 2:
         return []
-    if not near and spawn_box(cls, at) is None:
+    if not near and spawn_box(cls, at, sizes) is None:
         return []  # a card with no box of its own there and no dataset box to stand in for it
-    ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at))]
+    ours = [(ids[cls], *b[:4]) for b in near] or [(ids[cls], *spawn_box(cls, at, sizes))]
     return ours + [(ids[b[4]], *b[:4]) for b in boxes if b not in near and b[5] >= PSEUDO_CONF
                    and (not _unit(b[4]) or not any(_iou(b, o[1:]) >= OVERLAP for o in ours))]
 
 
-def build(matches, out, detector, arena, say=print, walk=False, classes=None):
+def build(matches, out, detector, arena, say=print, walk=False, classes=None, sizes=SPAWN):
     """Every play log under `matches` -> <out>/images|labels/<split>/<match>_<frame> (the spawn frame of each troop
     play), and <out>/data.yaml (the original dataset's train set listed once, ours twice). -> counts per split, our
     labelled cards, the multi-unit plays left unboxed, and the matches skipped. `out` must be fresh: the stems of
@@ -242,7 +255,7 @@ def build(matches, out, detector, arena, say=print, walk=False, classes=None):
             if found is None:
                 continue
             lag, boxes, spot, v = found
-            labels = label_spawn(spot, cls, boxes, ids)
+            labels = label_spawn(spot, cls, boxes, ids, sizes)
             if not labels:
                 got["unboxed"][cls] += 1
                 continue
@@ -379,7 +392,8 @@ def main():
         return
     names = yaml.safe_load((ORIGINAL / "data.yaml").read_text(encoding="utf-8"))["names"]
     classes = {**card_classes(names, load_cards()), **CLASS} if args.all_cards else None
-    got = build(args.matches, args.out, detector, arena, walk=args.walk, classes=classes)
+    sizes = {**median_boxes(ORIGINAL / "labels/train", names), **SPAWN} if args.all_cards else SPAWN
+    got = build(args.matches, args.out, detector, arena, walk=args.walk, classes=classes, sizes=sizes)
     print(f"train {got['train']} frames, val {got['val']} frames, skipped {len(got['skipped'])} match(es) "
           f"-> {args.out}")
     print(f"our cards boxed: {dict(got['cards'])}; multi-unit plays left unboxed: {dict(got['unboxed'])}")
