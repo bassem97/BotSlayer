@@ -967,6 +967,26 @@ def test_known_screens_that_never_settle_ask_for_help_once():
         assert len(list(Path(d).glob("*.png"))) == 1
 
 
+def test_friendly_levels_make_our_spells_stronger_for_the_finisher_and_the_kill_lists():
+    """Friendlies put every card and tower at level 11 (the user, 2026-10-03): our level-5 numbers undersold our
+    spells there. Each level ~10% more: Fireball 75 -> 133 on a tower, Arrows 42 -> 74; at equal levels Arrows kill
+    Archers, Bombers, Firecrackers, Fireball kills Barbarians."""
+    import bot.brain as brain
+    saved = dict(brain.Finisher.TOWER_DAMAGE), {k: set(v) for k, v in brain.SPELL_KILLS.items()}
+    try:
+        brain.friendly_levels()
+        assert brain.Finisher.TOWER_DAMAGE == {"Fireball": 133, "Arrows": 74}, brain.Finisher.TOWER_DAMAGE
+        assert {"Archers", "Bomber", "Firecracker"} <= brain.SPELL_KILLS["Arrows"]
+        assert "Barbarians" in brain.SPELL_KILLS["Fireball"]
+        s = battle(["Knight", "Fireball", "Arrows", "Giant"], 6.0, [])
+        s.tower_hp = {"enemy_left": 120}  # a Fireball takes it now, as one level-5 one never would (75)
+        assert Finisher(RuleBrain(CARDS), CARDS).decide(s, 0.0) == Play(1, (3, 5))
+    finally:
+        brain.Finisher.TOWER_DAMAGE = saved[0]
+        brain.SPELL_KILLS.clear()
+        brain.SPELL_KILLS.update({k: frozenset(v) for k, v in saved[1].items()})
+
+
 def test_friendly_mode_never_taps_battle_nor_unknown_screens_and_plays_what_starts():
     """A friendly against the user: they invite, the bot never starts a battle of its own (Battle on the menu would
     queue a server match) nor taps through their invite screens; it plays the battle that starts and stops after."""

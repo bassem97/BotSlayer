@@ -463,4 +463,21 @@ class Finisher:
         return self.brain.decide(state, t)
 
 
+LEVEL_UP = 1.1  # a card level adds ~10% damage (Finisher.TOWER_DAMAGE's note)
+FRIENDLY_LEVEL, OUR_LEVEL = 11, 5  # friendlies put every card at 11 (the user, 2026-10-03); ours are 5 on the server
+# At equal levels: what our spells kill in a friendly too (level 11: Arrows 3 x 122 against Archers' 304 HP, Fireball
+# 689 against Barbarians' 670).
+FRIENDLY_KILLS = {"Arrows": {"Archers", "Bomber", "Firecracker"}, "Fireball": {"Barbarians"}}
+
+
+def friendly_levels():
+    """Our spells at FRIENDLY_LEVEL from here on: the Finisher's tower damage scaled up from the level-5 readings,
+    FRIENDLY_KILLS added to SPELL_KILLS. bot.loop --friendly calls it once; estimates until a friendly measures them
+    (the two of 2026-10-03 had no spell of ours on a tower)."""
+    scale = LEVEL_UP ** (FRIENDLY_LEVEL - OUR_LEVEL)
+    Finisher.TOWER_DAMAGE = {spell: round(dmg * scale) for spell, dmg in Finisher.TOWER_DAMAGE.items()}
+    for spell, more in FRIENDLY_KILLS.items():
+        SPELL_KILLS[spell] = frozenset(SPELL_KILLS[spell]) | more
+
+
 BRAINS = {"giant": RuleBrain, "logbait": LogBaitBrain}  # --deck: the deck set in the game

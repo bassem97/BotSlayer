@@ -389,6 +389,9 @@ def main():
                   (1, 1) if args.watch else screen_size(args.device, args.adb))
     stop = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(STOP_KEY) & 0x8000)  # noqa: E731
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
+    if args.friendly:
+        from bot.brain import friendly_levels
+        friendly_levels()  # every card at level 11 there: our spells do more
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
