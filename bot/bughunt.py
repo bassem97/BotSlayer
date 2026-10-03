@@ -8,7 +8,8 @@ biggest ones so far (a Fireball on rubble, a king left at 52 HP), this looks for
 The checks (`incidents`):
 
     elixir leak       full elixir for LEAK s or more
-    wasted spell      a defensive spell of ours that landed on no one (read 0.3 s before it lands, as the scorecard)
+    wasted spell      a defensive spell of ours that landed on no one: no level badge of theirs within its reach 0.3 s
+                      before it lands (the detector's boxes missed the troops under 3 of 3 checked by eye)
     spell on rubble   a spell on an enemy tower that was already down
     missed finish     an enemy tower a spell in hand takes (Finisher.TOWER_DAMAGE), the elixir for it there, for
                       MISS_FOR s
@@ -30,7 +31,7 @@ from bot.brain import COLS, Finisher, base, load_cards
 
 LEAK, MISS_FOR, REFUSED_AFTER, LOST_ELIXIR, LOST_LOOK, UNANSWERED, PUSH_GAP = 4.0, 5.0, 2.0, 6.0, 5.0, 8.0, 3.0
 FULL, OUR_HALF, TROOP_FROM = 9.8, 15, 3.0  # elixir; the first row of our half; the cheapest troop's elixir
-VERSION = 1  # of a match's cached timeline
+VERSION = 2  # of a match's cached timeline (2: a spell's victims by the level badges, not the detector's boxes)
 CACHE = Path("runs/bughunt")
 SPELLS = Finisher.TOWER_DAMAGE  # {spell: its damage on a crown tower}
 TOWER_OF = {tile: name for name, tile in Finisher.TOWERS.items()}  # the tile a tower spell goes on -> the tower
@@ -82,7 +83,9 @@ def incidents(timeline, notes, under, cards=None):
         for a, b in _stretches(timeline, lambda s: takers(s)):
             stretch = [s for s in timeline if a <= s["t"] <= b]  # its elixir there at some moment (spent on troops
             # between, the 52-HP king of 2026-10-02 never had it 5 s on end)
-            if b + step - a >= MISS_FOR and any(cards[c][0] <= (s["elixir"] or 0) for s in stretch for c in takers(s)):
+            acted = any(TOWER_OF.get(tuple(n["tile"])) == tw and a <= n["t"] <= b for n in notes)  # a spell on it
+            if (b + step - a >= MISS_FOR and not acted
+                    and any(cards[c][0] <= (s["elixir"] or 0) for s in stretch for c in takers(s))):
                 left = _at(timeline, a)["hp"][tw]
                 out.append({"kind": "missed finish", "t": a, "detail": f"{tw} at {left} HP for {b + step - a:.0f} s"})
     for tw in ("friendly_left", "friendly_right"):
@@ -133,7 +136,8 @@ def read_match(mp4, notes, eyes):
                 for i in looks.get(k, ()):
                     c = (notes[i]["tile"][0] + 0.5, notes[i]["tile"][1] + 0.5)
                     card = base(notes[i]["card"])
-                    under[i] = sum(not u.ours and math.dist(c, (u.x, u.y)) <= SPELL_RADIUS[card] for u in s.units)
+                    under[i] = sum(th[2] for th in s.threats  # a group's badge sits at its middle: a tile of slack
+                                   if math.dist(c, (th[0] + 0.5, th[1] + 0.5)) <= SPELL_RADIUS[card] + 1)
         k += 1
     return timeline, under
 

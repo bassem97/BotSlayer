@@ -37,6 +37,8 @@ def test_a_tower_a_spell_could_finish_left_standing_is_a_missed_finish():
     assert incidents(poor, [], {}) == []
     spent = [dict(x, elixir=6.0 if i % 6 == 0 else 2.0) for i, x in enumerate(tl)]  # the elixir there now and then,
     assert kinds(incidents(spent, [], {})) == ["missed finish"]  # spent on troops between (the 52-HP king, 2026-10-02)
+    thrown = [{"t": 8.0, "card": "Arrows", "tile": [8, 2]}]  # a spell on that tower inside the stretch: it acted
+    assert incidents(spent, thrown, {}) == []  # (2026-10-02 19:09: Arrows at 73 HP, short of Fireball's elixir)
 
 
 def test_a_card_still_in_its_slot_after_the_play_is_a_refused_tap():
