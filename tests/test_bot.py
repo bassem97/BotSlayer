@@ -392,13 +392,26 @@ def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Musketeer"]
     s = battle(hand, 6.0, [(14, 20, 1, False)])
     s.units = [Unit("Hog Rider", 14, 20, False, False, False)]
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (14, 21))  # seen in the push: the Mini P.E.K.K.A right at it
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (15, 21))  # seen in the push: the Mini P.E.K.K.A on its spot
     rules = RuleBrain(CARDS)
     seen = battle(hand, 6.0, [])  # the Battle Ram seen crossing, no badge read yet
     seen.units = [Unit("Battle Ram", 13, 15, False, False, False)]
     rules.decide(seen, 0.0)
     after = battle(hand, 6.0, [(13, 19, 1, False)])  # a second on: its badge, the detector no longer names it
-    assert rules.decide(after, 1.0) == Play(1, (13, 20)), rules.decide(after, 1.0)  # remembered: the Mini P.E.K.K.A
+    assert rules.decide(after, 1.0) == Play(1, (15, 21)), rules.decide(after, 1.0)  # remembered: the Mini P.E.K.K.A
+
+
+def test_rule_brain_meets_their_hog_rider_on_the_users_spot():
+    """The user, 2026-10-03 (a screenshot): the Mini P.E.K.K.A on tile (2, 21), just outside our left princess tower
+    toward the river, counters a Hog Rider without a hit on the tower; (15, 21) on the right. One already past that
+    row gets it right at it, as before."""
+    hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Musketeer"]
+    left = battle(hand, 6.0, [(3, 18, 1, False)])
+    left.units = [Unit("Hog Rider", 3, 18, False, False, False)]
+    assert RuleBrain(CARDS).decide(left, 0.0) == Play(1, (2, 21))
+    past = battle(hand, 6.0, [(4, 23, 1, False)])
+    past.units = [Unit("Hog Rider", 4, 23, False, False, False)]
+    assert RuleBrain(CARDS).decide(past, 0.0) == Play(1, (4, 24))
 
 
 def test_rule_brain_never_saves_for_their_hog_rider_nor_remembers_it_as_a_tank():
