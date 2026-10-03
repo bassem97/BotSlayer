@@ -322,6 +322,21 @@ def test_rule_brain_answers_a_giant_with_mini_pekka_never_arrows():
     assert wait is None, wait  # Mini P.E.K.K.A in hand but 3.1 elixir: wait for it, don't spend the elixir elsewhere
 
 
+def test_rule_brain_meets_a_giant_at_the_bridge_only_with_the_elixir_there_when_it_comes():
+    """The user, 2026-10-04: with the Mini P.E.K.K.A's elixir there when the Giant comes, it goes at the bridge; saved
+    up for after, it goes on the Hog Rider's spot one tile toward the middle: (3, 21) left, (14, 21) right."""
+    hand = ["Knight", "Arrows", "Mini P.E.K.K.A", "Musketeer"]
+    assert RuleBrain(CARDS).decide(battle(hand, 5.0, [(3, 17, 1, True)]), 0.0) == Play(2, (3, 18))  # at the bridge
+    for x, spot in ((3, (3, 21)), (14, (14, 21))):
+        rules = RuleBrain(CARDS)
+        assert rules.decide(battle(hand, 3.1, [(x, 17, 1, True)]), 0.0) is None  # saving for it
+        later = rules.decide(battle(hand, 4.0, [(x, 19, 1, True)]), 2.0)
+        assert later == Play(2, spot), later
+    rules = RuleBrain(CARDS)
+    rules.decide(battle(hand, 3.1, [(4, 17, 1, True)]), 0.0)
+    assert rules.decide(battle(hand, 4.0, [(4, 23, 1, True)]), 4.0) == Play(2, (4, 24))  # past the spot: right at it
+
+
 def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
     brain = RuleBrain(CARDS)
     p = brain.decide(battle(["Knight", "Arrows", "Musketeer", "Giant"], 5.0, [(13, 20, 5, False), (4, 25, 1, False)]), 0.0)

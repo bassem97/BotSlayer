@@ -170,7 +170,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v17"  # (v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v17"  # (v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -195,6 +195,9 @@ class RuleBrain:
     # The user's spot (a screenshot, 2026-10-03): the Mini P.E.K.K.A here, just outside the lane's princess tower
     # toward the river, counters a Hog Rider without a hit on the tower. Columns left, right; one past it: right at it.
     RUSH_SPOTS, RUSH_SPOT_ROW = (2, 15), 21
+    # The user, 2026-10-04: a Giant gets it at the bridge (right at it) when its elixir was there as the Giant came;
+    # saved up for after, on the Hog Rider's spot one tile toward the middle.
+    TANK_SPOTS = (3, 14)
     KEPT_FOR = TANK_KILLER_FOR | {"Giant", "Golem", "Royal Giant", "P.E.K.K.A", "Mega Knight", "Electro Giant",
                                   "Giant Skeleton", "Goblin Giant", "Elixir Golem"}
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
@@ -207,6 +210,7 @@ class RuleBrain:
         self.push_row = self.BACK  # where support goes behind the Giant
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
         self.rush_seen = {}  # lane -> last time one of TANK_KILLER_FOR was seen there
+        self.tank_ready = {}  # lane -> the tank killer affordable when that lane's tank was first seen
         self.saving = None  # the last time it waited for the tank killer's elixir
         self.answer = None  # why its last defence was played: "tank", "spell" or "defender"
 
@@ -285,6 +289,8 @@ class RuleBrain:
         lane = lambda x: int(x >= COLS / 2)  # noqa: E731
         for th in threats:
             if th.tank:
+                if not 0 <= t - self.tank_seen.get(lane(th.x), float("-inf")) <= self.TANK_MEMORY:  # a new one
+                    self.tank_ready[lane(th.x)] = any(c == self.TANK_KILLER for _, c in options)
                 self.tank_seen[lane(th.x)] = t
         threats = [th._replace(tank=th.tank or 0 <= t - self.tank_seen.get(lane(th.x), float("-inf"))
                                <= self.TANK_MEMORY) for th in threats]
@@ -316,6 +322,9 @@ class RuleBrain:
         play = why = None
         if not tanks and rush and self.TANK_KILLER in slot and target.y <= self.RUSH_SPOT_ROW:
             play, why = Play(slot[self.TANK_KILLER], (self.RUSH_SPOTS[lane(target.x)], self.RUSH_SPOT_ROW)), "tank"
+        elif (tanks and self.TANK_KILLER in slot and not self.tank_ready.get(lane(target.x), True)
+              and target.y <= self.RUSH_SPOT_ROW):
+            play, why = Play(slot[self.TANK_KILLER], (self.TANK_SPOTS[lane(target.x)], self.RUSH_SPOT_ROW)), "tank"
         elif (tanks or rush) and self.TANK_KILLER in slot:
             play, why = Play(slot[self.TANK_KILLER], self._tank_tile(min(max(target.x, 0), COLS - 1), target.y)), "tank"
         elif spell:
