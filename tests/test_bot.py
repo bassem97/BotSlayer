@@ -386,12 +386,19 @@ def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
 
 
 def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
+    """The user, 2026-10-03: a Battle Ram and a Hog Rider took no Mini P.E.K.K.A. In that match the detector named
+    the Hog Rider in 3 half-second looks and the Battle Ram in 1 (they are fast), and never among their cards at a
+    deploy, which the rule waited for: one sighting in a push is enough now, and its lane is remembered RUSH_MEMORY s."""
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Musketeer"]
     s = battle(hand, 6.0, [(14, 20, 1, False)])
     s.units = [Unit("Hog Rider", 14, 20, False, False, False)]
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (14, 22))  # not yet named at a deploy of theirs: the Knight
-    s.their_cards = {"Hog Rider": 1}
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (14, 21))  # their Hog Rider: the Mini P.E.K.K.A right at it
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (14, 21))  # seen in the push: the Mini P.E.K.K.A right at it
+    rules = RuleBrain(CARDS)
+    seen = battle(hand, 6.0, [])  # the Battle Ram seen crossing, no badge read yet
+    seen.units = [Unit("Battle Ram", 13, 15, False, False, False)]
+    rules.decide(seen, 0.0)
+    after = battle(hand, 6.0, [(13, 19, 1, False)])  # a second on: its badge, the detector no longer names it
+    assert rules.decide(after, 1.0) == Play(1, (13, 20)), rules.decide(after, 1.0)  # remembered: the Mini P.E.K.K.A
 
 
 def test_rule_brain_never_saves_for_their_hog_rider_nor_remembers_it_as_a_tank():

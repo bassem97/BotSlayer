@@ -170,7 +170,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v14"  # (v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v15"  # (v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -191,6 +191,7 @@ class RuleBrain:
     # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
     # TheirDeploys; the Hog Rider in 24 of 2026-09-30's 85 matches). KEPT_FOR: what it is kept for.
     TANK_KILLER_FOR = frozenset({"Hog Rider", "Battle Ram", "Ram Rider"})
+    RUSH_MEMORY = 3.0  # s a lane where one was seen stays theirs: the detector names them in few looks (fast)
     KEPT_FOR = TANK_KILLER_FOR | {"Giant", "Golem", "Royal Giant", "P.E.K.K.A", "Mega Knight", "Electro Giant",
                                   "Giant Skeleton", "Goblin Giant", "Elixir Golem"}
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
@@ -202,10 +203,12 @@ class RuleBrain:
         self.cards, self.lane, self.push_until, self.defended_at = cards, 0, float("-inf"), float("-inf")
         self.push_row = self.BACK  # where support goes behind the Giant
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
+        self.rush_seen = {}  # lane -> last time one of TANK_KILLER_FOR was seen there
         self.saving = None  # the last time it waited for the tank killer's elixir
         self.answer = None  # why its last defence was played: "tank", "spell" or "defender"
 
     def decide(self, state, t):
+        rushers = self._rushers(state, t)  # seen crossing too, before their badge is read on our half
         if state.elixir is None:
             return None
         options = [(i, base(c)) for i, c in enumerate(state.hand)
@@ -215,14 +218,21 @@ class RuleBrain:
             named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
             return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
                                 spell_units(units, getattr(state, "our_cards", None), t) if named else None,
-                                self._rushers(state), spell_units(units, getattr(state, "our_cards", None), t),
+                                rushers, spell_units(units, getattr(state, "our_cards", None), t),
                                 getattr(state, "towers", None) or {})
         return self._attack(state, options, t)
 
-    def _rushers(self, state):
-        """Where a troop the tank killer is for stands: one of their cards, named at their deploys -> [(x, y)]."""
-        kill = self.TANK_KILLER_FOR & set(getattr(state, "their_cards", None) or ())
-        return [(u.x, u.y) for u in getattr(state, "units", None) or () if u.name in kill]
+    def _rushers(self, state, t):
+        """Where a troop the tank killer is for stands -> [(x, y)]: one the detector names now, or a push in a lane
+        where it named one in the last RUSH_MEMORY s (in a whole match it named the Hog Rider in 3 half-second looks,
+        the Battle Ram in 1; waiting for them to be named among their cards at a deploy too, it never answered them:
+        the user, 2026-10-03)."""
+        lane = lambda x: int(x >= COLS / 2)  # noqa: E731
+        now = [(u.x, u.y) for u in getattr(state, "units", None) or () if not u.ours and u.name in self.TANK_KILLER_FOR]
+        for x, _ in now:
+            self.rush_seen[lane(x)] = t
+        recent = {ln for ln, when in self.rush_seen.items() if 0 <= t - when <= self.RUSH_MEMORY}
+        return now + [(th[0], th[1]) for th in state.threats if lane(th[0]) in recent]
 
     def _counter_lane(self, state):
         """The lane (0 left, 1 right) where our troops are still standing on our half after a defence, or None."""
