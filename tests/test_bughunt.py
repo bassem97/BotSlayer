@@ -50,6 +50,14 @@ def test_a_card_still_in_its_slot_after_the_play_is_a_refused_tap():
     assert incidents(moved, [{"t": 5.0, "card": "Knight", "tile": [3, 22], "slot": 0}]) == []
 
 
+def test_a_tower_lost_is_judged_on_the_elixir_before_it_fell_not_before_the_tracker_said_so():
+    """The tower tracker calls a tower down FELL_LAG s after it fell (it must look like rubble that long): 2 of 2
+    "lost with elixir" checked by eye were rubble already, the bot's elixir back up by the time it said so."""
+    tl = [look(t / 2, elixir=2.0 if t < 40 else 7.0, towers={"friendly_left": "destroyed" if t >= 50 else "up"})
+          for t in range(70)]  # fell at 17 s with 2 elixir; read as down at 25 s, 7 elixir by then
+    assert incidents(tl, []) == []
+
+
 def test_a_tower_lost_with_elixir_in_hand_and_a_push_left_alone():
     tl = [look(t / 2, elixir=7.0, threats=[[3, 22]] if 10 <= t < 40 else [],
                towers={"friendly_left": "destroyed" if t >= 40 else "up"}) for t in range(60)]

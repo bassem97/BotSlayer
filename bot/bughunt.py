@@ -12,7 +12,8 @@ The checks (`incidents`):
     missed finish     an enemy tower a spell in hand takes (Finisher.TOWER_DAMAGE), the elixir for it there, for
                       MISS_FOR s
     refused tap       the card played still in its slot REFUSED_AFTER s later: the game refused the tile
-    lost with elixir  a princess tower of ours fell with LOST_ELIXIR or more held in the LOST_LOOK s before (median)
+    lost with elixir  a princess tower of ours fell with LOST_ELIXIR or more held in the LOST_LOOK s before (median;
+                      it fell FELL_LAG s before the tower tracker said so)
     unanswered push   a push on our half UNANSWERED s with no troop of ours played into its lane (from SENT_BEFORE s
                       before it; the play log, not the detector, which misses ours: 2 of 2 checked by eye had them),
                       and elixir for one
@@ -31,6 +32,7 @@ from pathlib import Path
 from bot.brain import COLS, Finisher, RuleBrain, base, load_cards
 
 LEAK, MISS_FOR, REFUSED_AFTER, LOST_ELIXIR, LOST_LOOK, UNANSWERED, PUSH_GAP = 4.0, 5.0, 2.0, 6.0, 5.0, 8.0, 3.0
+FELL_LAG = 8.0  # s the tower tracker waits before it calls a tower down (settings: tower_destroyed_after)
 FULL, OUR_HALF, TROOP_FROM, SENT_BEFORE = 9.8, 15, 3.0, 6.0  # elixir; the first row of our half; the cheapest
 # troop's elixir; s before a push that a troop sent into its lane meets it (the lane rule's count, bot.scorecard's too)
 VERSION = 2  # of a match's cached timeline
@@ -89,7 +91,7 @@ def incidents(timeline, notes, cards=None):
                 left = _at(timeline, a)["hp"][tw]
                 out.append({"kind": "missed finish", "t": a, "detail": f"{tw} at {left} HP for {b + step - a:.0f} s"})
     for tw in ("friendly_left", "friendly_right"):
-        fell = next((s["t"] for s in timeline if s["towers"].get(tw) == "destroyed"), None)
+        fell = next((s["t"] - FELL_LAG for s in timeline if s["towers"].get(tw) == "destroyed"), None)
         held = [s["elixir"] for s in timeline if fell is not None and fell - LOST_LOOK <= s["t"] < fell
                 and s["elixir"] is not None]
         if held and statistics.median(held) >= LOST_ELIXIR:
