@@ -174,6 +174,7 @@ class Loop:
         self.ours = {}  # card -> when we last played it, this battle
         self.stop_file = stop_file and Path(stop_file)
         self.friendly = friendly  # a friendly against the user: never Battle, never a tap on their invite screens
+        self.their_level = None  # the opponent's level the spells' kill lists were last set for
         self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
 
     def step(self):
@@ -199,6 +200,11 @@ class Loop:
                 self.their.new_battle(now)
                 self.say("battle started")
             self.last_battle = now
+            if not self.friendly and (level := getattr(state, "their_level", None)) and level != self.their_level:
+                from bot.brain import set_their_level
+                set_their_level(level)  # what our level-3 spells kill against them
+                self.their_level = level
+                self.say(f"their level: {level}")
             self.their.look(now, state.clocks, state.units)
             state.their_elixir, state.their_cards = round(self.their.count.elixir, 2), dict(self.their.cards)
             state.our_cards = dict(self.ours)

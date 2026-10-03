@@ -170,7 +170,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v15"  # (v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v16"  # (v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -480,10 +480,26 @@ def card_level(card, level):
     return {**out, "units": c["units"]} if "units" in c else out
 
 
+def kills(spell, ours, theirs):
+    """The cards whose units our `spell` at level `ours` kills outright at their level `theirs`."""
+    damage = card_level(spell, ours).get("damage")
+    return frozenset(n for n in _levels() if damage and card_level(n, theirs).get("hp", damage + 1) <= damage)
+
+
 def kills_at(spell, level):
-    """The cards whose units a `spell` kills outright, both at `level` (their HP no more than its damage)."""
-    damage = card_level(spell, level).get("damage")
-    return frozenset(n for n in _levels() if damage and card_level(n, level).get("hp", damage + 1) <= damage)
+    """kills() with both at `level` (a friendly)."""
+    return kills(spell, level, level)
+
+
+OUR_SPELL_LEVEL = 3  # our Fireball and Arrows on the server (75 and 3 x 14 on a crown tower, as measured)
+MEASURED_KILLS = {spell: frozenset(names) for spell, names in SPELL_KILLS.items()}  # the hand-made lists
+
+
+def set_their_level(level):
+    """What our level-3 spells kill against an opponent at `level` (their king's badge: bot.eyes.read_level), from
+    the card table; a name the table lacks (the detector's "Rascal Girls") keeps its measured entry."""
+    for spell, measured in MEASURED_KILLS.items():
+        SPELL_KILLS[spell] = kills(spell, OUR_SPELL_LEVEL, level) | {n for n in measured if not card_level(n, level)}
 
 
 def friendly_levels():

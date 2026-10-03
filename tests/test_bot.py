@@ -967,6 +967,41 @@ def test_known_screens_that_never_settle_ask_for_help_once():
         assert len(list(Path(d).glob("*.png"))) == 1
 
 
+def test_the_eyes_read_their_king_level_off_its_badge():
+    """Their level sets what our level-3 spells kill (their king's level on its badge: 2 to 7 in our matches)."""
+    from bot.eyes import LEVEL_DIGIT, read_level
+    f = synth_frame()
+    assert read_level(f) is None  # no badge: unknown, never a guess
+    for level in (2, 4, 5, 6, 7):
+        digit = cv2.imread(str(Path("bot/templates/levels") / f"{level}.png"), 0)
+        g = f.copy()
+        g[LEVEL_DIGIT][digit > 0] = (20, 20, 20)  # the digit's dark outline on the yellow badge
+        g[LEVEL_DIGIT][digit == 0] = (40, 200, 230)
+        assert read_level(g) == level, (level, read_level(g))
+
+
+def test_what_our_spells_kill_follows_their_level():
+    """Our Fireball and Arrows are level 3 on the server (75 and 3 x 14 on a tower, as measured). Level-3 Arrows (190)
+    leave level-7 Archers (229 HP) standing, as the measured kill list said, but kill level-5 ones (190)."""
+    from bot.brain import kills
+    assert "Archers" not in kills("Arrows", 3, 7) and "Archers" in kills("Arrows", 3, 5)
+    assert {"Goblins", "Minions", "Skeletons"} <= kills("Arrows", 3, 7)
+    assert "Archers" in kills("Fireball", 3, 7) and "Musketeer" not in kills("Fireball", 3, 7)
+
+
+def test_their_level_sets_the_kill_lists_and_names_the_table_lacks_keep_theirs():
+    import bot.brain as brain
+    saved = {k: frozenset(v) for k, v in brain.SPELL_KILLS.items()}
+    try:
+        brain.set_their_level(5)
+        assert "Archers" in brain.SPELL_KILLS["Arrows"] and "Rascal Girls" in brain.SPELL_KILLS["Arrows"]
+        brain.set_their_level(7)  # the next opponent
+        assert "Archers" not in brain.SPELL_KILLS["Arrows"] and "Goblins" in brain.SPELL_KILLS["Arrows"]
+    finally:
+        brain.SPELL_KILLS.clear()
+        brain.SPELL_KILLS.update(saved)
+
+
 def test_every_card_has_its_numbers_at_every_level():
     """bot/card_levels.json (recording.card_levels): the official numbers, per level."""
     from bot.brain import card_level, kills_at

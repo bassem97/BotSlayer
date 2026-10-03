@@ -1,6 +1,7 @@
 """What the bot sees: one frame -> State (which screen; in a battle: hand, next card, elixir, units, threats,
 towers)."""
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -71,6 +72,7 @@ class State:
     tower_hp: dict = field(default_factory=dict)  # in a battle: {enemy tower: HP} for those read and trusted (TowerHP)
     tower_hit: dict = field(default_factory=dict)  # {enemy tower: when its trusted HP last went down}
     our_hp: dict = field(default_factory=dict)  # in a battle: {our princess tower: HP} read and trusted (TowerHP)
+    their_level: int = None  # in a battle: their king tower's level (read_level), once read
     time_left: float | None = None  # in a battle: seconds on the match clock (MatchClock), None until it has read
     overtime: bool = False  # the clock is overtime's (crowns level: the first to take a tower wins)
     winner: str | None = None  # on the result screen: "win" | "loss"; None = no "WINNER!" found (yet, or a draw)
@@ -129,6 +131,25 @@ def read_digit(g, digits):
         scores.append(float(c @ t) / (np.linalg.norm(c) * np.linalg.norm(t) + 1e-6))
     best = int(np.argmax(scores))
     return best if scores[best] >= HP_MATCH else None
+
+
+LEVEL_DIGIT = (slice(26, 46), slice(261, 279))  # their king tower's level badge, the digit (540x960 frame)
+LEVEL_MATCH = 0.55  # the digit's outline must overlap a known one this much (IoU): else unknown, never a guess
+
+
+@lru_cache(maxsize=1)
+def _level_digits():
+    """bot/templates/levels/<n>.png: the dark outline of each digit seen on their king's badge (2 and 4 to 7 so far:
+    a level not among them reads unknown; crop one from a match to add it)."""
+    return {int(p.stem): cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) > 0 for p in (TEMPLATES / "levels").glob("*.png")}
+
+
+def read_level(f):
+    """Their king tower's level, off its badge (a 540-wide frame) -> int, or None when it reads like no known digit."""
+    dark = cv2.cvtColor(np.ascontiguousarray(f[LEVEL_DIGIT]), cv2.COLOR_BGR2GRAY) < 90
+    scores = {n: (dark & t).sum() / max(1, (dark | t).sum()) for n, t in _level_digits().items()}
+    best = max(scores, key=scores.get, default=None)
+    return best if best is not None and scores[best] >= LEVEL_MATCH else None
 
 
 def read_hp(f, boxes=HP_BOXES):
@@ -249,6 +270,12 @@ class Eyes:
         battle needs new references. Checked on 3 BlueStacks recordings: the tower that fell, when it fell."""
         self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
         self.hp, self.our_hp, self.clock = TowerHP(), TowerHP(), MatchClock()
+        self.their_level = None  # read off their king's badge until it reads as a known digit
+
+    def _their_level(self, f):
+        if getattr(self, "their_level", None) is None:
+            self.their_level = read_level(f)
+        return self.their_level
 
     def _magenta(self, frame, box):
         return cv2.inRange(cv2.cvtColor(crop(frame, box), cv2.COLOR_BGR2HSV), self.low, self.high).mean() / 255
@@ -302,7 +329,8 @@ class Eyes:
                              clocks=self.units.clocks if self.units else [], towers=self.towers.update(f, t),
                              tower_hp=self.hp.update(read_hp(f), t), tower_hit=dict(self.hp.hit),
                              time_left=time_left, overtime=overtime, named=self.units is not None,
-                             our_hp=self.our_hp.update(read_hp(f, OUR_HP_BOXES), t))
+                             our_hp=self.our_hp.update(read_hp(f, OUR_HP_BOXES), t),
+                             their_level=self._their_level(f))
         for name, (tpl, kind) in self.templates.items():
             if button := find(f, tpl):
                 result = name == "ok_result"
