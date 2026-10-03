@@ -339,6 +339,23 @@ def test_rule_brain_fireballs_a_pair_and_keeps_arrows_for_swarms():
     assert r == Play(0, (4, 24)), r  # a tank's group never gets a spell
 
 
+def test_arrows_are_worth_it_on_cards_worth_their_elixir_seen_on_our_half():
+    """The user, 2026-10-03 (match 4 of the third v13 batch, 0:47): Archers (3) and a Bomber (2) crossed and no Arrows
+    went, "even Archers alone are worth Arrows". Our level-5 Arrows leave Archers and the Bomber all but dead for the
+    tower; the detector sees two Archers walking together as one box. A spell on our half is worth it when the cards it
+    kills or cripples there cost at least the spell, each card once."""
+    from bot.brain import spell_worth
+    them = lambda *named: [Unit(n, 4, y, False, False, False) for n, y in named]  # noqa: E731
+    assert spell_worth("Arrows", them(("Archers", 18)))[0] is not None  # one box: Archers, 3 elixir = Arrows
+    assert spell_worth("Arrows", them(("Archers", 18), ("Bomber", 18)))[0] is not None  # 5 for 3
+    assert spell_worth("Arrows", them(("Goblins", 17), ("Firecracker", 16)))[0] is not None  # 1:26 that match
+    assert spell_worth("Arrows", them(("Skeletons", 18)))[0] is None  # 1 elixir: the tower's
+    assert spell_worth("Arrows", them(("Minions", 18)))[0] is None  # one Minion seen of three: 1.5 of 3
+    assert spell_worth("Arrows", them(("Minions", 18), ("Minions", 19)))[0] is not None  # two of three: all of them
+    assert spell_worth("Arrows", them(("Knight", 18), ("Barbarians", 18)))[0] is None  # Arrows hurt neither much
+    assert spell_worth("Arrows", them(("Archers", 6)))[0] is None  # on their half: no defence to make
+
+
 def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be():
     """2026-09-30: half our defensive spells landed on no enemy unit, and 40 Arrows and 24 Fireballs on Barbarians,
     which outlive both at our level. With the unit detector's names, a spell needs troops it kills under it."""

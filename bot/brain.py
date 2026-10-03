@@ -5,6 +5,7 @@ rows 15-16. Troops go on our half only (pockets after a tower falls: later); spe
 """
 import json
 import math
+from functools import lru_cache
 from collections import namedtuple
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,15 @@ SPELL_NEEDS = {"Arrows": 3, "Fireball": 2}  # troops it kills under it for the s
 # Troops a spell may not kill but leaves all but dead for the tower: worth it on CRIPPLE_NEEDS of them. Fireball (4) on
 # Barbarians (5, five of them): in 27 of the 48 pushes that took a tower from v6 and v7 (2026-10-01; the user's idea).
 SPELL_CRIPPLES, CRIPPLE_NEEDS = {"Fireball": frozenset({"Barbarians"})}, 3
+# Troops our level-5 Arrows (207) leave all but dead for the tower here: with SPELL_KILLS, what a spell on our half is
+# worth, each card seen under it once at its elixir; worth casting from the spell's own elixir (the user, 2026-10-03:
+# Archers and a Bomber crossed with 4-5 elixir held and no Arrows went, "even Archers alone are worth Arrows"; the
+# detector sees two Archers walking together as one box, so counting troops saw too few).
+SPELL_HURTS = {"Arrows": frozenset({"Archers", "Bomber", "Firecracker"})}
+# Troops a card of these brings: a card counts in full once all of them but one are seen (two Archers as one box),
+# else in part (a lone Minion left of three is no Arrows' worth). The rest bring one.
+TROOPS = {"Archers": 2, "Rascal Girls": 2, "Goblins": 3, "Spear Goblins": 3, "Minions": 3, "Skeletons": 3, "Bats": 5,
+          "Minion Horde": 6, "Goblin Gang": 6, "Skeleton Army": 15}
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
@@ -112,6 +122,29 @@ def spell_target(card, units, names=None):
                default=(None, 0))
 
 
+@lru_cache(maxsize=1)
+def _costs():
+    return {name: elixir for name, (elixir, _) in load_cards().items()}
+
+
+def spell_value(card, units):
+    """-> (tile, value): where `card`, on our half and the river, falls on the most elixir of cards it kills or
+    hurts (SPELL_KILLS, SPELL_HURTS; each card at its elixir times the share of its TROOPS seen, all but one being
+    all, where its troops will be); (None, 0) if none. SPELL_CRIPPLES keep their own count (CRIPPLE_NEEDS)."""
+    names = SPELL_KILLS[card] | SPELL_HURTS.get(card, frozenset())
+    mine = [u for u in units if not u.ours and u.name in names and u.y >= OWN_FIRST_ROW - 3]
+    costs, best = _costs(), (None, 0)
+    for u in mine:
+        x, y = ahead(u.x, u.y)
+        tile = (min(COLS - 1, max(0, int(x))), min(ROWS - 1, max(0, int(y))))
+        under = [v.name for v in mine if math.hypot(tile[0] + 0.5 - ahead(v.x, v.y)[0],
+                                                     tile[1] + 0.5 - ahead(v.x, v.y)[1]) <= SPELL_RADIUS[card]]
+        value = sum(costs.get(n, 0) * min(1.0, under.count(n) / max(1, TROOPS.get(n, 1) - 1)) for n in set(under))
+        if value > best[1]:
+            best = (tile, value)
+    return best
+
+
 def spell_worth(card, units):
     """-> (tile, names): where `card` is worth its elixir most, on SPELL_NEEDS troops it kills or on CRIPPLE_NEEDS it
     leaves all but dead (SPELL_CRIPPLES; on our half and the river only: a defence), each against its own need, and
@@ -126,6 +159,9 @@ def spell_worth(card, units):
         tile, caught = spell_target(card, [u for u in units if u.y >= OWN_FIRST_ROW - 3], names)
         if caught >= CRIPPLE_NEEDS and caught / CRIPPLE_NEEDS > best[0]:
             best = (caught / CRIPPLE_NEEDS, tile, names)
+    tile, value = spell_value(card, units)
+    if value >= _costs()[card] and value / _costs()[card] > best[0]:  # an even trade or better
+        best = (value / _costs()[card], tile, SPELL_KILLS[card] | SPELL_HURTS.get(card, frozenset()))
     return best[1], best[2]
 
 
@@ -134,7 +170,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v13"  # (v9k never sitting on full elixir while the net waits, bot.bughunt, 2026-10-03; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v14"  # (v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
