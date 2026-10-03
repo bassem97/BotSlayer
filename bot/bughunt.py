@@ -22,7 +22,6 @@ badges are read only from a row past the river, where Fireballs meet a push on t
 """
 import argparse
 import json
-import math
 import statistics
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +30,7 @@ from bot.brain import COLS, Finisher, base, load_cards
 
 LEAK, MISS_FOR, REFUSED_AFTER, LOST_ELIXIR, LOST_LOOK, UNANSWERED, PUSH_GAP = 4.0, 5.0, 2.0, 6.0, 5.0, 8.0, 3.0
 FULL, OUR_HALF, TROOP_FROM = 9.8, 15, 3.0  # elixir; the first row of our half; the cheapest troop's elixir
-VERSION = 2  # of a match's cached timeline (2: a spell's victims by the level badges, not the detector's boxes)
+VERSION = 2  # of a match's cached timeline
 CACHE = Path("runs/bughunt")
 SPELLS = Finisher.TOWER_DAMAGE  # {spell: its damage on a crown tower}
 TOWER_OF = {tile: name for name, tile in Finisher.TOWERS.items()}  # the tile a tower spell goes on -> the tower
@@ -54,16 +53,15 @@ def _at(timeline, t):
     return max((s for s in timeline if s["t"] <= t), key=lambda s: s["t"], default=timeline[0])
 
 
-def incidents(timeline, notes, under, cards=None):
+def incidents(timeline, notes, cards=None):
     """A match's samples ({t, elixir, hand, hp: enemy towers' HP, towers: status, threats: [[x, y]] on our half,
-    ours: [[x, y]] of our troops}), its plays ({t, card, tile, slot}) and {play index: enemy units under it} for its
-    defensive spells -> [{kind, t, detail}] by time."""
+    ours: [[x, y]] of our troops}) and its plays ({t, card, tile, slot}) -> [{kind, t, detail}] by time."""
     cards, out = cards or load_cards(), []
     step = min((b["t"] - a["t"] for a, b in zip(timeline, timeline[1:])), default=0.5)
     for a, b in _stretches(timeline, lambda s: (s["elixir"] or 0) >= FULL):
         if b + step - a >= LEAK:
             out.append({"kind": "elixir leak", "t": a, "detail": f"full for {b + step - a:.0f} s"})
-    for i, n in enumerate(notes):
+    for n in notes:
         card = base(n["card"] or "")
         tower = TOWER_OF.get(tuple(n["tile"]))
         if card in SPELLS and tower and _at(timeline, n["t"])["towers"].get(tower) == "destroyed":
@@ -104,40 +102,27 @@ def incidents(timeline, notes, under, cards=None):
     return sorted(out, key=lambda i: i["t"])
 
 
-def read_match(mp4, notes, eyes):
-    """A recorded battle and its plays (bot.loop.Recorder) -> (timeline, {play index: enemy units under it})."""
+def read_match(mp4, eyes):
+    """A recorded battle (bot.loop.Recorder) -> its timeline."""
     import cv2
 
-    from bot.brain import SPELL_RADIUS
-    from bot.scorecard import DEFENCE_ROW, EVERY, KING, PERIOD, SPEED
+    from bot.scorecard import EVERY, PERIOD
     fps = 1 / PERIOD
-    looks = {}  # frame -> [play index]: our defensive spells, 0.3 s before they land
-    for i, n in enumerate(notes):
-        card, (x, y) = base(n["card"]), n["tile"]
-        if card in SPEED and y >= DEFENCE_ROW:
-            fly = 0.5 + math.dist(KING, (x + 0.5, y + 0.5)) / SPEED[card]
-            looks.setdefault(n["frame"] + round(fps * fly) - 3, []).append(i)
-    v, k, timeline, under = cv2.VideoCapture(str(mp4)), 0, [], {}
+    v, k, timeline = cv2.VideoCapture(str(mp4)), 0, []
     eyes.new_battle()
     while True:
         ok, f = v.read()
         if not ok:
             break
-        if k % EVERY == 0 or k in looks:
+        if k % EVERY == 0:
             s = eyes.read(f, k / fps)
             if s.screen == "battle":
-                if k % EVERY == 0:
-                    timeline.append({"t": round(k / fps, 1), "elixir": s.elixir, "hand": s.hand,
-                                     "hp": dict(s.tower_hp), "towers": dict(s.towers),
-                                     "threats": [[th[0], th[1]] for th in s.threats],
-                                     "ours": [[round(u.x, 1), round(u.y, 1)] for u in s.units if u.ours]})
-                for i in looks.get(k, ()):
-                    c = (notes[i]["tile"][0] + 0.5, notes[i]["tile"][1] + 0.5)
-                    card = base(notes[i]["card"])
-                    under[i] = sum(th[2] for th in s.threats  # a group's badge sits at its middle: a tile of slack
-                                   if math.dist(c, (th[0] + 0.5, th[1] + 0.5)) <= SPELL_RADIUS[card] + 1)
+                timeline.append({"t": round(k / fps, 1), "elixir": s.elixir, "hand": s.hand,
+                                 "hp": dict(s.tower_hp), "towers": dict(s.towers),
+                                 "threats": [[th[0], th[1]] for th in s.threats],
+                                 "ours": [[round(u.x, 1), round(u.y, 1)] for u in s.units if u.ours]})
         k += 1
-    return timeline, under
+    return timeline
 
 
 def main():
@@ -163,14 +148,12 @@ def main():
                 from src.config import load_settings
                 eyes = live_eyes(load_settings(args.settings))
             print(f"reading {r['clip']} ({i}/{len(rows)})", flush=True)
-            timeline, under = read_match(mp4, notes, eyes)
-            rec = {"version": VERSION, "timeline": timeline, "under": under}
+            rec = {"version": VERSION, "timeline": read_match(mp4, eyes)}
             CACHE.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(rec), encoding="utf-8")
         if rec["timeline"]:
-            under = {int(k): v for k, v in rec["under"].items()}
             found += [dict(x, clip=r["clip"], deck=r["deck"], result=r["result"])
-                      for x in incidents(rec["timeline"], notes, under, cards)]
+                      for x in incidents(rec["timeline"], notes, cards)]
     lines = [f"{len(rows)} matches since {since}: {len(found)} incidents"]
     for kind in sorted({x["kind"] for x in found}, key=lambda k: -sum(x["kind"] == k for x in found)):
         mine = [x for x in found if x["kind"] == kind]
