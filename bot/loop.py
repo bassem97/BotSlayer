@@ -304,7 +304,8 @@ class Loop:
             self.button = None
         if now - self.other_since >= (MATCHMAKING if self.pressed == "menu" else UNKNOWN_AFTER) and not self.warned:
             self.warned = True
-            self.say("unknown screen for 15 s: tapping through it; I carry on at the menu or the next battle")
+            self.say("unknown screen for 15 s: " + ("waiting (friendly: the screens are theirs)" if self.friendly else
+                     "tapping through it") + "; I carry on at the menu or the next battle")
             self._snapshot(frame)
         if self.warned and not self.friendly and self.taps < TAPS_MAX and now - self.tapped_at >= TAP_EVERY:
             point = TAP_THROUGH[self.taps % len(TAP_THROUGH)]
@@ -390,7 +391,8 @@ def main():
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck, stop_file=STOP_FILE, friendly=args.friendly).run()
+         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
+         friendly=args.friendly).run()  # friendlies apart: a person, not the server's players
 
 
 if __name__ == "__main__":
