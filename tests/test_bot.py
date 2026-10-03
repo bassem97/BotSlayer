@@ -967,6 +967,18 @@ def test_known_screens_that_never_settle_ask_for_help_once():
         assert len(list(Path(d).glob("*.png"))) == 1
 
 
+def test_every_card_has_its_numbers_at_every_level():
+    """bot/card_levels.json (recording.card_levels): the official numbers, per level."""
+    from bot.brain import card_level, kills_at
+    assert card_level("Archers", 11)["hp"] == 304 and card_level("Barbarians", 11)["hp"] == 716
+    assert card_level("Fireball", 3)["tower_damage"] == 75  # as measured on the server: our Fireball is level 3
+    assert card_level("Fireball", 11)["tower_damage"] == 159 and card_level("Arrows", 11)["damage"] == 366
+    assert card_level("Nothing", 11) == {} and card_level("Archers", 99) == {"units": 2}
+    arrows = kills_at("Arrows", 11)  # at equal levels: a troop with no more HP than the spell's damage
+    assert {"Archers", "Bomber", "Wall Breakers", "Goblins"} <= arrows and "Barbarians" not in arrows
+    assert "Barbarians" not in kills_at("Fireball", 11) and "Musketeer" not in kills_at("Fireball", 11)
+
+
 def test_friendly_levels_make_our_spells_stronger_for_the_finisher_and_the_kill_lists():
     """Friendlies put every card and tower at level 11 (the user, 2026-10-03): our level-5 numbers undersold our
     spells there. Deck Shop's level-11 tables: Fireball 688 (159 on a tower), Arrows 366 (93); Archers, Bombers,

@@ -463,21 +463,36 @@ class Finisher:
         return self.brain.decide(state, t)
 
 
-# Friendlies put every card at level 11 (the user, 2026-10-03; the server's numbers are the official game's). Deck
-# Shop's level-11 tables (deckshop.pro/card/damage, /card/hitpoints, 2026-10-03): Fireball 688 area, 159 on a crown
-# tower; Arrows 366, 93. What they kill there on top of SPELL_KILLS: Arrows Archers, Bombers, Firecrackers (304 HP)
-# and Wall Breakers (330); Fireball none (its list already holds 529-614 HP troops; Barbarians 716 outlive it: still
-# SPELL_CRIPPLES).
-FRIENDLY_TOWER_DAMAGE = {"Fireball": 159, "Arrows": 93}
-FRIENDLY_KILLS = {"Arrows": {"Archers", "Bomber", "Firecracker", "Wall Breakers"}}
+CARD_LEVELS = Path(__file__).with_name("card_levels.json")  # every card's numbers at every level: recording.card_levels
+FRIENDLY_LEVEL = 11  # friendlies put every card and tower at level 11, both sides (the user, 2026-10-03)
+
+
+@lru_cache(maxsize=1)
+def _levels():
+    return json.loads(CARD_LEVELS.read_text(encoding="utf-8"))
+
+
+def card_level(card, level):
+    """A card's official numbers at `level` -> {hp (a unit's), damage (a hit's; a spell's whole), tower_damage (a
+    spell's on a crown tower), units}: those the file has; {} for a card it doesn't know."""
+    c = _levels().get(base(card), {})
+    out = {k: c[k][str(level)] for k in ("hp", "damage", "tower_damage") if str(level) in c.get(k, {})}
+    return {**out, "units": c["units"]} if "units" in c else out
+
+
+def kills_at(spell, level):
+    """The cards whose units a `spell` kills outright, both at `level` (their HP no more than its damage)."""
+    damage = card_level(spell, level).get("damage")
+    return frozenset(n for n in _levels() if damage and card_level(n, level).get("hp", damage + 1) <= damage)
 
 
 def friendly_levels():
-    """Our spells at level 11 from here on: the Finisher's tower damage and the kill lists. bot.loop --friendly calls
-    it once."""
-    Finisher.TOWER_DAMAGE = dict(FRIENDLY_TOWER_DAMAGE)
-    for spell, more in FRIENDLY_KILLS.items():
-        SPELL_KILLS[spell] = frozenset(SPELL_KILLS[spell]) | more
+    """Our spells at FRIENDLY_LEVEL from here on: the Finisher's tower damage (Fireball 159, Arrows 93) and what they
+    kill there (Arrows: Archers, Bombers, Firecrackers, Wall Breakers too; Barbarians, 716, outlive a 688 Fireball).
+    bot.loop --friendly calls it once; on the server our level-3 spells keep their measured numbers."""
+    Finisher.TOWER_DAMAGE = {s: card_level(s, FRIENDLY_LEVEL)["tower_damage"] for s in Finisher.TOWER_DAMAGE}
+    for spell in SPELL_KILLS:
+        SPELL_KILLS[spell] = frozenset(SPELL_KILLS[spell]) | kills_at(spell, FRIENDLY_LEVEL)
 
 
 BRAINS = {"giant": RuleBrain, "logbait": LogBaitBrain}  # --deck: the deck set in the game
