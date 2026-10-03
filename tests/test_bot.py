@@ -421,8 +421,8 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert got[2].vx is None and got[3].vx is None, got  # not seen then; ours: none
     assert ahead(got[1], "Fireball") == (6, 18)  # standing: where it stands
     x, y = ahead(got[0], "Fireball")
-    assert x == 4 and 21.5 < y < 24, y  # 2 tiles a second over the Fireball's ~1.4 s to it
-    assert ahead(got[0], "Arrows")[1] < y  # Arrows fly faster
+    assert x == 4 and 23 < y < 24, y  # 2 tiles a second over the Fireball's ~2.2 s to it (measured)
+    assert ahead(got[0]._replace(vy=9.0), "Fireball")[1] == 25.5  # never past our tower
     x, y = ahead(Unit("Goblins", 4, 19, False, False, False), "Fireball")
     assert abs(((x - 4) ** 2 + (y - 19) ** 2) ** 0.5 - 1.5) < 1e-9, (x, y)  # never measured: 1.5 tiles to the tower
     far = with_velocity([Unit("Goblins", 4, 19, False, False, False)],

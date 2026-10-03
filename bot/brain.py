@@ -39,11 +39,11 @@ SPELL_HURTS = {"Arrows": frozenset({"Archers", "Bomber", "Firecracker"})}
 TROOPS = {"Archers": 2, "Rascal Girls": 2, "Goblins": 3, "Spear Goblins": 3, "Minions": 3, "Skeletons": 3, "Bats": 5,
           "Minion Horde": 6, "Goblin Gang": 6, "Skeleton Army": 15}
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
-# A spell's flight from our king tower (KING): SPELL_SPEED tiles/s after SPELL_DELAY s from the look to the tap.
-# Fireball 600 and Arrows 1100 officially (RoyaleAPI); 600 measured here as ~7.5 tiles/s (a Fireball on their tower:
-# 3.2-3.6 s over 24.6 tiles, 2026-10-03). ponytail: the delay is a guess (the look, the brain, the tap); measure it.
-KING, SPELL_DELAY = (9.0, 29.5), 0.3
-SPELL_SPEED = {"Fireball": 7.5, "Arrows": 13.75}
+# A spell's flight: from the look it was decided on to its landing, a + b s a tile from our king tower (KING). Measured
+# where the troop detector first sees the spell on its tile, 2026-10-04: 102 Fireballs (1.18 + 0.088 d; a Fireball
+# on their tower, 24.6 tiles: 3.2-3.6 s, as this says) and 24 Arrows (1.44 + 0.075 d): about 2.3 s on our half.
+KING = (9.0, 29.5)
+SPELL_FLIGHT = {"Fireball": (1.18, 0.088), "Arrows": (1.44, 0.075)}
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
 KILL_ROW = 21  # a defender meets a push no further out than this: inside our princess tower's reach
@@ -89,7 +89,8 @@ def ahead(u, card):
     spell's flight to it, else LEAD tiles on toward our princess tower of its lane; never past that tower."""
     tx, ty = OUR_TOWERS[int(u.x >= COLS / 2)]
     if getattr(u, "vx", None) is not None:
-        fly = SPELL_DELAY + math.hypot(u.x + 0.5 - KING[0], u.y - KING[1]) / SPELL_SPEED.get(card, SPELL_SPEED["Fireball"])
+        a, b = SPELL_FLIGHT.get(card, SPELL_FLIGHT["Fireball"])
+        fly = a + b * math.hypot(u.x + 0.5 - KING[0], u.y - KING[1])
         return u.x + u.vx * fly, min(u.y + u.vy * fly, max(u.y, ty))
     d = math.hypot(tx - u.x, ty - u.y)
     k = min(LEAD, d) / d if d else 0.0
