@@ -8,8 +8,6 @@ biggest ones so far (a Fireball on rubble, a king left at 52 HP), this looks for
 The checks (`incidents`):
 
     elixir leak       full elixir for LEAK s or more
-    wasted spell      a defensive spell of ours that landed on no one: no level badge of theirs within its reach 0.3 s
-                      before it lands (the detector's boxes missed the troops under 3 of 3 checked by eye)
     spell on rubble   a spell on an enemy tower that was already down
     missed finish     an enemy tower a spell in hand takes (Finisher.TOWER_DAMAGE), the elixir for it there, for
                       MISS_FOR s
@@ -18,7 +16,9 @@ The checks (`incidents`):
     unanswered push   a push on our half UNANSWERED s with no troop of ours in its lane, and elixir for one
 
 Each match is read once through the live eyes, 2 frames a second (as bot.scorecard), into runs/bughunt/<clip>.json;
-the report goes to runs/review/bughunt_<date>.txt too.
+the report goes to runs/review/bughunt_<date>.txt too. No "wasted spell" check: neither eye says who a spell hit (6 of
+6 "on no one" Fireballs checked by eye on 2026-10-03 had their troops under them: the detector missed them, the level
+badges are read only from a row past the river, where Fireballs meet a push on the bridge).
 """
 import argparse
 import json
@@ -65,8 +65,6 @@ def incidents(timeline, notes, under, cards=None):
             out.append({"kind": "elixir leak", "t": a, "detail": f"full for {b + step - a:.0f} s"})
     for i, n in enumerate(notes):
         card = base(n["card"] or "")
-        if under.get(i) == 0:
-            out.append({"kind": "wasted spell", "t": n["t"], "detail": f"{card} at {tuple(n['tile'])} on no one"})
         tower = TOWER_OF.get(tuple(n["tile"]))
         if card in SPELLS and tower and _at(timeline, n["t"])["towers"].get(tower) == "destroyed":
             out.append({"kind": "spell on rubble", "t": n["t"], "detail": f"{card} on {tower}, already down"})

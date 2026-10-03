@@ -21,11 +21,11 @@ def test_full_elixir_for_seconds_is_a_leak_once_per_stretch():
     assert kinds(found) == ["elixir leak"] and found[0]["t"] == 10.0 and "6 s" in found[0]["detail"], found
 
 
-def test_a_spell_on_nobody_and_a_spell_on_rubble():
-    notes = [{"t": 5.0, "card": "Arrows", "tile": [4, 22]}, {"t": 20.0, "card": "Fireball", "tile": [3, 5]}]
+def test_a_spell_on_rubble():
+    notes = [{"t": 5.0, "card": "Fireball", "tile": [3, 5]}, {"t": 20.0, "card": "Fireball", "tile": [3, 5]}]
     tl = [look(t / 2, towers={"enemy_left": "destroyed" if t >= 30 else "up"}) for t in range(60)]
-    found = incidents(tl, notes, {0: 0})  # the Arrows caught no one; the Fireball went on a fallen tower
-    assert sorted(kinds(found)) == ["spell on rubble", "wasted spell"], found
+    found = incidents(tl, notes, {})  # the second Fireball went on the fallen tower
+    assert kinds(found) == ["spell on rubble"] and found[0]["t"] == 20.0, found
 
 
 def test_a_tower_a_spell_could_finish_left_standing_is_a_missed_finish():
