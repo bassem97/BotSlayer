@@ -300,12 +300,16 @@ class Guarded:
             return net
         theirs = set(getattr(state, "their_cards", None) or ())
         spare = len(theirs) >= self.KNOWN and not theirs & self.rules.KEPT_FOR
-        slot = {}
+        slot, kept = {}, {}
         for i, c in enumerate(state.hand):
-            if (c and base(c) in self.rules.cards and (spare or base(c) != self.rules.TANK_KILLER)
-                    and self.rules.cards[base(c)][0] <= (state.elixir or 0)):
-                slot.setdefault(base(c), i)
-        if (play := self.rules.defender(push, slot, units, getattr(state, "towers", None) or {})) is None:
+            if c and base(c) in self.rules.cards and self.rules.cards[base(c)][0] <= (state.elixir or 0):
+                (slot if spare or base(c) != self.rules.TANK_KILLER else kept).setdefault(base(c), i)
+        towers = getattr(state, "towers", None) or {}
+        # The tank killer kept back unless no other defender is in hand and the net would wait: kept then (spells and
+        # the Giant beside it) the bot played nothing for 16 s, 6 to 9 elixir, while a push took a tower to 38
+        # (bot.bughunt, 2026-10-02 22:32).
+        if (play := self.rules.defender(push, slot, units, towers) or
+                (None if net else self.rules.defender(push, {**slot, **kept}, units, towers))) is None:
             return net
         if net:
             self.learned.overruled()

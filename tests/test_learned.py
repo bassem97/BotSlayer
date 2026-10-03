@@ -360,6 +360,19 @@ def test_guarded_never_sits_on_full_elixir_while_the_net_waits():
     assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(replace(calm, elixir=7.0), 1.0) is None
 
 
+def test_guarded_sends_the_tank_killer_kept_back_when_no_other_defender_is_in_hand():
+    """bot.bughunt, 2026-10-02 22:32: 16 s without a play, 6 to 9 elixir, while a push took our right tower from 1278
+    to 38: the hand was the Mini P.E.K.K.A (kept for their tank), two spells and the Giant, so no defender at all."""
+    hand = ["Mini P.E.K.K.A", "Fireball", "Arrows", "Giant"]
+    seen = [Unit("Valkyrie", 14, 22, False, False, False), Unit("Knight", 13, 22, False, False, False)]  # spells
+    push = State("battle", hand=hand, elixir=9.0, threats=[(14, 22, 3, False, False)], units=seen, named=True,
+                 their_cards={"Giant": 1.0, "Knight": 2.0, "Archers": 3.0, "Minions": 4.0})  # kill neither; a tank
+    play = Guarded(RuleBrain(CARDS), NetWaits()).decide(push, 30.0)
+    assert play is not None and play.slot == 0 and play.tile[0] >= 9, play  # the Mini P.E.K.K.A, that lane
+    with_knight = replace(push, hand=["Mini P.E.K.K.A", "Fireball", "Knight", "Giant"])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(with_knight, 30.0).slot == 2  # still kept while a Knight is
+
+
 def test_guarded_sends_a_troop_to_a_push_in_a_lane_without_one_of_ours():
     """2026-09-30: of the 25 losses whose first tower fell in the first 75 s, 12 had no troop of ours in that lane
     while the push took it (13 s on average), 13 met it with a spell first, 6 sent troops to the other lane."""
