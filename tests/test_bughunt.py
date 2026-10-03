@@ -55,8 +55,11 @@ def test_a_tower_lost_with_elixir_in_hand_and_a_push_left_alone():
                towers={"friendly_left": "destroyed" if t >= 40 else "up"}) for t in range(60)]
     found = incidents(tl, [])
     assert sorted(kinds(found)) == ["lost with elixir", "unanswered push"], found
-    met = [dict(x, ours=[[3, 23]]) if 10 <= i < 40 else x for i, x in enumerate(tl)]  # a troop of ours there
-    assert kinds(incidents(met, [])) == ["lost with elixir"]
+    sent = [{"t": 6.0, "card": "Archers", "tile": [3, 27], "slot": 1}]  # a troop of ours played into that lane
+    assert kinds(incidents([dict(x, hand=["Knight", "Minions", "Giant", "Musketeer"]) for x in tl], sent)) == [
+        "lost with elixir"]  # (the detector misses ours: 2 of 2 "left alone" checked by eye had them, 2026-10-03)
+    spell = [{"t": 6.0, "card": "Arrows", "tile": [3, 22], "slot": 1}]  # a spell alone is no troop there
+    assert "unanswered push" in kinds(incidents(tl, spell))
 
 
 if __name__ == "__main__":

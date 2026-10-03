@@ -13,7 +13,9 @@ The checks (`incidents`):
                       MISS_FOR s
     refused tap       the card played still in its slot REFUSED_AFTER s later: the game refused the tile
     lost with elixir  a princess tower of ours fell with LOST_ELIXIR or more held in the LOST_LOOK s before (median)
-    unanswered push   a push on our half UNANSWERED s with no troop of ours in its lane, and elixir for one
+    unanswered push   a push on our half UNANSWERED s with no troop of ours played into its lane (from SENT_BEFORE s
+                      before it; the play log, not the detector, which misses ours: 2 of 2 checked by eye had them),
+                      and elixir for one
 
 Each match is read once through the live eyes, 2 frames a second (as bot.scorecard), into runs/bughunt/<clip>.json;
 the report goes to runs/review/bughunt_<date>.txt too. No "wasted spell" check: neither eye says who a spell hit (6 of
@@ -26,14 +28,16 @@ import statistics
 from datetime import datetime
 from pathlib import Path
 
-from bot.brain import COLS, Finisher, base, load_cards
+from bot.brain import COLS, Finisher, RuleBrain, base, load_cards
 
 LEAK, MISS_FOR, REFUSED_AFTER, LOST_ELIXIR, LOST_LOOK, UNANSWERED, PUSH_GAP = 4.0, 5.0, 2.0, 6.0, 5.0, 8.0, 3.0
-FULL, OUR_HALF, TROOP_FROM = 9.8, 15, 3.0  # elixir; the first row of our half; the cheapest troop's elixir
+FULL, OUR_HALF, TROOP_FROM, SENT_BEFORE = 9.8, 15, 3.0, 6.0  # elixir; the first row of our half; the cheapest
+# troop's elixir; s before a push that a troop sent into its lane meets it (the lane rule's count, bot.scorecard's too)
 VERSION = 2  # of a match's cached timeline
 CACHE = Path("runs/bughunt")
 SPELLS = Finisher.TOWER_DAMAGE  # {spell: its damage on a crown tower}
 TOWER_OF = {tile: name for name, tile in Finisher.TOWERS.items()}  # the tile a tower spell goes on -> the tower
+TANKS = RuleBrain.TANKS  # the Giant walks past a push to their tower: no answer to it
 
 
 def _stretches(timeline, hit, gap=0.6):
@@ -95,7 +99,9 @@ def incidents(timeline, notes, cards=None):
         in_lane = lambda xy, lane=lane: int(xy[0] >= COLS / 2) == lane and xy[1] >= OUR_HALF  # noqa: E731
         for a, b in _stretches(timeline, lambda s: any(in_lane(th) for th in s["threats"]), PUSH_GAP):
             push = [s for s in timeline if a <= s["t"] <= b]
-            if (b + step - a >= UNANSWERED and not any(in_lane(u) for s in push for u in s["ours"])
+            sent = any(a - SENT_BEFORE <= n["t"] <= b and in_lane(n["tile"]) and base(n["card"]) not in TANKS
+                       and cards.get(base(n["card"]), (0, "Spell"))[1] != "Spell" for n in notes)
+            if (b + step - a >= UNANSWERED and not sent
                     and statistics.median([s["elixir"] or 0 for s in push]) >= TROOP_FROM):
                 out.append({"kind": "unanswered push", "t": a,
                             "detail": f"{('left', 'right')[lane]} lane, {b + step - a:.0f} s with none of ours"})
