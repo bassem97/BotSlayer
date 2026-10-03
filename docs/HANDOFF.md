@@ -272,6 +272,12 @@ push took a tower to 38 HP, the hand the Mini P.E.K.K.A (kept for their tank), t
 tank killer goes when no other defender is in hand and the net would wait); and it sat on full elixir 4-11 s at 5
 matches' starts (the net may wait at full with no threat: now at 9 it plays its best card). v13's first 10 matches
 (5-5): 1 finding, a tower lost after the bot did defend: none of either bug. Keep running it after each batch.
+v13 over 30 matches: 16-14, 0 real findings. **v14** (merged on the user's say, 2026-10-03 16:20): a spell on our half
+is worth it when the cards it kills or hurts there cost at least the spell (bot.brain.spell_value; Arrows hurt
+Archers, Bombers, Firecrackers), from the user's "even Archers alone are worth Arrows" after Archers and a Bomber
+crossed unanswered. 20 matches: 7-13, 0 findings; Arrows 1.2 a match against v13's 0.8. Not a fair comparison: the
+trophies rose ~1,100 to 1,300 over the day, v14 played last against stronger players. To compare two versions
+fairly, alternate them match by match.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
