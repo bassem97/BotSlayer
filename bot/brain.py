@@ -134,7 +134,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v9k"  # (v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v13"  # (v9k never sitting on full elixir while the net waits, bot.bughunt, 2026-10-03; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,

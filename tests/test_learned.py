@@ -1,5 +1,6 @@
 """Checks for the learned brain's shared parts (bot/learned.py). Run: python -m tests.test_learned"""
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -346,6 +347,19 @@ class NetWaits:
         pass
 
 
+class NetWaitsUnlessForced(NetWaits):
+    def decide(self, state, t, force=False):
+        return Play(1, (9, 24)) if force else None
+
+
+def test_guarded_never_sits_on_full_elixir_while_the_net_waits():
+    """bot.bughunt, 2026-10-03: in 5 of 114 matches the bot sat on full elixir 4-11 s at the start, nothing on our
+    half: the net chose to wait, and with no threat nothing else plays (the rule brain's overflow play never came)."""
+    calm = State("battle", hand=["Knight", "Archers", "Giant", "Minions"], elixir=10.0)
+    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(calm, 1.0) == Play(1, (9, 24))  # forced to pick
+    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(replace(calm, elixir=7.0), 1.0) is None
+
+
 def test_guarded_sends_a_troop_to_a_push_in_a_lane_without_one_of_ours():
     """2026-09-30: of the 25 losses whose first tower fell in the first 75 s, 12 had no troop of ours in that lane
     while the push took it (13 s on average), 13 met it with a spell first, 6 sent troops to the other lane."""
@@ -521,8 +535,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v9k-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v9k-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v13-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v13-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

@@ -251,7 +251,10 @@ class Guarded:
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
             return self._hold(state, t, self._net(state, t))
-        return self._counter(state, t) or self._net(state, t)
+        play = self._counter(state, t) or self._net(state, t)
+        if play is None and (state.elixir or 0) >= self.rules.OVERFLOW:  # waiting only wastes it now: the net's best
+            play = self._net(state, t, force=True)  # card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
+        return play
 
     def _counter(self, state, t):
         """The Giant at the bridge of the lane whose push, met by a troop of ours, was just beaten -> Play, or None."""
@@ -308,18 +311,18 @@ class Guarded:
             self.learned.overruled()
         return play
 
-    def _net(self, state, t):
+    def _net(self, state, t, force=False):
         """The net's play, with the unit detector's names: a spell worth its elixir nowhere (spell_worth: SPELL_NEEDS
         troops it kills, or CRIPPLE_NEEDS it leaves all but dead on our half) is hidden from it (half our defensive spells landed on nothing, 2026-09-30), and a spell it plays
         goes where it catches the most. A frame the detector saw no one on hides them too, and a troop read as
         theirs but named like a card we played in the last 20 s doesn't count (spell_units)."""
         units = getattr(state, "units", None) or []
         if not units and not getattr(state, "named", False):  # no detector: nothing to check a spell against
-            return self.learned.decide(state, t)
+            return self.learned.decide(state, t, force)
         units = spell_units(units, getattr(state, "our_cards", None), t)
         hand = [None if c and base(c) in SPELL_KILLS and spell_worth(base(c), units)[0] is None else c
                 for c in state.hand]
-        play = self.learned.decide(replace(state, hand=hand), t)
+        play = self.learned.decide(replace(state, hand=hand), t, force)
         if play and (card := base(state.hand[play.slot])) in SPELL_KILLS:
             tile, names = spell_worth(card, units)
             if spell_catch(card, play.tile, units, names) < spell_catch(card, tile, units, names):
