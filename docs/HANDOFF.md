@@ -259,6 +259,20 @@ first minute (687 against 1,251, p 0.033) and its spells killed more (0.88 a spe
   Not adopted: main stays v9k with `bluestacks.pt`. Three detectors from our and TV frames (1001, tv, both) have now
   failed to win more: the TV labels' unboxed troops teach background; more labels per frame before another try.
 
+**2026-10-03: A/Bs of small changes stopped; the bug hunter instead (main: v13).** 20 matches a side sees only a
+25-30 point difference: v8, v10, v11 and **v12** (branch `v12`: a push answered until the elixir sent covers it;
+10-10 against v9k's 12-8) all came out flat. The biggest gains were plain bugs a person saw. **`bot.bughunt`** reads
+the recorded matches again (2 frames a second, cached in runs/bughunt/) and lists each mistake with the match and
+second: elixir leaks, spells on rubble, missed finishes, refused taps, towers lost with elixir held, pushes left
+alone. Every kind was checked by eye before trusting it, and three were wrong at first: "wasted spells" (6 of 6 had
+troops under them: the detector misses them, the badges start a row past the river: removed), our troops by the
+detector (it misses ours: the play log instead), a tower's fall (the tracker says so 8 s late: counted back). Over 114
+matches (2026-10-02 14:20 to 10-03 02:38) it then found **v13**'s two bugs: the bot froze 16 s at 6-9 elixir while a
+push took a tower to 38 HP, the hand the Mini P.E.K.K.A (kept for their tank), two spells and the Giant (now the
+tank killer goes when no other defender is in hand and the net would wait); and it sat on full elixir 4-11 s at 5
+matches' starts (the net may wait at full with no threat: now at 9 it plays its best card). v13's first 10 matches
+(5-5): 1 finding, a tower lost after the bot did defend: none of either bug. Keep running it after each batch.
+
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
 `loss_report.py`/`loss_deep.py` in the session's scratchpad; `runs/review/loss_study_1001.jsonl`,
