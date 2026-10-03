@@ -7,8 +7,10 @@ def test_a_batch_line_has_its_record_and_the_hunters_counts():
             {"result": "win", "deck": "guarded-giant-v14-finish"}]
     report = "3 matches since x: 3 incidents\n\n== elixir leak: 2 in 2 matches\n  a\n\n== refused tap: 1 in 1 matches\n"
     line = summary_line("2026-10-03 16:30", rows, report)
-    assert line == "2026-10-03 16:30  guarded-giant-v14-finish  2-1  hunter: elixir leak 2, refused tap 1", line
-    assert summary_line("t", [], "0 incidents").endswith("0-0  hunter: none")
+    assert line == "2026-10-03 16:30  guarded-giant-v14-finish 2-1  hunter: elixir leak 2, refused tap 1", line
+    assert summary_line("t", [], "0 incidents").endswith("-  hunter: none")
+    two = rows + [{"result": "win", "deck": "guarded-giant-v13-finish"}]  # alternating arms: each its own record
+    assert summary_line("t", two, "").startswith("t  guarded-giant-v13-finish 1-0, guarded-giant-v14-finish 2-1"),         summary_line("t", two, "")
 
 
 if __name__ == "__main__":

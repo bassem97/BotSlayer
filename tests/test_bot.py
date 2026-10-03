@@ -967,6 +967,17 @@ def test_known_screens_that_never_settle_ask_for_help_once():
         assert len(list(Path(d).glob("*.png"))) == 1
 
 
+def test_friendly_mode_never_taps_battle_nor_unknown_screens_and_plays_what_starts():
+    """A friendly against the user: they invite, the bot never starts a battle of its own (Battle on the menu would
+    queue a server match) nor taps through their invite screens; it plays the battle that starts and stops after."""
+    states = [MENU] * 150 + [UNKNOWN] * 300 + [FIGHT] * 400 + [OK] * 60 + [MENU] * 120
+    hands, said, running = drive(states, matches=1, friendly=True)
+    presses = [c[1] for c in hands.calls if c[0] == "press"]
+    assert MENU.button not in presses and OK.button in presses, presses  # no Battle; the result's OK
+    assert any(c[0] == "play" for c in hands.calls) and not running and "all matches played" in said[-1], said
+    assert presses == [OK.button], presses  # 30 s on the invite screens: no taps
+
+
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
     hands, said, running = drive([MENU] * 110 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 110, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]

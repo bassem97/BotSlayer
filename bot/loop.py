@@ -4,6 +4,7 @@
     python -m bot.loop --matches 3    # plays 3 matches with the guarded brain, then stops at the menu
     python -m bot.loop --matches 3 --brain rules    # the deck's rule brain instead (or learned, hybrid)
     python -m bot.loop --matches 3 --deck logbait   # the deck set in the game: giant (starter, default) or logbait
+    python -m bot.loop --friendly --matches 3      # friendlies against a person: they invite, it plays
 
 F12 stops it at once; a file data/bot_matches/STOP makes the battle being played the last (OK, not Play Again, then
 it stops at the menu; delete the file to play again). Every battle is saved to data/bot_matches/bot_<date>_<time>.mp4. Between battles it taps only
@@ -158,7 +159,7 @@ class Overlay:
 class Loop:
     def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
                  clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep,
-                 results=None, deck="giant", stop_file=None):
+                 results=None, deck="giant", stop_file=None, friendly=False):
         self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
         self.matches_left, self.watch, self.recorder = matches, watch, recorder
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
@@ -172,6 +173,7 @@ class Loop:
         self.their = TheirDeploys(OpponentElixir(load_cards()))  # their elixir, counted from their deploy clocks
         self.ours = {}  # card -> when we last played it, this battle
         self.stop_file = stop_file and Path(stop_file)
+        self.friendly = friendly  # a friendly against the user: never Battle, never a tap on their invite screens
         self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
 
     def step(self):
@@ -243,7 +245,8 @@ class Loop:
                             return False
                         if self.result_due:  # tapping past the result screen without a "WINNER!"
                             self._result("unknown", frame)
-                        self._press(state, now)
+                        if not (self.friendly and state.screen == "menu"):  # they invite: wait for their battle
+                            self._press(state, now)
                     elif now - self.progress >= STUCK and not self.stuck_warned:
                         self.stuck_warned = True
                         self.say(f"on {state.name} for {STUCK:.0f} s without tapping: please check the screen; "
@@ -303,7 +306,7 @@ class Loop:
             self.warned = True
             self.say("unknown screen for 15 s: tapping through it; I carry on at the menu or the next battle")
             self._snapshot(frame)
-        if self.warned and self.taps < TAPS_MAX and now - self.tapped_at >= TAP_EVERY:
+        if self.warned and not self.friendly and self.taps < TAPS_MAX and now - self.tapped_at >= TAP_EVERY:
             point = TAP_THROUGH[self.taps % len(TAP_THROUGH)]
             self.taps, self.tapped_at = self.taps + 1, now
             if not self.watch:
@@ -370,6 +373,8 @@ def main():
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
     ap.add_argument("--stats", action="store_true", help="print the win rate per day and all time, then exit")
+    ap.add_argument("--friendly", action="store_true",
+                    help="a friendly against a person: never tap Battle nor their invite screens; play what starts")
     args = ap.parse_args()
     if args.stats:
         return stats()
@@ -385,7 +390,7 @@ def main():
     say = lambda m: print(f"{datetime.now():%H:%M:%S} {m}", flush=True)  # noqa: E731
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
-         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck, stop_file=STOP_FILE).run()
+         show=Overlay(hands) if args.watch else None, results=RESULTS, deck=deck, stop_file=STOP_FILE, friendly=args.friendly).run()
 
 
 if __name__ == "__main__":
