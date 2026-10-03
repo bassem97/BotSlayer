@@ -276,7 +276,7 @@ def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell(
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
     p = Guarded(RuleBrain(CARDS), NetPlays()).decide(tank, 1.0)
-    assert base(hand[p.slot]) == "Mini P.E.K.K.A" and p.tile == (14, 21), p  # the user's rule: never missed
+    assert base(hand[p.slot]) == "Mini P.E.K.K.A" and p.tile == (14, 22), p  # the user's rule: never missed, in its face
     swarm = State("battle", hand=hand, elixir=6.0, threats=[(4, 22, 4, False, False)])
     p = Guarded(RuleBrain(CARDS), NetPlays()).decide(swarm, 1.0)
     assert base(hand[p.slot]) == "Arrows" and p.tile == (4, 22), p
@@ -433,7 +433,7 @@ def test_guarded_never_waits_on_their_hog_rider():
     hand = ["Knight", "Musketeer", "Mini P.E.K.K.A", "Arrows"]
     hog = State("battle", hand=hand, elixir=6.0, threats=[(14, 22, 1, False, False)],
                 units=[Unit("Hog Rider", 14, 22, False, False, False)], their_cards={"Hog Rider": 1})
-    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(hog, 1.0) == Play(2, (14, 23))  # the Mini P.E.K.K.A at it
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(hog, 1.0) == Play(2, (14, 24))  # the Mini P.E.K.K.A in its face
     brain = Guarded(RuleBrain(CARDS), NetWaits())
     swarm = State("battle", hand=hand, elixir=9.0, threats=[(4, 22, 4, False, False)])
     assert base(hand[brain.decide(swarm, 0.0).slot]) == "Arrows"  # the rules' spell: their defence gap starts

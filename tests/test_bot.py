@@ -315,7 +315,7 @@ def test_rule_brain_defends_before_anything_else():
 def test_rule_brain_answers_a_giant_with_mini_pekka_never_arrows():
     brain = RuleBrain(CARDS)
     p = brain.decide(battle(["Knight", "Arrows", "Mini P.E.K.K.A", "Musketeer"], 5.0, [(4, 22, 1, True)]), 0.0)
-    assert p == Play(2, (4, 23)), p  # Mini P.E.K.K.A right at the tank
+    assert p == Play(2, (4, 24)), p  # Mini P.E.K.K.A in its face, never behind it
     q = RuleBrain(CARDS).decide(battle(["Arrows", "Knight", None, None], 5.0, [(4, 22, 4, True)]), 0.0)
     assert q == Play(1, (4, 24)), q  # no Mini P.E.K.K.A in hand: a troop, never Arrows on a tank
     wait = RuleBrain(CARDS).decide(battle(["Minions", "Mini P.E.K.K.A", "Arrows", None], 3.1, [(4, 22, 1, True)]), 0.0)
@@ -323,10 +323,11 @@ def test_rule_brain_answers_a_giant_with_mini_pekka_never_arrows():
 
 
 def test_rule_brain_meets_a_giant_at_the_bridge_only_with_the_elixir_there_when_it_comes():
-    """The user, 2026-10-04: with the Mini P.E.K.K.A's elixir there when the Giant comes, it goes at the bridge; saved
-    up for after, it goes on the Hog Rider's spot one tile toward the middle: (3, 21) left, (14, 21) right."""
+    """The user, 2026-10-04: always in the Giant's face (toward our tower), never behind it. With its elixir there
+    when the Giant comes, at the bridge; saved up for after, on the Hog Rider's spot one tile toward the middle:
+    (3, 21) left, (14, 21) right, unless that is behind the Giant."""
     hand = ["Knight", "Arrows", "Mini P.E.K.K.A", "Musketeer"]
-    assert RuleBrain(CARDS).decide(battle(hand, 5.0, [(3, 17, 1, True)]), 0.0) == Play(2, (3, 18))  # at the bridge
+    assert RuleBrain(CARDS).decide(battle(hand, 5.0, [(3, 17, 1, True)]), 0.0) == Play(2, (3, 19))  # bridge
     for x, spot in ((3, (3, 21)), (14, (14, 21))):
         rules = RuleBrain(CARDS)
         assert rules.decide(battle(hand, 3.1, [(x, 17, 1, True)]), 0.0) is None  # saving for it
@@ -334,7 +335,10 @@ def test_rule_brain_meets_a_giant_at_the_bridge_only_with_the_elixir_there_when_
         assert later == Play(2, spot), later
     rules = RuleBrain(CARDS)
     rules.decide(battle(hand, 3.1, [(4, 17, 1, True)]), 0.0)
-    assert rules.decide(battle(hand, 4.0, [(4, 23, 1, True)]), 4.0) == Play(2, (4, 24))  # past the spot: right at it
+    assert rules.decide(battle(hand, 4.0, [(4, 23, 1, True)]), 4.0) == Play(2, (4, 25))  # past the spot: in its face
+    rules = RuleBrain(CARDS)
+    rules.decide(battle(hand, 3.1, [(3, 17, 1, True)]), 0.0)
+    assert rules.decide(battle(hand, 4.0, [(3, 20, 1, True)]), 3.0) == Play(2, (3, 22))  # the spot behind it: in its face
 
 
 def test_rule_brain_arrows_a_swarm_and_stays_on_its_half():
@@ -426,7 +430,7 @@ def test_rule_brain_meets_their_hog_rider_on_the_users_spot():
     assert RuleBrain(CARDS).decide(left, 0.0) == Play(1, (2, 21))
     past = battle(hand, 6.0, [(4, 23, 1, False)])
     past.units = [Unit("Hog Rider", 4, 23, False, False, False)]
-    assert RuleBrain(CARDS).decide(past, 0.0) == Play(1, (4, 24))
+    assert RuleBrain(CARDS).decide(past, 0.0) == Play(1, (4, 25))
 
 
 def test_rule_brain_never_saves_for_their_hog_rider_nor_remembers_it_as_a_tank():
