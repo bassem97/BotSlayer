@@ -139,7 +139,7 @@ LEVEL_MATCH = 0.55  # the digit's outline must overlap a known one this much (Io
 
 @lru_cache(maxsize=1)
 def _level_digits():
-    """bot/templates/levels/<n>.png: the dark outline of each digit seen on their king's badge (2 and 4 to 7 so far:
+    """bot/templates/levels/<n>.png: the dark outline of each digit seen on their king's badge (2 and 4 to 8 so far:
     a level not among them reads unknown; crop one from a match to add it)."""
     return {int(p.stem): cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) > 0 for p in (TEMPLATES / "levels").glob("*.png")}
 
