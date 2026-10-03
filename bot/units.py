@@ -8,7 +8,11 @@ import cv2
 
 from bot.brain import COLS, ROWS, Threat
 
-Unit = namedtuple("Unit", "name x y ours air tank")  # tile x, y of its feet (the box's bottom centre)
+# Tile x, y of its feet (the box's bottom centre); vx, vy: tiles/s it walked over the last second (with_velocity),
+# None when not measured.
+Unit = namedtuple("Unit", "name x y ours air tank vx vy", defaults=(None, None))
+TRACK = (0.6, 1.6)  # s back: the look an enemy unit's velocity is measured against (tiles are whole: over ~1 s)
+REACH = 2.5  # tiles/s: no troop walks faster (official speeds: 120 = 2 tiles/s, the fastest); plus a tile of slack
 ATTACK_ROW = 15  # first row where an enemy troop counts as attacking: our half plus the bridges (eyes.OUR_HALF_FROM)
 GROUP = 2  # tiles: units this close are one group
 SIDES_MIN_CONF = 0.55  # below it the side comes from the half of the arena the unit stands on
@@ -47,6 +51,21 @@ def card_name(cls, cards):
         return CARD[cls]
     plain = cls.replace("-", " ").title().replace("Pekka", "P.E.K.K.A")
     return next((c for c in (plain, plain + "s") if c in cards), cls)
+
+
+def with_velocity(units, looks, t):
+    """`units` seen at `t`, each enemy one with the velocity (vx, vy, tiles/s) from the nearest of its name in the
+    oldest of `looks` ([(t, units)]) TRACK s back, within its REACH; mismatched, unseen then, or ours: None."""
+    back = [(lt, us) for lt, us in looks if TRACK[0] <= t - lt <= TRACK[1]]
+    if not back:
+        return list(units)
+    lt, then = min(back, key=lambda look: look[0])
+    dt, out = t - lt, []
+    for u in units:
+        near = [p for p in then if not p.ours and p.name == u.name and abs(p.x - u.x) + abs(p.y - u.y) <= REACH * dt + 1]
+        p = min(near, key=lambda p: abs(p.x - u.x) + abs(p.y - u.y), default=None)
+        out.append(u if u.ours or p is None else u._replace(vx=(u.x - p.x) / dt, vy=(u.y - p.y) / dt))
+    return out
 
 
 class UnitEyes:

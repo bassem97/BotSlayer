@@ -404,6 +404,32 @@ def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
     assert q is None, q  # nothing in hand hits air: no troop thrown under them
 
 
+def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
+    """The user, 2026-10-04: "you are missing too many fireballs, you don't measure that the troops are moving". Of
+    tonight's 71 spells on our half, the troops left standing were mostly behind where it fell (Spear Goblins and
+    Skeleton Dragons stop to shoot): every troop was led 1.5 tiles. Now each is led by how it moved in the last second,
+    over the spell's flight to it; one standing gets none."""
+    from bot.brain import ahead
+    from bot.units import with_velocity
+    before = [Unit("Goblins", 4, 17, False, False, False), Unit("Spear Goblins", 6, 18, False, False, False),
+              Unit("Knight", 4, 22, True, False, False)]
+    now = [Unit("Goblins", 4, 19, False, False, False), Unit("Spear Goblins", 6, 18, False, False, False),
+           Unit("Archers", 12, 20, False, False, False), Unit("Knight", 4, 21, True, False, False)]
+    got = with_velocity(now, [(9.0, before)], 10.0)
+    assert (got[0].vx, got[0].vy) == (0.0, 2.0), got[0]  # walked 2 tiles in a second
+    assert (got[1].vx, got[1].vy) == (0.0, 0.0), got[1]  # stood
+    assert got[2].vx is None and got[3].vx is None, got  # not seen then; ours: none
+    assert ahead(got[1], "Fireball") == (6, 18)  # standing: where it stands
+    x, y = ahead(got[0], "Fireball")
+    assert x == 4 and 21.5 < y < 24, y  # 2 tiles a second over the Fireball's ~1.4 s to it
+    assert ahead(got[0], "Arrows")[1] < y  # Arrows fly faster
+    x, y = ahead(Unit("Goblins", 4, 19, False, False, False), "Fireball")
+    assert abs(((x - 4) ** 2 + (y - 19) ** 2) ** 0.5 - 1.5) < 1e-9, (x, y)  # never measured: 1.5 tiles to the tower
+    far = with_velocity([Unit("Goblins", 4, 19, False, False, False)],
+                        [(9.0, [Unit("Goblins", 14, 19, False, False, False)])], 10.0)
+    assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
+
+
 def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     """The user, 2026-10-03: a Battle Ram and a Hog Rider took no Mini P.E.K.K.A. In that match the detector named
     the Hog Rider in 3 half-second looks and the Battle Ram in 1 (they are fast), and never among their cards at a

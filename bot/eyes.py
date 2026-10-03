@@ -9,7 +9,7 @@ import numpy as np
 import yaml
 
 from bot.brain import COLS, ROWS, Threat
-from bot.units import enrich
+from bot.units import TRACK, enrich, with_velocity
 from src.vision.elixir_detector import ElixirDetector
 from src.vision.tower_detector import TowerDetector
 from src.vision.ui_regions import ArenaCalibration, UIRegions, crop, match_hud_visible
@@ -271,6 +271,7 @@ class Eyes:
         self.towers = TowerDetector(self.arena, self.cfg["arena"], self.cfg["ui"])
         self.hp, self.our_hp, self.clock = TowerHP(), TowerHP(), MatchClock()
         self.their_level = None  # read off their king's badge until it reads as a known digit
+        self.looks = []  # [(t, units)] of the last TRACK s: how fast each enemy unit walks (units.with_velocity)
 
     def _their_level(self, f):
         if getattr(self, "their_level", None) is None:
@@ -322,6 +323,8 @@ class Eyes:
             labels = [label for label, _ in self.detector.classify(self.ui.get_card_regions(f))]
             if any(labels):  # chest openings have a magenta floor under the drop spot too, but no cards
                 units = self.units.units(f, self.arena) if self.units else []
+                units = with_velocity(units, self.looks, t)
+                self.looks = [(lt, us) for lt, us in self.looks if t - lt <= TRACK[1]] + [(t, units)]
                 time_left, overtime = self.clock.update(read_clock(f), t)
                 return State("battle", hand=labels[:4], next_card=labels[4],
                              elixir=self.elixir.estimate(self.ui.get_elixir_region(f)),

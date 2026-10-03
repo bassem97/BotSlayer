@@ -39,6 +39,11 @@ SPELL_HURTS = {"Arrows": frozenset({"Archers", "Bomber", "Firecracker"})}
 TROOPS = {"Archers": 2, "Rascal Girls": 2, "Goblins": 3, "Spear Goblins": 3, "Minions": 3, "Skeletons": 3, "Bats": 5,
           "Minion Horde": 6, "Goblin Gang": 6, "Skeleton Army": 15}
 LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on its way (aimed there: +10% caught)
+# A spell's flight from our king tower (KING): SPELL_SPEED tiles/s after SPELL_DELAY s from the look to the tap.
+# Fireball 600 and Arrows 1100 officially (RoyaleAPI); 600 measured here as ~7.5 tiles/s (a Fireball on their tower:
+# 3.2-3.6 s over 24.6 tiles, 2026-10-03). ponytail: the delay is a guess (the look, the brain, the tap); measure it.
+KING, SPELL_DELAY = (9.0, 29.5), 0.3
+SPELL_SPEED = {"Fireball": 7.5, "Arrows": 13.75}
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
 KILL_ROW = 21  # a defender meets a push no further out than this: inside our princess tower's reach
@@ -79,13 +84,16 @@ def legal(card_type, tile):
     return 0 <= x < COLS and 0 <= y < ROWS and (card_type == "Spell" or y >= OWN_FIRST_ROW)
 
 
-def ahead(x, y):
-    """Where an enemy troop at tile (x, y) will be when a spell lands: LEAD tiles on toward our princess tower of its
-    lane, never past it."""
-    tx, ty = OUR_TOWERS[int(x >= COLS / 2)]
-    d = math.hypot(tx - x, ty - y)
+def ahead(u, card):
+    """Where enemy unit `u` will be when `card` lands on it: led by its velocity (u.vx, u.vy: measured) over the
+    spell's flight to it, else LEAD tiles on toward our princess tower of its lane; never past that tower."""
+    tx, ty = OUR_TOWERS[int(u.x >= COLS / 2)]
+    if getattr(u, "vx", None) is not None:
+        fly = SPELL_DELAY + math.hypot(u.x + 0.5 - KING[0], u.y - KING[1]) / SPELL_SPEED.get(card, SPELL_SPEED["Fireball"])
+        return u.x + u.vx * fly, min(u.y + u.vy * fly, max(u.y, ty))
+    d = math.hypot(tx - u.x, ty - u.y)
     k = min(LEAD, d) / d if d else 0.0
-    return x + (tx - x) * k, y + (ty - y) * k
+    return u.x + (tx - u.x) * k, u.y + (ty - u.y) * k
 
 
 def placeable(x, y):
@@ -109,7 +117,7 @@ def spell_catch(card, tile, units, names=None):
     names = SPELL_KILLS[card] if names is None else names
     cx, cy = tile[0] + 0.5, tile[1] + 0.5
     return sum(math.hypot(cx - x, cy - y) <= SPELL_RADIUS[card]
-               for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in names))
+               for x, y in (ahead(u, card) for u in units if not u.ours and u.name in names))
 
 
 def spell_target(card, units, names=None):
@@ -117,7 +125,7 @@ def spell_target(card, units, names=None):
     (None, 0) if none."""
     names = SPELL_KILLS[card] if names is None else names
     spots = {(min(COLS - 1, max(0, int(x))), min(ROWS - 1, max(0, int(y))))
-             for x, y in (ahead(u.x, u.y) for u in units if not u.ours and u.name in names)}
+             for x, y in (ahead(u, card) for u in units if not u.ours and u.name in names)}
     return max(((tile, spell_catch(card, tile, units, names)) for tile in sorted(spots)), key=lambda tc: tc[1],
                default=(None, 0))
 
@@ -135,10 +143,10 @@ def spell_value(card, units):
     mine = [u for u in units if not u.ours and u.name in names and u.y >= OWN_FIRST_ROW - 3]
     costs, best = _costs(), (None, 0)
     for u in mine:
-        x, y = ahead(u.x, u.y)
+        x, y = ahead(u, card)
         tile = (min(COLS - 1, max(0, int(x))), min(ROWS - 1, max(0, int(y))))
-        under = [v.name for v in mine if math.hypot(tile[0] + 0.5 - ahead(v.x, v.y)[0],
-                                                     tile[1] + 0.5 - ahead(v.x, v.y)[1]) <= SPELL_RADIUS[card]]
+        under = [v.name for v in mine if math.hypot(tile[0] + 0.5 - ahead(v, card)[0],
+                                                     tile[1] + 0.5 - ahead(v, card)[1]) <= SPELL_RADIUS[card]]
         value = sum(costs.get(n, 0) * min(1.0, under.count(n) / max(1, TROOPS.get(n, 1) - 1)) for n in set(under))
         if value > best[1]:
             best = (tile, value)
@@ -170,7 +178,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v17"  # (v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v17"  # (v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
