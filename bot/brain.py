@@ -246,9 +246,11 @@ class RuleBrain:
             return None
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
+        self.why = "attack"
         if state.threats:  # under attack: defend, or keep the elixir for the next defence
             units = getattr(state, "units", None) or []
             named = getattr(state, "named", False) or bool(units)  # the detector looked (no units: none there)
+            self.why = "defence"
             return self._defend([Threat(*th) for th in state.threats], options, t, {base(c) for c in state.hand if c},
                                 spell_units(units, getattr(state, "our_cards", None), t) if named else None,
                                 rushers, spell_units(units, getattr(state, "our_cards", None), t),
@@ -364,6 +366,7 @@ class RuleBrain:
             play = None  # a threat reading gone wrong must never become an illegal tap
         if play:
             self.defended_at, self.answer = t, why
+            self.why = why
         return play
 
     def _barbarians(self, threats, slot, seen, towers, t):
@@ -515,6 +518,7 @@ class Finisher:
             if ready:
                 weakest = min(hp, key=hp.get)
                 self.cast[weakest] = t
+                self.why = "finish (tiebreak)"
                 return Play(spells[max(ready, key=self.TOWER_DAMAGE.get)], self.TOWERS[weakest])
         ours = [(u.x, u.y) for u in getattr(state, "units", None) or () if u.ours]
         for tower, left in sorted(hp.items(), key=lambda th: th[1]):
@@ -529,10 +533,13 @@ class Finisher:
             if ready:
                 spell = min(alone, key=lambda s: self.cards[s][0]) if alone else max(ready, key=self.TOWER_DAMAGE.get)
                 self.cast[tower] = t
+                self.why = "finish"
                 return Play(spells[spell], self.TOWERS[tower])
             if tower == "enemy_king" or not state.threats:
                 return None  # save the elixir for it
-        return self.brain.decide(state, t)
+        play = self.brain.decide(state, t)
+        self.why = getattr(self.brain, "why", None)  # why the play under it went: the play log says
+        return play
 
 
 CARD_LEVELS = Path(__file__).with_name("card_levels.json")  # every card's numbers at every level: recording.card_levels

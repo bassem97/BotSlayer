@@ -246,14 +246,19 @@ class Guarded:
             self.rules.answer = self.rules.saving = None
             play = self.rules.decide(state, t)
             if play and self.rules.answer in ("tank", "spell", "barbarians"):
+                self.why = self.rules.answer  # the play log says why each play went
                 return play
             if self.rules.saving is not None:  # waiting for the tank killer's elixir
                 return None
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
+            self.why = "net"  # _hold: "defender" when the rule brain's goes instead
             return self._hold(state, t, self._net(state, t))
-        play = self._counter(state, t) or self._net(state, t)
+        play = self._counter(state, t)
+        self.why = "counter" if play else "net"
+        play = play or self._net(state, t)
         if play is None and (state.elixir or 0) >= self.rules.OVERFLOW:  # waiting only wastes it now: the net's best
             play = self._net(state, t, force=True)  # card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
+            self.why = "net, at full elixir"
         return play
 
     def _counter(self, state, t):
@@ -313,6 +318,7 @@ class Guarded:
             return net
         if net:
             self.learned.overruled()
+        self.why = "defender"
         return play
 
     def _net(self, state, t, force=False):

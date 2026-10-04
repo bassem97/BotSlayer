@@ -227,14 +227,16 @@ class Loop:
                     self.say(f"would play slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
                 else:
                     self.hands.play(play)
-                    self.say(f"played slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}")
+                    why = getattr(self.brain, "why", None)
+                    self.say(f"played slot {play.slot + 1} ({state.hand[play.slot]}) at tile {play.tile}"
+                             + (f" ({why})" if why else ""))
                     if self.recorder:
                         self.recorder.note(t=round(now - self.battle_start, 2), slot=play.slot,
                                            card=state.hand[play.slot], tile=list(play.tile), elixir=state.elixir,
                                            theirs=state.their_elixir, hp=getattr(state, "tower_hp", {}),
                                            left=None if (left := getattr(state, "time_left", None)) is None
                                            else round(left, 1), ot=getattr(state, "overtime", False),
-                                           their=sorted(state.their_cards))
+                                           their=sorted(state.their_cards), why=why)
         else:
             if self.in_battle and now - self.last_battle >= BATTLE_GAP:
                 self.in_battle = False

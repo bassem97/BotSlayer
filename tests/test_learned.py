@@ -280,6 +280,19 @@ def test_guarded_keeps_the_rule_brains_answer_to_barbarians():
     assert hand[p.slot] == "Minions", p  # not the net's Knight at (9, 24)
 
 
+def test_each_play_says_why():
+    """The user, 2026-10-04: the play log says why each card went, to see which rule played it."""
+    from bot.brain import Finisher
+    hand = ["Knight", "Minions", "Giant", "Arrows"]
+    barbs = State("battle", hand=hand, elixir=4.0, threats=[(3, 19, 4, False, False)],
+                  units=[Unit("Barbarians", 3 + i % 2, 19 + i // 2, False, False, False) for i in range(4)])
+    brain = Finisher(Guarded(RuleBrain(CARDS), NetPlays()), CARDS)
+    assert brain.decide(barbs, 1.0) and brain.why == "barbarians", brain.why
+    assert brain.decide(State("battle", hand=hand, elixir=6.0), 10.0) and brain.why == "net", brain.why
+    hp = State("battle", hand=hand, elixir=6.0, tower_hp={"enemy_left": 30})
+    assert brain.decide(hp, 20.0) and brain.why == "finish", brain.why
+
+
 def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
