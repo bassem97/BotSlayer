@@ -44,6 +44,13 @@ LEAD = 1.5  # tiles an enemy troop walks toward our tower while a spell is on it
 # on their tower, 24.6 tiles: 3.2-3.6 s, as this says) and 24 Arrows (1.44 + 0.075 d): about 2.3 s on our half.
 KING = (9.0, 29.5)
 SPELL_FLIGHT = {"Fireball": (1.18, 0.088), "Arrows": (1.44, 0.075)}
+# The lead from how a troop was seen to move (units.with_velocity, whole tiles a second apart): moving or not, and then
+# its card's official speed (RoyaleAPI: 60 = 1 tile/s; the rest 1). On 223 tracked troops, 2.2 s on: the measured
+# velocity itself misses by a median 3.0 tiles, this by 1.6 (65% within a Fireball's 2.5; the old 1.5 tiles: 48%).
+MOVING = 0.5  # tiles/s
+SPEED = {"Goblins": 2.0, "Spear Goblins": 2.0, "Goblin Gang": 2.0, "Bats": 2.0, "Fire Spirit": 2.0, "Ice Spirit": 2.0,
+         "Electro Spirit": 2.0, "Heal Spirit": 2.0, "Dart Goblin": 2.0, "Hog Rider": 2.0, "Skeletons": 1.5,
+         "Skeleton Army": 1.5, "Minions": 1.5, "Minion Horde": 1.5, "Skeleton Dragons": 1.5, "Firecracker": 1.5, "Giant": 0.75}
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
 KILL_ROW = 21  # a defender meets a push no further out than this: inside our princess tower's reach
@@ -85,15 +92,17 @@ def legal(card_type, tile):
 
 
 def ahead(u, card):
-    """Where enemy unit `u` will be when `card` lands on it: led by its velocity (u.vx, u.vy: measured) over the
-    spell's flight to it, else LEAD tiles on toward our princess tower of its lane; never past that tower."""
+    """Where enemy unit `u` will be when `card` lands on it. Measured moving (u.vx, u.vy: MOVING tiles/s or more): its
+    card's official SPEED over the spell's flight to it, toward our princess tower of its lane; measured standing: where
+    it stands; never measured: LEAD tiles on. Never past that tower."""
     tx, ty = OUR_TOWERS[int(u.x >= COLS / 2)]
+    lead = LEAD
     if getattr(u, "vx", None) is not None:
         a, b = SPELL_FLIGHT.get(card, SPELL_FLIGHT["Fireball"])
         fly = a + b * math.hypot(u.x + 0.5 - KING[0], u.y - KING[1])
-        return u.x + u.vx * fly, min(u.y + u.vy * fly, max(u.y, ty))
+        lead = SPEED.get(u.name, 1.0) * fly if math.hypot(u.vx, u.vy) >= MOVING else 0.0
     d = math.hypot(tx - u.x, ty - u.y)
-    k = min(LEAD, d) / d if d else 0.0
+    k = min(lead, d) / d if d else 0.0
     return u.x + (tx - u.x) * k, u.y + (ty - u.y) * k
 
 

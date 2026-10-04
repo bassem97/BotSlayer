@@ -408,7 +408,9 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     """The user, 2026-10-04: "you are missing too many fireballs, you don't measure that the troops are moving". Of
     tonight's 71 spells on our half, the troops left standing were mostly behind where it fell (Spear Goblins and
     Skeleton Dragons stop to shoot): every troop was led 1.5 tiles. Now each is led by how it moved in the last second,
-    over the spell's flight to it; one standing gets none."""
+    over the spell's flight to it; one standing gets none. Measured on 223 tracked troops 2.2 s on (2026-10-04): their
+    velocity over 2 s misses by a median 3.0 tiles (whole tiles, a second apart); moving or not from it, then the
+    card's official speed toward our tower: 1.6 (65% within a Fireball's 2.5, the old 1.5 tiles on 48%)."""
     from bot.brain import ahead
     from bot.units import with_velocity
     before = [Unit("Goblins", 4, 17, False, False, False), Unit("Spear Goblins", 6, 18, False, False, False),
@@ -420,9 +422,11 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert (got[1].vx, got[1].vy) == (0.0, 0.0), got[1]  # stood
     assert got[2].vx is None and got[3].vx is None, got  # not seen then; ours: none
     assert ahead(got[1], "Fireball") == (6, 18)  # standing: where it stands
-    x, y = ahead(got[0], "Fireball")
-    assert x == 4 and 23 < y < 24, y  # 2 tiles a second over the Fireball's ~2.2 s to it (measured)
-    assert ahead(got[0]._replace(vy=9.0), "Fireball")[1] == 25.5  # never past our tower
+    x, y = ahead(got[0], "Fireball")  # moving: its official speed (Goblins 2 tiles/s) over the flight, to our tower
+    fly = 1.18 + 0.088 * ((4.5 - 9) ** 2 + (19 - 29.5) ** 2) ** 0.5
+    assert abs(((x - 4) ** 2 + (y - 19) ** 2) ** 0.5 - 2 * fly) < 1e-9 and x < 4 and y > 23, (x, y)
+    slow = ahead(got[0]._replace(name="Archers", vy=0.3, vx=0.6), "Fireball")  # 1 tile/s however it was measured
+    assert abs(((slow[0] - 4) ** 2 + (slow[1] - 19) ** 2) ** 0.5 - fly) < 1e-9, slow
     x, y = ahead(Unit("Goblins", 4, 19, False, False, False), "Fireball")
     assert abs(((x - 4) ** 2 + (y - 19) ** 2) ** 0.5 - 1.5) < 1e-9, (x, y)  # never measured: 1.5 tiles to the tower
     far = with_velocity([Unit("Goblins", 4, 19, False, False, False)],
