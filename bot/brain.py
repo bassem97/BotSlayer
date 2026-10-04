@@ -50,7 +50,8 @@ SPELL_FLIGHT = {"Fireball": (1.18, 0.088), "Arrows": (1.44, 0.075)}
 MOVING = 0.5  # tiles/s
 SPEED = {"Goblins": 2.0, "Spear Goblins": 2.0, "Goblin Gang": 2.0, "Bats": 2.0, "Fire Spirit": 2.0, "Ice Spirit": 2.0,
          "Electro Spirit": 2.0, "Heal Spirit": 2.0, "Dart Goblin": 2.0, "Hog Rider": 2.0, "Skeletons": 1.5,
-         "Skeleton Army": 1.5, "Minions": 1.5, "Minion Horde": 1.5, "Skeleton Dragons": 1.5, "Firecracker": 1.5, "Giant": 0.75}
+         "Skeleton Army": 1.5, "Minions": 1.5, "Minion Horde": 1.5, "Skeleton Dragons": 1.5, "Firecracker": 1.5,
+         "Giant": 0.75}
 OUR_TOWERS = ((3.5, 25.5), (14.5, 25.5))  # left, right princess towers (tile centres)
 OURS_ALIVE = 20.0  # s a troop of ours may still be about after we played it
 KILL_ROW = 21  # a defender meets a push no further out than this: inside our princess tower's reach
