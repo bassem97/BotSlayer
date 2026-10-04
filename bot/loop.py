@@ -29,7 +29,8 @@ from pathlib import Path
 
 import cv2
 
-from bot.brain import BRAINS, Finisher, load_cards
+from bot.brain import BRAINS, Finisher, load_cards, set_our_levels
+from bot.deck import BATTLE_TAB, CARDS_TAB, read_levels
 from bot.elixir import OpponentElixir, TheirDeploys
 from bot.units import SIDES_MIN_CONF, UnitEyes
 from bot.eyes import Eyes, State, load_templates
@@ -44,6 +45,7 @@ PERIOD = 0.1  # s between frames
 COOLDOWN = 1.0  # s after a play before the next: the hand is still animating
 BATTLE_GAP = 3.0  # s without the card panel before a battle is over (it flickers when every card is greyed)
 STEADY = 1.5  # s a button stays on screen before it is tapped (animations still running)
+DECK_WAIT = 2.0  # s on the Cards tab before its frame is read (the tab slides in)
 MENU_SETTLE = 10.0  # s the menu stays before Battle is tapped or the run ends: Trophy Road opens over it ~7 s in
 UNKNOWN_AFTER = 15.0  # s on an unrecognised screen before asking for help
 MATCHMAKING = 60.0  # s instead, right after Battle: the VS screen stays up while it searches for an opponent
@@ -159,7 +161,7 @@ class Overlay:
 class Loop:
     def __init__(self, screen, eyes, brain, hands, matches=1, watch=False, recorder=None, stop=lambda: False,
                  clock=time.monotonic, say=print, show=None, unknown_dir=OUT / "unknown", sleep=time.sleep,
-                 results=None, deck="giant", stop_file=None, friendly=False):
+                 results=None, deck="giant", stop_file=None, friendly=False, read_deck=None):
         self.screen, self.eyes, self.brain, self.hands = screen, eyes, brain, hands
         self.matches_left, self.watch, self.recorder = matches, watch, recorder
         self.stop, self.clock, self.say, self.show, self.sleep = stop, clock, say, show, sleep
@@ -176,6 +178,9 @@ class Loop:
         self.friendly = friendly  # a friendly against the user: never Battle, never a tap on their invite screens
         self.their_level = None  # the opponent's level the spells' kill lists were last set for
         self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
+        # Our deck's levels (bot.deck): read_deck(frame) -> {card: level}, looked at once from the menu, before its
+        # first Battle; deck_at: when the Cards tab was opened (the frame DECK_WAIT s on is read).
+        self.read_deck, self.deck_read, self.deck_at = read_deck, False, None
 
     def step(self):
         """Handle one frame. False = stop."""
@@ -183,6 +188,10 @@ class Loop:
             self.say("stopped (F12)")
             return False
         frame, now = self.screen.grab(), self.clock()
+        if self.deck_at is not None:  # on the Cards tab, opened from the menu
+            if now - self.deck_at >= DECK_WAIT:
+                self._look_at_deck(frame, now)
+            return True
         state = self.eyes.read(frame, now) if frame is not None else State("other")
         play = None
         self.progress = self.progress or now
@@ -251,7 +260,11 @@ class Loop:
                             return False
                         if self.result_due:  # tapping past the result screen without a "WINNER!"
                             self._result("unknown", frame)
-                        if not (self.friendly and state.screen == "menu"):  # they invite: wait for their battle
+                        if (state.screen == "menu" and self.read_deck and not self.deck_read and not self.watch
+                                and not self.friendly):  # our levels first: the user upgrades between runs
+                            self.hands.press(CARDS_TAB)
+                            self.deck_at = now
+                        elif not (self.friendly and state.screen == "menu"):  # they invite: wait for their battle
                             self._press(state, now)
                     elif now - self.progress >= STUCK and not self.stuck_warned:
                         self.stuck_warned = True
@@ -282,6 +295,18 @@ class Loop:
         else:
             self.hands.press(button)
             self.say(f"pressed {name}")
+
+    def _look_at_deck(self, frame, now):
+        """The Cards tab's frame -> our levels to the brain (bot.brain.set_our_levels); back to Battle either way."""
+        levels = self.read_deck(frame) if frame is not None else {}
+        self.hands.press(BATTLE_TAB)
+        self.deck_at, self.deck_read = None, True
+        self.button, self.button_since = None, now  # the menu settles again before Battle
+        if levels:
+            set_our_levels(levels)
+            self.say("our levels: " + ", ".join(f"{c} {n}" for c, n in sorted(levels.items())))
+        else:
+            self.say("our deck not read: levels kept")
 
     def _result(self, result, frame):
         """Adds the match to the results file, saves its result screen, says the win rate."""
@@ -401,7 +426,8 @@ def main():
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
-         friendly=args.friendly).run()  # friendlies apart: a person, not the server's players
+         friendly=args.friendly,  # friendlies apart: a person, not the server's players
+         read_deck=lambda frame: read_levels(frame, eyes.detector.classify)).run()
 
 
 if __name__ == "__main__":

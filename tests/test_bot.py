@@ -1107,6 +1107,56 @@ def test_friendly_mode_never_taps_battle_nor_unknown_screens_and_plays_what_star
     assert presses == [OK.button], presses  # 30 s on the invite screens: no taps
 
 
+def test_our_levels_are_read_off_the_battle_deck():
+    """The user, 2026-10-04: "take a look at the deck every time we land on the main screen". The Cards tab's Battle
+    Deck (tests/deck_tab.jpg, the live window's 831 x 1478) names each card's level under its art."""
+    from bot.deck import read_levels
+    names = ["Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"]
+    seen = []
+
+    def classify(crops):
+        seen.append(len(crops))
+        return [(n, 1.0) for n in names]
+    levels = read_levels(cv2.imread("tests/deck_tab.jpg"), classify)
+    assert seen == [8], seen  # the 8 cards' art
+    assert levels == {"Knight": 6, "Archers": 8, "Minions": 9, "Arrows": 7, "Fireball": 6, "Giant": 7,
+                      "Mini P.E.K.K.A": 6, "Musketeer": 5}, levels
+    assert read_levels(synth_frame(), classify) == {}  # no deck there: nothing read
+
+
+def test_our_levels_set_the_finishers_damage_and_what_our_spells_kill():
+    from bot import brain
+    before = dict(brain.Finisher.TOWER_DAMAGE), dict(brain.OUR_LEVELS), {k: v for k, v in brain.SPELL_KILLS.items()}
+    try:
+        brain.set_their_level(8)
+        assert "Archers" not in brain.SPELL_KILLS["Arrows"]  # level-3 Arrows against level 8
+        brain.set_our_levels({"Fireball": 6, "Arrows": 7, "Knight": 6})
+        assert brain.Finisher.TOWER_DAMAGE == {"Fireball": 100, "Arrows": 64}, brain.Finisher.TOWER_DAMAGE
+        assert "Archers" in brain.SPELL_KILLS["Arrows"]  # level-7 Arrows: their level kept, the lists redone
+    finally:
+        brain.Finisher.TOWER_DAMAGE, brain.SPELL_KILLS = before[0], before[2]
+        brain.OUR_LEVELS.clear(), brain.OUR_LEVELS.update(before[1]), brain.THEIR_LEVEL.clear()
+
+
+def test_the_loop_looks_at_the_deck_from_the_menu_before_its_battle():
+    from bot import brain
+    from bot.deck import BATTLE_TAB, CARDS_TAB
+    before = dict(brain.Finisher.TOWER_DAMAGE), dict(brain.OUR_LEVELS)
+    try:
+        steps = [MENU] * 12 + [UNKNOWN] * 3 + [MENU] * 14  # 1 s apart: the menu settles 10 s
+        hands, said, _ = drive(steps, dt=1.0, matches=1, read_deck=lambda frame: {"Fireball": 6})
+        presses = [c[1] for c in hands.calls if c[0] == "press"]
+        assert presses[:3] == [CARDS_TAB, BATTLE_TAB, MENU.button], presses  # the deck once, then Battle
+        assert brain.Finisher.TOWER_DAMAGE["Fireball"] == 100 and any("Fireball 6" in m for m in said), said
+        hands, said, _ = drive(steps, dt=1.0, matches=1, read_deck=lambda frame: {})
+        assert [c[1] for c in hands.calls][:3] == [CARDS_TAB, BATTLE_TAB, MENU.button]  # unread: levels kept
+        hands, _, _ = drive(steps, dt=1.0, matches=1, read_deck=lambda frame: {"Fireball": 6}, watch=True)
+        assert hands.calls == [], hands.calls  # watch mode taps nothing
+    finally:
+        brain.Finisher.TOWER_DAMAGE = before[0]
+        brain.OUR_LEVELS.clear(), brain.OUR_LEVELS.update(before[1])
+
+
 def test_between_matches_taps_known_buttons_and_stops_at_the_menu():
     hands, said, running = drive([MENU] * 110 + [FIGHT] * 400 + [OK] * 50 + [MENU] * 110, matches=1)
     presses = [c[1] for c in hands.calls if c[0] == "press"]

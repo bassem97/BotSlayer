@@ -528,15 +528,28 @@ def kills_at(spell, level):
     return kills(spell, level, level)
 
 
-OUR_SPELL_LEVEL = 3  # our Fireball and Arrows on the server (75 and 3 x 14 on a crown tower, as measured)
+# Our spells' levels on the server: read off our deck (bot.deck, bot.loop at the menu: set_our_levels) once it is; till
+# then level 3, as measured (Fireball 75 and Arrows 3 x 14 on a crown tower, 2026-10-03).
+OUR_LEVELS = {"Fireball": 3, "Arrows": 3}
 MEASURED_KILLS = {spell: frozenset(names) for spell, names in SPELL_KILLS.items()}  # the hand-made lists
+THEIR_LEVEL = {}  # "level": theirs, once read (set_their_level): our levels' kill lists are redone against it
 
 
 def set_their_level(level):
-    """What our level-3 spells kill against an opponent at `level` (their king's badge: bot.eyes.read_level), from
-    the card table; a name the table lacks (the detector's "Rascal Girls") keeps its measured entry."""
+    """What our spells (at OUR_LEVELS) kill against an opponent at `level` (their king's badge: bot.eyes.read_level),
+    from the card table; a name the table lacks (the detector's "Rascal Girls") keeps its measured entry."""
+    THEIR_LEVEL["level"] = level
     for spell, measured in MEASURED_KILLS.items():
-        SPELL_KILLS[spell] = kills(spell, OUR_SPELL_LEVEL, level) | {n for n in measured if not card_level(n, level)}
+        SPELL_KILLS[spell] = kills(spell, OUR_LEVELS[spell], level) | {n for n in measured if not card_level(n, level)}
+
+
+def set_our_levels(levels):
+    """Our cards' levels ({card: level}, off our deck): our spells' among them set the Finisher's tower damage and,
+    against their level once read, what they kill."""
+    OUR_LEVELS.update({s: levels[s] for s in OUR_LEVELS if s in levels})
+    Finisher.TOWER_DAMAGE = {s: card_level(s, OUR_LEVELS[s])["tower_damage"] for s in Finisher.TOWER_DAMAGE}
+    if "level" in THEIR_LEVEL:
+        set_their_level(THEIR_LEVEL["level"])
 
 
 def friendly_levels():
