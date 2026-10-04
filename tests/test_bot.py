@@ -434,6 +434,33 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
 
 
+def test_rule_brain_answers_barbarians_the_users_way():
+    """The user, 2026-10-04 (Barbarians did the most damage to our towers in 86 losses): a Fireball on them; Minions
+    when nothing with them hits air, else a Knight first to cover the Minions; a Mini P.E.K.K.A not on top of them
+    ("they will destroy him instantly") but a few tiles on, where they walk into it; or Archers behind the tower."""
+    barbs = [Unit("Barbarians", 3 + i % 2, 19 + i // 2, False, False, False) for i in range(4)]
+
+    def push(hand, units=barbs, elixir=4.0):
+        s = battle(hand, elixir, [(3, 19, 4, False)])
+        s.units = list(units)
+        return s
+    p = RuleBrain(CARDS).decide(push(["Knight", "Fireball", "Minions", "Archers"]), 0.0)
+    assert p.slot == 1 and abs(p.tile[0] - 3.5) <= 2 and 19 <= p.tile[1] <= 23, p  # Fireball, on them
+    p = RuleBrain(CARDS).decide(push(["Knight", "Minions", "Mini P.E.K.K.A", "Giant"]), 0.0)
+    assert p.slot == 1, p  # Minions: nothing there hits air
+    covered = barbs + [Unit("Archers", 4, 18, False, False, False)]
+    rules, hand = RuleBrain(CARDS), ["Knight", "Minions", "Mini P.E.K.K.A", "Giant"]
+    p = rules.decide(push(hand, covered), 0.0)
+    assert p.slot == 0 and p.tile[1] >= 21, p  # Archers with them: the Knight first, in front
+    p = rules.decide(push(hand, covered), 5.0)
+    assert p and p.slot == 1, p  # then the Minions, behind the Knight
+    p = RuleBrain(CARDS).decide(push(["Mini P.E.K.K.A", "Giant", "Arrows", None], covered), 0.0)
+    assert p.slot == 0 and p.tile[1] >= 19 + 4, p  # never on top of them: a few tiles on
+    at_tower = [u._replace(y=24) for u in covered]
+    p = RuleBrain(CARDS).decide(push(["Mini P.E.K.K.A", "Archers", "Giant", None], at_tower), 0.0)
+    assert p.slot == 1 and p.tile == (3, 27), p  # at the tower already: Archers behind it, not the Mini P.E.K.K.A
+
+
 def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     """The user, 2026-10-03: a Battle Ram and a Hog Rider took no Mini P.E.K.K.A. In that match the detector named
     the Hog Rider in 3 half-second looks and the Battle Ram in 1 (they are fast), and never among their cards at a

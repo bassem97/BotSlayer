@@ -272,6 +272,14 @@ def test_guarded_hides_spells_when_the_detector_saw_nothing_they_kill_or_troops_
     p = Guarded(RuleBrain(CARDS), net).decide(minions, 21.0)
     assert hand[p.slot] == "Arrows" and p.tile[0] >= 13, p  # ours 21 s ago, gone by now: theirs, the spell on them
 
+def test_guarded_keeps_the_rule_brains_answer_to_barbarians():
+    hand = ["Knight", "Minions", "Giant", "Arrows"]
+    s = State("battle", hand=hand, elixir=4.0, threats=[(3, 19, 4, False, False)],
+              units=[Unit("Barbarians", 3 + i % 2, 19 + i // 2, False, False, False) for i in range(4)])
+    p = Guarded(RuleBrain(CARDS), NetPlays()).decide(s, 1.0)
+    assert hand[p.slot] == "Minions", p  # not the net's Knight at (9, 24)
+
+
 def test_guarded_answers_a_tank_with_the_tank_killer_and_a_swarm_with_the_spell():
     hand = ["Knight", "Mini P.E.K.K.A", "Arrows", "Minions"]
     tank = State("battle", hand=hand, elixir=6.0, threats=[(14, 20, 1, True, False)])
@@ -548,8 +556,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v17-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v17-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v18-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v18-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

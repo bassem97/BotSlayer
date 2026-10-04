@@ -189,7 +189,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v17"  # (v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v18"  # (v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers behind the tower, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -217,6 +217,8 @@ class RuleBrain:
     # The user, 2026-10-04: a Giant gets it at the bridge (right at it) when its elixir was there as the Giant came;
     # saved up for after, on the Hog Rider's spot one tile toward the middle.
     TANK_SPOTS = (3, 14)
+    BARBS, COVER, BARB_GAP = 2, 8.0, 4  # Barbarians seen in a push for the user's answers; s a Knight covers Minions;
+    # rows a Mini P.E.K.K.A goes on from them
     # Rows in front of a tank's read tile (its badge, drawn over its head) the tank killer goes: in its face, toward our
     # tower, never behind it (the user, 2026-10-04: it went right at it, a row on, and met the support behind it).
     FACE = 2
@@ -233,6 +235,7 @@ class RuleBrain:
         self.tank_seen = {}  # lane (0 left, 1 right) -> last time a tank was seen there
         self.rush_seen = {}  # lane -> last time one of TANK_KILLER_FOR was seen there
         self.tank_ready = {}  # lane -> the tank killer affordable when that lane's tank was first seen
+        self.covered = {}  # lane -> when a Knight went in front of Barbarians there, to cover our Minions
         self.saving = None  # the last time it waited for the tank killer's elixir
         self.answer = None  # why its last defence was played: "tank", "spell" or "defender"
 
@@ -342,7 +345,9 @@ class RuleBrain:
         rush = [th for th in threats if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in rushers)]
         target = max(tanks or rush or threats, key=lambda th: th.y)
         play = why = None
-        if not tanks and rush and self.TANK_KILLER in slot and target.y <= self.RUSH_SPOT_ROW:
+        if not tanks and (barbs := self._barbarians(threats, slot, seen, towers or {}, t)):
+            play, why = barbs, "barbarians"
+        elif not tanks and rush and self.TANK_KILLER in slot and target.y <= self.RUSH_SPOT_ROW:
             play, why = Play(slot[self.TANK_KILLER], (self.RUSH_SPOTS[lane(target.x)], self.RUSH_SPOT_ROW)), "tank"
         elif (tanks and self.TANK_KILLER in slot and not self.tank_ready.get(lane(target.x), True)
               and target.y <= self.RUSH_SPOT_ROW):
@@ -359,6 +364,34 @@ class RuleBrain:
         if play:
             self.defended_at, self.answer = t, why
         return play
+
+    def _barbarians(self, threats, slot, seen, towers, t):
+        """The user's answers to Barbarians (2026-10-04; they did the most damage to our towers in 86 losses), for the
+        first push with BARBS of them seen: a Fireball on them (CRIPPLE_NEEDS seen: worth its elixir); Minions when
+        nothing with them hits air (NO_AIR), or once a Knight of ours went in front of them in that lane in the last
+        COVER s (it covers the Minions), else that Knight; a Mini P.E.K.K.A never on top of them ("they will destroy
+        him instantly") but BARB_GAP rows on, short of the tower; Archers behind the lane's tower -> Play, or None."""
+        for th in threats:
+            near = [u for u in seen if not u.ours and abs(u.x - th.x) <= 3 and abs(u.y - th.y) <= 3]
+            barbs = [u for u in near if u.name == "Barbarians"]
+            if len(barbs) < self.BARBS:
+                continue
+            lane = int(th.x >= COLS / 2)
+            x, y = min(max(round(sum(u.x for u in barbs) / len(barbs)), 0), COLS - 1), max(u.y for u in barbs)
+            tile = spell_target("Fireball", barbs, {"Barbarians"})[0] if len(barbs) >= CRIPPLE_NEEDS else None
+            if "Fireball" in slot and tile:
+                return Play(slot["Fireball"], tile)
+            covered = 0 <= t - self.covered.get(lane, float("-inf")) <= self.COVER
+            if "Minions" in slot and (covered or all(u.name in NO_AIR for u in near)):
+                return Play(slot["Minions"], placeable(x, max(OWN_FIRST_ROW, KILL_ROW, y + 2)))  # in our tower's reach
+            if "Knight" in slot and "Minions" in self.cards:
+                self.covered[lane] = t
+                return Play(slot["Knight"], placeable(x, max(OWN_FIRST_ROW, KILL_ROW, y + 2)))
+            if self.TANK_KILLER in slot and y + self.BARB_GAP <= OUR_TOWERS[lane][1] - 1.5:  # the tower's front row
+                return Play(slot[self.TANK_KILLER], placeable(x, max(KILL_ROW, y + self.BARB_GAP)))
+            if "Archers" in slot and towers.get(("friendly_left", "friendly_right")[lane]) != "destroyed":
+                return Play(slot["Archers"], placeable(self.LANES[lane], BEHIND_ROW))
+        return None
 
     def defender(self, threat, slot, units=(), towers=None):
         """The first of DEFENDERS in `slot` ({card: slot}) for `threat` -> Play, or None. For an air group one that
