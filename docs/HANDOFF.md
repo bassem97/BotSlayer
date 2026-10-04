@@ -279,6 +279,24 @@ crossed unanswered. 20 matches: 7-13, 0 findings; Arrows 1.2 a match against v13
 trophies rose ~1,100 to 1,300 over the day, v14 played last against stronger players. To compare two versions
 fairly, alternate them match by match.
 
+**2026-10-04 night: v17 (branch `hog-spot`, not merged; the user decides), alternated with v15 (main): 28-22 against
+23-27 over the night's first 100 alternating matches.** v15 = v14 + the Mini P.E.K.K.A on a Hog Rider or Battle Ram
+seen once. v16 (branch `enemy-level`) reads their king's level badge (`bot.eyes.read_level`, digits 2 and 4-8) and
+sets our level-3 spells' kill lists from `bot/card_levels.json` at that level; 5-5 in its only 10. v17 = v16 + the
+user's three: the Mini P.E.K.K.A on their spot for a Hog Rider ((2, 21) / (15, 21), from a screenshot); for a Giant,
+at the bridge when its elixir was there as the Giant came, else that spot a tile toward the middle ((3, 21) /
+(14, 21)), and always in the tank's face (2 rows on from its badge, never behind it); spells led where the troops
+will be. **The spell lead, measured** (`out/spell_land.py`, `out/spell_aim.py`, `out/lead_eval.py`): a spell lands
+1.18 s + 0.088 s a tile from our king tower after the look it was decided on (Fireball, 102 seen by the detector;
+Arrows 1.44 + 0.075, 24), about 2.3 s on our half; the card leaves our hand 0.2 s after the look (`out/tap_lag.py`),
+the rest is the game. Leading a troop by its measured velocity missed by a median 3.0 tiles (whole tiles a second
+apart, times 2.3 s); moving or not from it, then its card's official speed toward our tower: 1.6 tiles, 65% within
+a Fireball's radius against the old flat 1.5 tiles' 48% (223 tracked troops; `bot.brain.ahead`, SPEED, MOVING).
+**What loses** (`out/tower_damage.py`, 86 losses of 10-03): Barbarians did the most damage to our towers (35,600 in
+48 matches), then Knight (11,000); by their level (read off recordings): level 6 19-10, level 7 101-101, level 8
+6-16. Our elixir when a push crosses is the same in wins and losses (median 4.1; under 3 in 24% of both, ~2,000
+pushes): a reserve rule would not help.
+
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
 `loss_report.py`/`loss_deep.py` in the session's scratchpad; `runs/review/loss_study_1001.jsonl`,
