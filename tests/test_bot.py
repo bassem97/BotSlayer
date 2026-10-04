@@ -457,8 +457,15 @@ def test_rule_brain_answers_barbarians_the_users_way():
     p = RuleBrain(CARDS).decide(push(["Mini P.E.K.K.A", "Giant", "Arrows", None], covered), 0.0)
     assert p.slot == 0 and p.tile[1] >= 19 + 4, p  # never on top of them: a few tiles on
     at_tower = [u._replace(y=24) for u in covered]
-    p = RuleBrain(CARDS).decide(push(["Mini P.E.K.K.A", "Archers", "Giant", None], at_tower), 0.0)
-    assert p.slot == 1 and p.tile == (3, 27), p  # at the tower already: Archers behind it, not the Mini P.E.K.K.A
+    s = battle(["Mini P.E.K.K.A", "Archers", "Giant", None], 4.0, [(3, 24, 4, False)])
+    s.units = at_tower
+    p = RuleBrain(CARDS).decide(s, 0.0)
+    assert p.slot == 1 and p.tile == (8, 24), p  # at the tower already: Archers in the middle, not the Mini P.E.K.K.A
+    # (the user: never behind the tower; in the middle the Barbarians turn to them under both princess towers)
+    right = [u._replace(x=u.x + 11) for u in at_tower]
+    s = battle(["Mini P.E.K.K.A", "Archers", "Giant", None], 4.0, [(14, 24, 4, False)])
+    s.units = right
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(1, (9, 24))  # the right lane's: the middle from its side
 
 
 def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
