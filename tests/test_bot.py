@@ -434,6 +434,19 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
 
 
+def test_no_fireball_on_cheap_troops():
+    """The user, 2026-10-05: a Fireball (4) on Skeletons and an Electro Spirit (1 + 1). Counting troops, three of
+    them were worth it; the cards it kills must be worth the spell, a single elixir short at most."""
+    from bot.brain import spell_worth
+    cheap = [Unit("Skeletons", 3, 19, False, False, False), Unit("Skeletons", 4, 19, False, False, False),
+             Unit("Electro Spirit", 3, 20, False, False, False)]
+    assert spell_worth("Fireball", cheap)[0] is None
+    archers = [Unit("Archers", 3, 19, False, False, False), Unit("Archers", 4, 19, False, False, False)]
+    assert spell_worth("Fireball", archers)[0] is not None  # Archers (3): one short, still worth it
+    goblins = [Unit("Goblins", 3 + i % 2, 19, False, False, False) for i in range(3)]
+    assert spell_worth("Arrows", goblins)[0] is not None  # Arrows (3) on Goblins (2), as before
+
+
 def test_rule_brain_answers_barbarians_the_users_way():
     """The user, 2026-10-04 (Barbarians did the most damage to our towers in 86 losses): a Fireball on them; Minions
     when nothing with them hits air, else a Knight first to cover the Minions; a Mini P.E.K.K.A not on top of them

@@ -164,6 +164,19 @@ def spell_value(card, units):
     return best
 
 
+KILL_SLACK = 1  # elixir the cards a spell kills may cost under it (the user, 2026-10-05: a Fireball on Skeletons and
+# an Electro Spirit, three troops but 2 elixir)
+
+
+def cards_value(card, tile, units):
+    """The elixir of the cards `card` kills under it on `tile` (each at its cost times the share of its TROOPS seen,
+    all but one being all, where its troops will be)."""
+    costs = _costs()
+    under = [u.name for u in units if not u.ours and u.name in SPELL_KILLS[card]
+             and math.hypot(tile[0] + 0.5 - ahead(u, card)[0], tile[1] + 0.5 - ahead(u, card)[1]) <= SPELL_RADIUS[card]]
+    return sum(costs.get(n, 0) * min(1.0, under.count(n) / max(1, TROOPS.get(n, 1) - 1)) for n in set(under))
+
+
 def spell_worth(card, units):
     """-> (tile, names): where `card` is worth its elixir most, on SPELL_NEEDS troops it kills or on CRIPPLE_NEEDS it
     leaves all but dead (SPELL_CRIPPLES; on our half and the river only: a defence), each against its own need, and
@@ -171,7 +184,7 @@ def spell_worth(card, units):
     Barbarians at our tower)."""
     best = (0.0, None, None)
     kill_tile, killed = spell_target(card, units)
-    if killed >= SPELL_NEEDS[card]:
+    if killed >= SPELL_NEEDS[card] and cards_value(card, kill_tile, units) >= _costs()[card] - KILL_SLACK:
         best = (killed / SPELL_NEEDS[card], kill_tile, SPELL_KILLS[card])
     if card in SPELL_CRIPPLES:
         names = SPELL_CRIPPLES[card]
@@ -189,7 +202,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v20"  # (v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v21"  # (v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,

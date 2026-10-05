@@ -254,7 +254,8 @@ def test_guarded_hides_a_spell_with_nothing_to_kill_from_the_net_and_aims_the_on
     assert Guarded(RuleBrain(CARDS), net).decide(knight, 1.0) == Play(0, (9, 24))  # no Arrows on a Knight
     assert "Arrows" not in net.hands[-1]
     skeletons = State("battle", hand=hand, elixir=6.0,
-                      units=[Unit("Skeletons", 14 + i % 2, 22, False, False, False) for i in range(4)])
+                      units=[Unit("Minions", 14 + i % 2, 22, False, True, False) for i in range(3)])  # not
+    # Skeletons: 1 elixir is no Arrows' worth (the user, 2026-10-05)
     p = Guarded(RuleBrain(CARDS), NetSpells()).decide(skeletons, 1.0)
     assert hand[p.slot] == "Arrows" and abs(p.tile[0] - 14) <= 1 and p.tile[1] >= 22, p  # on them, not at (9, 20)
 
@@ -603,8 +604,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v20-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v20-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v21-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v21-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
