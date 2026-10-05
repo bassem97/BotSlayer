@@ -213,6 +213,8 @@ class Guarded:
     # COUNTER_FROM was 7 (the Giant and 2 for support) to 2026-10-01: it fired 5 times in 20 matches, our elixir under 7
     # after 126 of 150 beaten pushes (runs/review/counter_why_0930.log); the defenders left standing are its support.
     COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 5.0, 6.0, 3.0
+    # Right behind our king tower, a left and a right lane's (row 30: the last row refused every tap, 2026-09-30).
+    BEHIND_KING = ((8, 30), (9, 30))
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
@@ -256,10 +258,25 @@ class Guarded:
         play = self._counter(state, t)
         self.why = "counter" if play else "net"
         play = play or self._net(state, t)
-        if play is None and (state.elixir or 0) >= self.rules.OVERFLOW:  # waiting only wastes it now: the net's best
-            play = self._net(state, t, force=True)  # card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
-            self.why = "net, at full elixir"
+        if play is None and (state.elixir or 0) >= self.rules.OVERFLOW:  # waiting only wastes it now
+            if (play := self._giant_behind_king(state)) is not None:
+                self.why = "giant behind the king"
+            else:  # the net's best card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
+                play = self._net(state, t, force=True)
+                self.why = "net, at full elixir"
         return play
+
+    def _giant_behind_king(self, state):
+        """At full elixir, no push on our half: the Giant right behind our king tower in the rule brain's lane (the pros'
+        Giant at the back, in their footage; it walks longest, the elixir back for its support) -> Play, or None. The
+        net's full-elixir play was a lone Knight at the bridge most often (44% of 150 matches since 10-03). Not while
+        a troop of ours stands on our half: the counter-push has it."""
+        giant = next((i for i, c in enumerate(state.hand) if c and base(c) in self.rules.TANKS), None)
+        if giant is None or self.rules.cards[base(state.hand[giant])][0] > (state.elixir or 0):
+            return None
+        if any(u.ours and u.y >= OWN_FIRST_ROW for u in getattr(state, "units", None) or ()):
+            return None  # our defence still standing: the counter-push's Giant goes in front of it instead
+        return Play(giant, self.BEHIND_KING[self.rules.lane])
 
     def _counter(self, state, t):
         """The Giant at the bridge of the lane whose push, met by a troop of ours, was just beaten -> Play, or None."""

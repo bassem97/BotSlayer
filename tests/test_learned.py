@@ -280,6 +280,21 @@ def test_guarded_keeps_the_rule_brains_answer_to_barbarians():
     assert hand[p.slot] == "Minions", p  # not the net's Knight at (9, 24)
 
 
+def test_at_full_elixir_the_giant_goes_behind_our_king_tower():
+    """The pros' Giant at the back (the lessons, 6,600 matches; their footage: right behind the king tower), where it
+    walks longest and the elixir comes back for support; the bot's full-elixir play was the net's, a lone Knight at
+    the bridge most often (44% of 150 matches since 10-03). Row 30: its last row refused every tap."""
+    hand = ["Knight", "Giant", "Minions", "Arrows"]
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    p = brain.decide(State("battle", hand=hand, elixir=9.2), 4.0)
+    assert p == Play(1, (8, 30)) and brain.why == "giant behind the king", (p, brain.why)
+    brain.rules.lane = 1
+    assert brain.decide(State("battle", hand=hand, elixir=9.2), 30.0) == Play(1, (9, 30))  # its lane: the right
+    no_giant = Guarded(RuleBrain(CARDS), NetWaits()).decide(State("battle", hand=["Knight", "Minions", "Arrows",
+                                                                                   "Musketeer"], elixir=9.2), 4.0)
+    assert no_giant is None or no_giant.tile != (8, 30), no_giant  # no Giant: the net's, as before
+
+
 def test_each_play_says_why():
     """The user, 2026-10-04: the play log says why each card went, to see which rule played it."""
     from bot.brain import Finisher
@@ -377,7 +392,9 @@ def test_guarded_never_sits_on_full_elixir_while_the_net_waits():
     """bot.bughunt, 2026-10-03: in 5 of 114 matches the bot sat on full elixir 4-11 s at the start, nothing on our
     half: the net chose to wait, and with no threat nothing else plays (the rule brain's overflow play never came)."""
     calm = State("battle", hand=["Knight", "Archers", "Giant", "Minions"], elixir=10.0)
-    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(calm, 1.0) == Play(1, (9, 24))  # forced to pick
+    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(calm, 1.0) == Play(2, (8, 30))  # the Giant
+    no_giant = replace(calm, hand=["Knight", "Archers", "Musketeer", "Minions"])
+    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(no_giant, 1.0) == Play(1, (9, 24))  # the net's
     assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(replace(calm, elixir=7.0), 1.0) is None
 
 
@@ -503,7 +520,7 @@ def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_
     unmet.decide(State("battle", hand=["Arrows", "Fireball", "Giant", None], elixir=9.0,
                        threats=[(4, 20, 2, False, False)]), 1.0)  # the rules' Fireball: no troop for it in hand
     assert after(unmet, quiet) is None  # met by a spell only
-    for state in (State("battle", hand=hand, elixir=9.0),  # none of ours left on our half: the Giant would go alone
+    for state in (State("battle", hand=hand, elixir=8.0),  # none of ours left on our half: the Giant would go alone
                   State("battle", hand=hand, elixir=4.0, units=ours),  # not even the Giant's 5
                   State("battle", hand=hand, elixir=9.0, their_elixir=8.0, units=ours)):  # they hold 8
         brain = Guarded(RuleBrain(CARDS), NetWaits())
@@ -569,8 +586,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v18-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v18-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v19-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v19-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
