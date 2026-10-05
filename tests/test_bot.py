@@ -1154,6 +1154,20 @@ def test_friendly_mode_never_taps_battle_nor_unknown_screens_and_plays_what_star
     assert presses == [OK.button], presses  # 30 s on the invite screens: no taps
 
 
+def test_only_one_bot_plays_at_a_time():
+    """2026-10-05 18:02-18:35: a second run started while one played, two bots tapping the same game (20 results
+    thrown out). The loop holds a lock; a second one refuses to start."""
+    from bot.loop import one_bot
+    lock = Path(tempfile.mkdtemp()) / "bot.lock"
+    first = one_bot(lock)
+    assert first is not None
+    assert one_bot(lock) is None  # taken
+    first.close()
+    again = one_bot(lock)
+    assert again is not None  # free once the first is done
+    again.close()
+
+
 def test_our_levels_are_read_off_the_battle_deck():
     """The user, 2026-10-04: "take a look at the deck every time we land on the main screen". The Cards tab's Battle
     Deck (tests/deck_tab.jpg, the live window's 831 x 1478) names each card's level under its art."""

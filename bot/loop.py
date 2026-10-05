@@ -392,6 +392,20 @@ def live_eyes(cfg):
     return Eyes(cfg, CardDetector(cfg["models"]["cards"], cfg["models"]["card_min_conf"]), load_templates(), units=units)
 
 
+def one_bot(lock):
+    """The lock only one playing bot holds (2026-10-05: two runs at once tapped the same game for 33 minutes) -> its
+    open file (held till closed or the process ends), or None when another bot has it."""
+    import msvcrt
+    Path(lock).parent.mkdir(parents=True, exist_ok=True)
+    f = open(lock, "a+")
+    try:
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
@@ -414,6 +428,9 @@ def main():
         return stats()
     if STOP_FILE.exists():
         return print(f"{STOP_FILE} is there (a run was told to stop): delete it to play")
+    held = one_bot(OUT / "bot.lock")  # noqa: F841 (held while this process plays)
+    if held is None and not args.watch:
+        return print("another bot is playing (data/bot_matches/bot.lock): not starting a second one")
     cfg = load_settings(args.settings)
     eyes = live_eyes(cfg)
     if not args.watch:
