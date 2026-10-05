@@ -1,6 +1,7 @@
 """The learned brain (M2 part 2): what a pro would play in this spot, learned from the lessons. Everything the live
 bot and the training share lives here, so the two can't see different inputs: the Encoder (a lesson or a live state
 -> unit planes on the 18x32 grid, a numbers vector, hand tokens), the net, and LearnedBrain.decide(state, t)."""
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -215,6 +216,11 @@ class Guarded:
     COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 5.0, 6.0, 3.0
     # Right behind our king tower, a left and a right lane's (row 30: the last row refused every tap, 2026-09-30).
     BEHIND_KING = ((8, 30), (9, 30))
+    # The user's snipe (2026-10-05): ranged troops that lock on our Giant, the Musketeer to snipe them; tiles from the
+    # Giant one is on it (a Wizard's range 5.5) or coming to it; rows behind the Giant the Musketeer goes.
+    SNIPER, SNIPED = "Musketeer", frozenset({"Wizard", "Witch", "Executioner", "Electro Wizard", "Ice Wizard",
+                                             "Musketeer"})
+    LOCKED, SEEN, SNIPE_BEHIND = 6.0, 12.0, 3
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
@@ -255,6 +261,13 @@ class Guarded:
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
             self.why = "net"  # _hold: "defender" when the rule brain's goes instead
             return self._hold(state, t, self._net(state, t))
+        snipe = self._snipe(state)
+        if snipe == "wait":  # their Wizard on its way to our Giant: the Musketeer kept for it, unless at full
+            if (state.elixir or 0) < self.rules.OVERFLOW:
+                return None
+        elif snipe:
+            self.why = "snipe"
+            return snipe
         play = self._counter(state, t)
         self.why = "counter" if play else "net"
         play = play or self._net(state, t)
@@ -265,6 +278,26 @@ class Guarded:
                 play = self._net(state, t, force=True)
                 self.why = "net, at full elixir"
         return play
+
+    def _snipe(self, state):
+        """The user's rule (2026-10-05): their Wizard (or another ranged troop of SNIPED) put on our Giant: once it is
+        on it (LOCKED tiles), the Musketeer SNIPE_BEHIND rows behind the Giant, on our half, snipes it -> Play; "wait"
+        while one is seen nearer than SEEN tiles but not on it yet, the Musketeer in hand; else None."""
+        units = getattr(state, "units", None) or ()
+        giants = [u for u in units if u.ours and base(u.name) in self.rules.TANKS]
+        slot = next((i for i, c in enumerate(state.hand) if c and base(c) == self.SNIPER), None)
+        if not giants or slot is None:
+            return None
+        near = [(math.hypot(u.x - g.x, u.y - g.y), g) for u in units if not u.ours and base(u.name) in self.SNIPED
+                for g in giants]
+        if not near:
+            return None
+        d, g = min(near, key=lambda dg: dg[0])
+        if d > self.LOCKED:
+            return "wait" if d <= self.SEEN else None
+        if self.rules.cards[self.SNIPER][0] > (state.elixir or 0):
+            return "wait"
+        return Play(slot, (min(max(g.x, 0), COLS - 1), max(OWN_FIRST_ROW, g.y + self.SNIPE_BEHIND)))
 
     def _giant_behind_king(self, state):
         """At full elixir, no push on our half: the Giant right behind our king tower in the rule brain's lane (the pros'

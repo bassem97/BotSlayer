@@ -295,6 +295,23 @@ def test_at_full_elixir_the_giant_goes_behind_our_king_tower():
     assert no_giant is None or no_giant.tile != (8, 30), no_giant  # no Giant: the net's, as before
 
 
+def test_the_musketeer_snipes_the_wizard_locked_on_our_giant():
+    """The user, 2026-10-05 (a screenshot): our Giant from the back, their Wizard dropped on it: wait till the Wizard
+    locks on the Giant, then the Musketeer behind the Giant snipes it out."""
+    hand = ["Mini P.E.K.K.A", "Fireball", "Musketeer", "Arrows"]
+    giant = Unit("Giant", 3, 14, True, False, True)
+    locked = State("battle", hand=hand, elixir=7.0, units=[giant, Unit("Wizard", 3, 10, False, False, False)])
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    p = brain.decide(locked, 30.0)
+    assert p == Play(2, (3, 17)) and brain.why == "snipe", (p, brain.why)  # behind the Giant, on our side
+    far = State("battle", hand=hand, elixir=7.0, units=[giant, Unit("Wizard", 3, 5, False, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(far, 30.0) is None  # not on the Giant yet: wait for it
+    alone = State("battle", hand=hand, elixir=7.0, units=[Unit("Wizard", 3, 10, False, False, False)])
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(alone, 30.0) is None  # no Giant of ours there
+    poor = State("battle", hand=hand, elixir=3.0, units=locked.units)
+    assert Guarded(RuleBrain(CARDS), NetWaits()).decide(poor, 30.0) is None  # the Musketeer's 4 not there yet
+
+
 def test_each_play_says_why():
     """The user, 2026-10-04: the play log says why each card went, to see which rule played it."""
     from bot.brain import Finisher
@@ -586,8 +603,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v19-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v19-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v20-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v20-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
