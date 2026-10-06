@@ -436,6 +436,19 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
 
 
+def test_with_elixir_to_spare_defenders_go_together():
+    """bot.bughunt, 2026-10-06 15:44: Ice Golem, Wizard, Musketeer and Bandit took our tower (1,900 in 6 s) while
+    the bot held 7-8 elixir and put a defender down every 6 s, waiting DEFEND_GAP after each. With FLUSH elixir it
+    doesn't wait."""
+    hand = ["Knight", "Archers", "Musketeer", "Giant"]
+    rules = RuleBrain(CARDS)
+    assert rules.decide(battle(hand, 8.0, [(3, 21, 4, False)]), 0.0)
+    assert rules.decide(battle(hand, 7.0, [(3, 22, 4, False)]), 1.0)  # 7 elixir left: the next goes now
+    rules = RuleBrain(CARDS)
+    rules.decide(battle(hand, 6.0, [(3, 21, 4, False)]), 0.0)
+    assert rules.decide(battle(hand, 4.0, [(3, 22, 4, False)]), 1.0) is None  # short of it: let the first work
+
+
 def test_a_lone_knight_gets_minions_or_the_mini_pekka():
     """Their Knight (level 8 against ours at 6) hit our towers in 17 of 30 losses on 10-06, alone in 12 of 16 hits;
     our Knight, Musketeer or Archers went in front of it. A lone Knight can't hit air: Minions; else the Mini

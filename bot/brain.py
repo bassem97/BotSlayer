@@ -226,7 +226,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v27"  # (v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v28"  # (v27 with the next defender without the gap at 7 elixir against a push of 3 or more, 2026-10-06; v27: v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -269,6 +269,9 @@ class RuleBrain:
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
     TANK_MEMORY = 6.0  # s a tank seen in a lane stays a tank: its bar shows only once it is hit, and flickers
     DEFEND_GAP = 4.0  # s between defensive plays: let the last defender work
+    # Elixir from which, against a push of FLUSH_PUSH troops or more, the next defender (a troop) goes without
+    # DEFEND_GAP (bot.bughunt, 10-06: Ice Golem, Wizard, Musketeer, Bandit took a tower while 7-8 elixir was held).
+    FLUSH, FLUSH_PUSH = 7.0, 3
     SPELL_CONFIRM = 0.4  # s a spell's target must stay worth it, every look, before the spell goes (a one-look misread)
     OVERFLOW = 9.0  # elixir at which waiting wastes it
 
@@ -280,6 +283,7 @@ class RuleBrain:
         self.tank_ready = {}  # lane -> the tank killer affordable when that lane's tank was first seen
         self.covered = {}  # lane -> when a Knight went in front of Barbarians there, to cover our Minions
         self.spell_since = {}  # spell -> since when every look found it worth its elixir (worth)
+        self.elixir = 0.0  # the elixir on the look being decided
         self.saving = None  # the last time it waited for the tank killer's elixir
         self.answer = None  # why its last defence was played: "tank", "spell" or "defender"
 
@@ -287,6 +291,7 @@ class RuleBrain:
         rushers = self._rushers(state, t)  # seen crossing too, before their badge is read on our half
         if state.elixir is None:
             return None
+        self.elixir = state.elixir
         options = [(i, base(c)) for i, c in enumerate(state.hand)
                    if c and base(c) in self.cards and self.cards[base(c)][0] <= state.elixir]
         self.why = "attack"
@@ -379,7 +384,11 @@ class RuleBrain:
         for i, c in options:
             slot.setdefault(c, i)
         tanks = [th for th in threats if th.tank]
-        gap = t - self.defended_at < self.DEFEND_GAP
+        within = t - self.defended_at < self.DEFEND_GAP
+        flush = within and self.elixir >= self.FLUSH and max((th.n for th in threats), default=0) >= self.FLUSH_PUSH
+        gap = within and not flush  # flush: troops only, never a second spell on the same push
+        if flush:
+            slot = {c: i for c, i in slot.items() if self.cards[c][1] != "Spell"}
         if tanks and self.TANK_KILLER in in_hand and (gap or self.TANK_KILLER not in slot):
             self.saving = t  # the Guarded brain waits too
             return None  # the Mini P.E.K.K.A is coming, or goes once the last defender has worked: save the elixir
@@ -387,7 +396,7 @@ class RuleBrain:
             return None
         group = max((th for th in threats if not th.tank), key=lambda th: th.n, default=None)
         spell = spell_tile = None
-        for s, n in self.SPELLS if group else ():
+        for s, n in self.SPELLS if group and not flush else ():
             if s not in slot or (group.air and s in GROUND_ONLY):
                 continue
             if units is not None and s in SPELL_KILLS:  # the detector names them: only troops the spell kills count
