@@ -14,6 +14,8 @@ from bot.loop import TAP_THROUGH, TAPS_MAX, Loop, Overlay, Recorder, read_result
 from src.vision.ui_regions import ArenaCalibration
 from tests.test_smoke import CFG, H, W, synth_frame, write_video
 
+RuleBrain.SPELL_CONFIRM = 0.0  # one look is enough in these tests; its own test sets it
+
 
 class FakeDetector:
     def __init__(self, labels):
@@ -432,6 +434,35 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     far = with_velocity([Unit("Goblins", 4, 19, False, False, False)],
                         [(9.0, [Unit("Goblins", 14, 19, False, False, False)])], 10.0)
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
+
+
+def test_a_spell_waits_for_a_second_look_at_its_target():
+    """The user, 2026-10-06 (a screenshot): Arrows on nothing. Two Skeletons left from a push crossed the bridge; one
+    look named one Archers (worth Arrows), the tower killed both before the Arrows landed 2.2 s later. A spell goes
+    once its target was worth it on looks SPELL_CONFIRM s apart, every look between agreeing."""
+    hand = ["Arrows", "Giant", None, None]  # no defender to play meanwhile: only the spell to decide
+    archers = [Unit("Archers", 3, 18, False, False, False)]
+    skeletons = [Unit("Skeletons", 3, 17, False, False, False)]
+
+    def look(units):
+        s = battle(hand, 4.0, [(3, 17, 2, False)])
+        s.units = units
+        return s
+    rules = RuleBrain(CARDS)
+    rules.SPELL_CONFIRM = 0.4
+    rules.decide(look(skeletons), 0.0)
+    p = rules.decide(look(archers), 0.2)
+    assert p is None or hand[p.slot] != "Arrows", p  # one look: not yet
+    p = rules.decide(look(archers), 0.4)
+    assert p is None or hand[p.slot] != "Arrows", p  # 0.2 s of it
+    p = rules.decide(look(archers), 0.7)
+    assert p and hand[p.slot] == "Arrows", p  # 0.5 s, every look agreeing: thrown
+    rules = RuleBrain(CARDS)
+    rules.SPELL_CONFIRM = 0.4
+    rules.decide(look(archers), 0.0)
+    rules.decide(look(skeletons), 0.3)  # the look between says no
+    p = rules.decide(look(archers), 0.6)
+    assert p is None or hand[p.slot] != "Arrows", p
 
 
 def test_a_skeleton_army_always_gets_arrows():

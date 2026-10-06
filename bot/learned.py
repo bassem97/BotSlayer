@@ -380,8 +380,8 @@ class Guarded:
         if not units and not getattr(state, "named", False):  # no detector: nothing to check a spell against
             return self.learned.decide(state, t, force)
         units = spell_units(units, getattr(state, "our_cards", None), t)
-        hand = [None if c and base(c) in SPELL_KILLS and spell_worth(base(c), units)[0] is None else c
-                for c in state.hand]
+        hand = [None if c and base(c) in SPELL_KILLS and self.rules.worth(base(c), units, t) is None else c
+                for c in state.hand]  # a spell's target seen on looks SPELL_CONFIRM s apart, not one misread
         play = self.learned.decide(replace(state, hand=hand), t, force)
         if play and (card := base(state.hand[play.slot])) in SPELL_KILLS:
             tile, names = spell_worth(card, units)

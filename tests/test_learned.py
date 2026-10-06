@@ -11,6 +11,8 @@ from bot.eyes import State
 from bot.units import Unit
 from bot.brain import Finisher, Play, RuleBrain
 from bot.learned import BrainNet, Encoder, Guarded, Hybrid, LearnedBrain, save
+
+RuleBrain.SPELL_CONFIRM = 0.0  # one look is enough in these tests (test_bot has its own)
 from bot.loop import make_brain
 
 CARDS = load_cards()
@@ -604,8 +606,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v23-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v23-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v24-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v24-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
