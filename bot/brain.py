@@ -165,6 +165,10 @@ def spell_value(card, units):
     return best
 
 
+# The user's (2026-10-06): Arrows always on these, ALWAYS_NEEDS of them under it ("just throw arrows on spear goblins,
+# goblins and minions, and minion horde also"; Goblin Gang and Skeleton Army are the same swarms).
+ALWAYS = {"Arrows": frozenset({"Goblins", "Spear Goblins", "Minions", "Minion Horde", "Goblin Gang", "Skeleton Army"})}
+ALWAYS_NEEDS = 2
 KILL_SLACK = 1  # elixir the cards a spell kills may cost under it (the user, 2026-10-05: a Fireball on Skeletons and
 # an Electro Spirit, three troops but 2 elixir)
 
@@ -199,6 +203,10 @@ def spell_worth(card, units):
     which names counted; (None, None) if nowhere (the review: 2 Archers on their half took a Fireball meant for 5
     Barbarians at our tower)."""
     best = (0.0, None, None)
+    always = ALWAYS.get(card, frozenset())
+    tile, caught = spell_target(card, units, always) if always else (None, 0)
+    if caught >= ALWAYS_NEEDS:  # the user's rule: these get it, no count nor elixir check
+        best = (float(caught), tile, always)
     kill_tile, killed = spell_target(card, units)
     if killed >= SPELL_NEEDS[card] and cards_value(card, kill_tile, units) >= _costs()[card] - KILL_SLACK:
         best = (killed / SPELL_NEEDS[card], kill_tile, SPELL_KILLS[card])
@@ -218,7 +226,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v26"  # (v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v27"  # (v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,

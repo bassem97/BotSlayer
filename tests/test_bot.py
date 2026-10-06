@@ -483,6 +483,21 @@ def test_a_spell_waits_for_a_second_look_at_its_target():
     assert p is None or hand[p.slot] != "Arrows", p
 
 
+def test_arrows_always_go_on_goblins_spear_goblins_and_minions():
+    """The user, 2026-10-06 (a screenshot, our tower down): "just throw arrows on spear goblins, goblins and minions,
+    and minion horde also". Two of them under it are enough, whatever the troop count or elixir rule says."""
+    from bot.brain import spell_worth
+    for name in ("Goblins", "Spear Goblins", "Minions", "Minion Horde", "Goblin Gang"):
+        two = [Unit(name, 3 + i, 20, False, name.startswith("Minion"), False) for i in range(2)]
+        assert spell_worth("Arrows", two)[0] is not None, name
+    hand = ["Knight", "Arrows", "Musketeer", "Minions"]
+    s = battle(hand, 5.0, [(13, 21, 3, False)])
+    s.units = [Unit("Spear Goblins", 13, 21, False, False, False), Unit("Goblins", 14, 21, False, False, False)]
+    assert RuleBrain(CARDS).decide(s, 0.0).slot == 1  # Arrows, not a defender
+    one = [Unit("Goblins", 3, 20, False, False, False)]
+    assert spell_worth("Arrows", one)[0] is None  # a lone leftover: the tower's
+
+
 def test_a_skeleton_army_always_gets_arrows():
     """The user, 2026-10-06: "skeleton army should always be hit by arrows". Its 15 skeletons are seen a few at a
     time and v21's elixir check counted 8 of them at 8/14 of the card; the detector may also name them Skeletons, 1
