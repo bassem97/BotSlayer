@@ -37,6 +37,17 @@ def test_lessons_are_read_by_clip_and_split_by_video():
     assert 0.7 < sides.count("train") / 1000 < 0.9 and sides.count("test") > 50 and sides.count("val") > 50
 
 
+def test_the_bots_own_wins_join_the_lessons_counted_several_times():
+    """The user, 2026-10-06: retrain the learned brain; the bot's own wins (209 against 6,600 pro matches) count
+    `weight` times in training, and keep their own train/val split."""
+    from recording.train_brain import mix
+    pros = [{"clip": "A_m01", "t": 1.0}]
+    wins = [{"clip": "bot_1", "t": 1.0}, {"clip": "bot_1", "t": 2.0}]
+    got = mix(pros, wins, 3)
+    assert got.count(wins[0]) == 3 and got.count(wins[1]) == 3 and pros[0] in got, got
+    assert mix(pros, [], 3) == pros
+
+
 def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_another_card():
     lessons = [lesson("wait", 1.0, ["Knight", "Giant", "Minions", "Cannon"], 2.0),
                lesson("play", 2.0, ["Knight", "Giant", "Minions", "Cannon"], 9.0, "Giant", 2, [4, 20],

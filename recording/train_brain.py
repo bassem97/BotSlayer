@@ -2,6 +2,7 @@
 
     python -m recording.train_brain                  # data/plays -> models/brain/best.pt (GPU if there is one)
     python -m recording.train_brain --epochs 20
+    python -m recording.train_brain --extra data/plays_bot --extra-weight 5   # the bot's own wins too
 
 Loss: the choice (wait / slot) on every example, plus the tile for plays that have one, the tile scored only over
 the tiles the card may go (the chosen card is the one the player played). Keeps the epoch with the lowest val loss.
@@ -16,6 +17,12 @@ from torch.utils.data import DataLoader
 from bot.brain import COLS, load_cards
 from bot.learned import INPUTS, BrainNet, Encoder, save
 from recording.brain_data import Examples, build_vocab, read, split
+
+
+def mix(lessons, extra, weight):
+    """The lessons plus `extra` (the bot's own wins, recording.lessons on them) counted `weight` times each: 209 bot
+    matches against 6,600 pro ones would barely move the net once each."""
+    return lessons + [x for x in extra for _ in range(weight)]
 
 
 def _step(net, b, device):
@@ -74,11 +81,17 @@ def main():
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--out", default="models/brain/best.pt")
+    ap.add_argument("--extra", help="more lessons (the bot's own wins: data/plays_bot)")
+    ap.add_argument("--extra-weight", type=int, default=1, help="times each extra lesson counts in training")
     args = ap.parse_args()
-    cards, lessons = load_cards(), read(args.plays)
+    cards, pros = load_cards(), read(args.plays)
+    extra = read(args.extra) if args.extra else []
+    lessons = pros + extra
     vocab = build_vocab(lessons)
     enc = Encoder(vocab, cards)
-    sets = {s: Examples([x for x in lessons if split(x["clip"]) == s], enc, cards) for s in ("train", "val")}
+    part = lambda ls, s: [x for x in ls if split(x["clip"]) == s]  # noqa: E731
+    sets = {"train": Examples(mix(part(pros, "train"), part(extra, "train"), args.extra_weight), enc, cards),
+            "val": Examples(part(lessons, "val"), enc, cards)}  # the repeats in training only
     print(f"{len(lessons)} lessons, vocabulary {len(vocab)}: train {len(sets['train'])}, val {len(sets['val'])}",
           flush=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
