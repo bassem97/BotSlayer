@@ -434,6 +434,24 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
 
 
+def test_a_skeleton_army_always_gets_arrows():
+    """The user, 2026-10-06: "skeleton army should always be hit by arrows". Its 15 skeletons are seen a few at a
+    time and v21's elixir check counted 8 of them at 8/14 of the card; the detector may also name them Skeletons, 1
+    elixir a card. A swarm card counts in full once SWARM_FULL of it are seen, and more Skeletons than one card
+    brings are an army."""
+    from bot.brain import spell_worth
+    army = [Unit("Skeleton Army", 3 + i % 3, 19 + i // 3, False, False, False) for i in range(5)]
+    assert spell_worth("Arrows", army)[0] is not None
+    named = [Unit("Skeletons", 3 + i % 3, 19 + i // 3, False, False, False) for i in range(5)]
+    assert spell_worth("Arrows", named)[0] is not None  # 5 Skeletons: more than one card's 3
+    three = [Unit("Skeletons", 3 + i, 19, False, False, False) for i in range(3)]
+    assert spell_worth("Arrows", three)[0] is None  # one Skeletons card (1 elixir): not worth Arrows
+    hand = ["Knight", "Arrows", "Musketeer", "Giant"]
+    s = battle(hand, 4.0, [(4, 20, 6, False)])
+    s.units = army
+    assert RuleBrain(CARDS).decide(s, 0.0).slot == 1  # the rule brain throws them
+
+
 def test_no_fireball_on_cheap_troops():
     """The user, 2026-10-05: a Fireball (4) on Skeletons and an Electro Spirit (1 + 1). Counting troops, three of
     them were worth it; the cards it kills must be worth the spell, a single elixir short at most."""
