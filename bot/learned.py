@@ -259,7 +259,7 @@ class Guarded:
             gap = self.rules.defended_at
             self.rules.answer = self.rules.saving = None
             play = self.rules.decide(state, t)
-            if play and self.rules.answer in ("tank", "spell", "barbarians"):
+            if play and self.rules.answer in ("tank", "spell", "barbarians", "knight"):
                 self.why = self.rules.answer  # the play log says why each play went
                 return play
             if self.rules.saving is not None:  # waiting for the tank killer's elixir

@@ -436,6 +436,24 @@ def test_units_carry_how_fast_they_walk_and_spells_lead_by_it():
     assert far[0].vx is None, far  # 10 tiles in a second: another Goblin, not this one
 
 
+def test_a_lone_knight_gets_minions_or_the_mini_pekka():
+    """Their Knight (level 8 against ours at 6) hit our towers in 17 of 30 losses on 10-06, alone in 12 of 16 hits;
+    our Knight, Musketeer or Archers went in front of it. A lone Knight can't hit air: Minions; else the Mini
+    P.E.K.K.A in its face, which wins the melee."""
+    knight = [Unit("Knight", 3, 19, False, False, False)]
+
+    def push(hand):
+        s = battle(hand, 5.0, [(3, 19, 1, False)])
+        s.units = knight
+        return s
+    hand = ["Knight", "Minions", "Musketeer", "Giant"]
+    p = RuleBrain(CARDS).decide(push(hand), 0.0)
+    assert p.slot == 1, p  # Minions over it
+    hand = ["Knight", "Mini P.E.K.K.A", "Musketeer", "Giant"]
+    p = RuleBrain(CARDS).decide(push(hand), 0.0)
+    assert p == Play(1, (3, 21)), p  # the Mini P.E.K.K.A in its face
+
+
 def test_a_spell_waits_for_a_second_look_at_its_target():
     """The user, 2026-10-06 (a screenshot): Arrows on nothing. Two Skeletons left from a push crossed the bridge; one
     look named one Archers (worth Arrows), the tower killed both before the Arrows landed 2.2 s later. A spell goes
