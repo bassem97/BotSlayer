@@ -1,4 +1,4 @@
-# BotSlayer handoff (2026-09-28, night)
+# BotSlayer handoff (2026-09-28, night; last updated 2026-10-06)
 
 Read this first when picking the project up in a new Claude session or account. It says what exists, what is
 running, what is next and the user's standing rules. Details live in the files it points to.
@@ -296,6 +296,36 @@ a Fireball's radius against the old flat 1.5 tiles' 48% (223 tracked troops; `bo
 48 matches), then Knight (11,000); by their level (read off recordings): level 6 19-10, level 7 101-101, level 8
 6-16. Our elixir when a push crosses is the same in wins and losses (median 4.1; under 3 in 24% of both, ~2,000
 pushes): a reserve rule would not help.
+
+**2026-10-04 to 10-06: v17 merged, then v18-v22 on main (each from the user or the pros' lessons).**
+- **Our levels off our deck** (`bot/deck.py`): at the menu, before a run's first Battle, the loop taps the Cards tab,
+  reads each Battle Deck card's "Level N" (the card classifier names the art, the tower-HP digit templates read the
+  number) and taps back to Battle; `bot.brain.set_our_levels` sets the Finisher's tower damage and our spells' kill
+  lists (the user upgrades between runs: on 10-04 Fireball 3 -> 6, Arrows 3 -> 7). Not after Play Again (the
+  user: cards don't upgrade themselves), not in friendlies or watch mode.
+- **v18**, Barbarians (the user): a Fireball on 3 or more; Minions when nothing with them hits air, else a Knight in
+  front first, the Minions after; a Mini P.E.K.K.A 4 rows on, never on top; Archers in the middle, never behind the
+  tower.
+- **Each play says why** (the play log's `why`, printed after each play): finish, tank, spell, barbarians,
+  defender, counter, snipe, giant behind the king, net, net at full elixir.
+- **v19**, the Giant behind our king tower at full elixir, (8, 30) or (9, 30), in the rule brain's lane (away from
+  their last attack): the pros' Giant at the back (the lessons: (8, 31) the most played back tile, 51 of 113).
+  The user asked why it wasn't taken from the 6,600 matches: **look in the lessons first** (data/plays/*/
+  lessons.jsonl: card, tile, the units on the board) before guessing a placement.
+- **v20**, the user's snipe: their Wizard (Witch, Executioner, Electro/Ice Wizard, Musketeer) within 6 tiles of
+  our Giant gets the Musketeer 3 rows behind the Giant; she is kept for it while one is coming.
+- **v21**: a spell on troops it kills only when those cards cost at most an elixir less (a Fireball on Skeletons
+  and an Electro Spirit, the user).
+- **v22**: Musketeer and Archers defend from the middle, (8, 23) or (9, 23): the pros (Musketeer 62% of 244
+  defensive plays, Archers 56% of 644; behind the push's tower 7% and 4%). The Giant's lane from behind the king:
+  the pros split 19-19 against their last push's lane, so it stays as it was.
+- **Results:** v18 9-11, v19 6-4, v21 17-22 (nearly all against level 8, our cards 5-9).
+- **One bot at a time** (`data/bot_matches/bot.lock`): on 10-05 18:02-18:41 a queued run started at once and two
+  bots tapped the same game; those 21 results are labelled `-twobots` (original file: out/results_backup_1005.csv).
+- **Branches cleaned (10-06):** only `main`; the experiments that lost their A/B are tags `archive/detector-both`
+  (v11, 4-11), `archive/detector-1001` (v10), `archive/v12`, `archive/v8`, `archive/punish-rule`.
+- **The learned brain retrained** on the pros' lessons plus the bot's own wins since 10-03 (`data/bot_wins/`, hard
+  links to 209 win clips; lessons in `data/plays_bot/`): see `models/brain/train_wins.log`.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
