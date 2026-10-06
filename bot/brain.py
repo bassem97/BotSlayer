@@ -202,7 +202,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v21"  # (v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v22"  # (v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -217,7 +217,11 @@ class RuleBrain:
     PUSH_SECONDS = 8.0  # support goes behind the Giant this long after it is placed
     DEFENDERS = ("Knight", "Musketeer", "Archers", "Minions", "Mini P.E.K.K.A")  # Mini P.E.K.K.A last: kept for tanks
     AIR_DEFENDERS = ("Musketeer", "Archers", "Minions")  # those of them that hit an air group
-    RANGED = ("Musketeer", "Archers")  # they stand behind the lane's tower
+    RANGED = ("Musketeer", "Archers")
+    # Where a RANGED defender stands, a left and a right push's: the middle, in front of our king (the pros, the
+    # lessons: Musketeer there in 62% of 244 defensive plays, Archers 56% of 644; behind the push's tower 7% and 4%).
+    # None: behind the lane's princess tower (BEHIND_ROW), as before.
+    RANGED_SPOTS = ((8, 23), (9, 23))
     OVER_MELEE = ("Minions",)  # first over a push that can't hit air
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
     # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
@@ -414,7 +418,7 @@ class RuleBrain:
     def defender(self, threat, slot, units=(), towers=None):
         """The first of DEFENDERS in `slot` ({card: slot}) for `threat` -> Play, or None. For an air group one that
         hits air; for a push of only troops that can't hit air (NO_AIR: the enemy units within 4 tiles, as many as its
-        badges, `units` without those that may be ours: spell_units), OVER_MELEE first. A RANGED one stands behind the lane's princess tower while it stands; any other 2 tiles in front of the
+        badges, `units` without those that may be ours: spell_units), OVER_MELEE first. A RANGED one stands on its RANGED_SPOTS (else behind the lane's princess tower while it stands); any other 2 tiles in front of the
         push but no further out than KILL_ROW, in the tower's reach (v5, 2026-09-30: a Knight met on the bridge while a
         troop walked past it onto the tower)."""
         near = [u.name for u in units if not u.ours and abs(u.x - threat.x) <= 4 and abs(u.y - threat.y) <= 4]
@@ -425,6 +429,8 @@ class RuleBrain:
         if card is None:
             return None
         lane = int(threat.x >= COLS / 2)
+        if card in self.RANGED and self.RANGED_SPOTS:
+            return Play(slot[card], self.RANGED_SPOTS[lane])
         if card in self.RANGED and (towers or {}).get(("friendly_left", "friendly_right")[lane]) != "destroyed":
             return Play(slot[card], placeable(self.LANES[lane], BEHIND_ROW))
         return Play(slot[card], placeable(min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, KILL_ROW, threat.y + 2)))
@@ -442,7 +448,7 @@ class LogBaitBrain(RuleBrain):
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
     AIR_DEFENDERS = ("Goblin Gang", "Ice Spirit", "Princess")  # the Spear Goblins among the gang hit air
-    RANGED, OVER_MELEE = ("Princess",), ()
+    RANGED, OVER_MELEE, RANGED_SPOTS = ("Princess",), (), None
     TANK_KILLER = "Inferno Tower"
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower

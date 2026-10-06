@@ -398,8 +398,8 @@ def test_rule_brain_spells_only_what_the_spell_kills_and_aims_where_they_will_be
 def test_rule_brain_answers_an_air_group_with_a_card_that_hits_air():
     p = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Musketeer", "Giant"], 8.0,
                                        [(4, 22, 3, False, True)]), 0.0)
-    assert p == Play(2, (3, 27)), p  # Minions overhead: the Knight first in line can't touch them, the Musketeer can
-    # (from behind the lane's tower)
+    assert p == Play(2, (8, 23)), p  # Minions overhead: the Knight first in line can't touch them, the Musketeer can
+    # (from the middle)
     q = RuleBrain(CARDS).decide(battle(["Knight", "Mini P.E.K.K.A", "Giant", None], 8.0, [(4, 22, 3, False, True)]), 0.0)
     assert q is None, q  # nothing in hand hits air: no troop thrown under them
 
@@ -544,7 +544,7 @@ def test_rule_brain_never_spells_troops_like_ours_while_ours_may_be_about():
     s = battle(hand, 6.0, [(13, 19, 3, False, True)])
     s.units = [Unit("Minions", 13 + i % 2, 19, False, True, False) for i in range(3)]
     s.our_cards = {"Minions": 10.0}  # ours went down at 10 s
-    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (14, 27))  # 5 s on: likely ours, read as theirs; the Musketeer
+    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (9, 23))  # 5 s on: likely ours, read as theirs; the Musketeer
     assert hand[RuleBrain(CARDS).decide(s, 31.0).slot] == "Arrows"  # 21 s on: ours are gone, these are theirs
 
 
@@ -555,11 +555,13 @@ def test_rule_brain_meets_a_push_inside_our_towers_range():
     assert p == Play(0, (13, 21)), p  # it comes to us, into the tower's range
 
 
-def test_rule_brain_puts_a_ranged_defender_behind_the_lanes_tower():
+def test_rule_brain_puts_a_ranged_defender_in_the_middle():
+    """The pros (the lessons, 2026-10-06): on defence the Musketeer goes in the middle in 62% of 244 plays, the
+    Archers in 56% of 644, behind the push's tower in 7% and 4%; the push turns to them under both princess towers."""
     s = battle(["Musketeer", "Giant", None, None], 5.0, [(4, 18, 2, False)])
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (3, 27))  # the tower takes the hits, she shoots over it
-    s.towers = {"friendly_left": "destroyed"}
-    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # no tower left there: in front of the push
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (8, 23))
+    s = battle(["Archers", "Giant", None, None], 5.0, [(14, 18, 2, False)])
+    assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (9, 23))  # a right push: the middle from its side
 
 
 def test_rule_brain_sends_minions_over_a_push_that_cannot_hit_air():
