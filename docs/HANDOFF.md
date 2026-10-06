@@ -325,7 +325,14 @@ pushes): a reserve rule would not help.
 - **Branches cleaned (10-06):** only `main`; the experiments that lost their A/B are tags `archive/detector-both`
   (v11, 4-11), `archive/detector-1001` (v10), `archive/v12`, `archive/v8`, `archive/punish-rule`.
 - **The learned brain retrained** on the pros' lessons plus the bot's own wins since 10-03 (`data/bot_wins/`, hard
-  links to 209 win clips; lessons in `data/plays_bot/`): see `models/brain/train_wins.log`.
+  links to 209 win clips; lessons in `data/plays_bot/`, x5): `models/brain/wins.pt`, `train_wins.log`. Offline it
+  copies the bot's held-out wins better (card 0.61 against 0.55, card and tile within 1 0.34 against 0.23, plays when
+  they played 0.68 against 0.20), but **in matches it lost**: alternated with best.pt (`bot.batches --models`) on
+  10-06, best 12-8, wins 9-11. best.pt stays the default.
+- **v23** a Skeleton Army always worth Arrows (swarms count in full from 4 seen; more than 3 Skeletons are an army);
+  **v24** a defensive spell only after its target stayed worth it on every look for 0.4 s (a one-look misread threw
+  Arrows on nothing); **v25** their Mortar or X-Bow gets Minions (it can't hit air), else the Mini P.E.K.K.A or Knight
+  under it, else a Fireball, at our bridge in its lane (all three the user's, 10-06).
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
