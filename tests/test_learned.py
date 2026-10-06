@@ -315,6 +315,24 @@ def test_the_musketeer_snipes_the_wizard_locked_on_our_giant():
     assert Guarded(RuleBrain(CARDS), NetWaits()).decide(poor, 30.0) is None  # the Musketeer's 4 not there yet
 
 
+def test_their_mortar_gets_a_troop_it_cannot_hit():
+    """The user, 2026-10-06 (a screenshot): their Mortar at their bridge shelled our tower and the bot never went for
+    it. A Mortar can't hit air nor what stands under it: Minions at our bridge in its lane, else the Mini P.E.K.K.A,
+    else the Knight, else a Fireball on it (the pros' most common answer); once, while that troop may be at it."""
+    mortar = Unit("Mortar", 14, 13, False, False, False)
+    calm = State("battle", hand=["Knight", "Minions", "Arrows", "Giant"], elixir=6.0, units=[mortar])
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    p = brain.decide(calm, 30.0)
+    assert p == Play(1, (14, 17)) and brain.why == "mortar", (p, brain.why)  # Minions: it can't hit air
+    assert brain.decide(calm, 32.0) is None  # sent: not twice
+    p = Guarded(RuleBrain(CARDS), NetWaits()).decide(
+        State("battle", hand=["Knight", "Mini P.E.K.K.A", "Arrows", "Giant"], elixir=6.0, units=[mortar]), 30.0)
+    assert p == Play(1, (14, 17)), p  # no Minions: the Mini P.E.K.K.A under it
+    p = Guarded(RuleBrain(CARDS), NetWaits()).decide(
+        State("battle", hand=["Fireball", "Arrows", "Giant", "Archers"], elixir=6.0, units=[mortar]), 30.0)
+    assert p and p.slot == 0 and abs(p.tile[0] - 14) <= 1 and abs(p.tile[1] - 13) <= 1, p  # a Fireball on it
+
+
 def test_each_play_says_why():
     """The user, 2026-10-04: the play log says why each card went, to see which rule played it."""
     from bot.brain import Finisher
@@ -606,8 +624,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v24-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v24-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v25-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v25-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

@@ -221,16 +221,22 @@ class Guarded:
     SNIPER, SNIPED = "Musketeer", frozenset({"Wizard", "Witch", "Executioner", "Electro Wizard", "Ice Wizard",
                                              "Musketeer"})
     LOCKED, SEEN, SNIPE_BEHIND = 6.0, 12.0, 3
+    # Their siege buildings, and what goes for one (the first in hand): air it can't hit, then melee under it, then a
+    # Fireball on it; s before another answer.
+    SIEGE, SIEGE_ANSWERS, SIEGE_AGAIN = frozenset({"Mortar", "X-Bow"}), ("Minions", "Mini P.E.K.K.A", "Knight",
+                                                                       "Fireball"), 12.0
 
     def __init__(self, rules, learned):
         self.rules, self.learned = rules, learned
         self.held = {}  # lane (0 left, 1 right) -> when a troop of ours last went there, on our half
         self.pushes = {}  # lane -> [first, last seen, counter-pushed, met] of their last push there
         self.calm = None  # when this brain first saw our half clear of them, since they were last on it
+        self.sieged = float("-inf")  # when a troop last went for their Mortar or X-Bow
 
     def new_battle(self, t):
         self.learned.new_battle(t)
         self.held, self.pushes, self.calm = {}, {}, None
+        self.sieged = float("-inf")
 
     def decide(self, state, t):
         for lane in {int(th[0] >= COLS / 2) for th in state.threats}:
@@ -261,6 +267,9 @@ class Guarded:
             self.rules.defended_at = gap  # its other defences are the net's to choose: the gap stays unspent
             self.why = "net"  # _hold: "defender" when the rule brain's goes instead
             return self._hold(state, t, self._net(state, t))
+        if (siege := self._siege(state, t)) is not None:
+            self.why = "mortar"
+            return siege
         snipe = self._snipe(state)
         if snipe == "wait":  # their Wizard on its way to our Giant: the Musketeer kept for it, unless at full
             if (state.elixir or 0) < self.rules.OVERFLOW:
@@ -278,6 +287,25 @@ class Guarded:
                 play = self._net(state, t, force=True)
                 self.why = "net, at full elixir"
         return play
+
+    def _siege(self, state, t):
+        """Their Mortar or X-Bow seen, no push on our half: a troop it can't hit at our bridge in its lane (SIEGE_ANSWERS:
+        Minions fly, the Mini P.E.K.K.A and the Knight stand under it), else a Fireball on it -> Play, or None; once per
+        SIEGE_AGAIN s (the user, 2026-10-06: their Mortar shelled our tower, nothing went for it)."""
+        units = getattr(state, "units", None) or ()
+        siege = [u for u in units if not u.ours and base(u.name) in self.SIEGE]
+        if not siege or t - self.sieged < self.SIEGE_AGAIN:
+            return None
+        m = max(siege, key=lambda u: u.y)
+        ready = {base(c): i for i, c in enumerate(state.hand)
+                 if c and base(c) in self.rules.cards and self.rules.cards[base(c)][0] <= (state.elixir or 0)}
+        card = next((c for c in self.SIEGE_ANSWERS if c in ready), None)
+        if card is None:
+            return None
+        self.sieged = t
+        x = min(max(m.x, 0), COLS - 1)
+        tile = (x, m.y) if self.rules.cards[card][1] == "Spell" else (x, OWN_FIRST_ROW)
+        return Play(ready[card], tile)
 
     def _snipe(self, state):
         """The user's rule (2026-10-05): their Wizard (or another ranged troop of SNIPED) put on our Giant: once it is
