@@ -417,6 +417,7 @@ def main():
                          "elixir); learned: the net alone; rules: the deck's rule brain; hybrid: rules say when, the "
                          "net what and where")
     ap.add_argument("--model", default="models/brain/best.pt", help="the learned brain (recording.train_brain)")
+    ap.add_argument("--tag", help="added to the results' deck label (bot.batches --models: which learned brain)")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
@@ -443,6 +444,7 @@ def main():
         from bot.brain import friendly_levels
         friendly_levels()  # every card at level 11 there: our spells do more
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
+    deck = f"{deck}-{args.tag}" if args.tag else deck
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
          friendly=args.friendly,  # friendlies apart: a person, not the server's players

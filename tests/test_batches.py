@@ -13,6 +13,14 @@ def test_a_batch_line_has_its_record_and_the_hunters_counts():
     assert summary_line("t", two, "").startswith("t  guarded-giant-v13-finish 1-0, guarded-giant-v14-finish 2-1"),         summary_line("t", two, "")
 
 
+
+def test_models_alternate_by_match_each_with_its_own_label():
+    """The user, 2026-10-06: the retrained learned brain against the old one, a match each by turns (one checkout)."""
+    from bot.batches import arm_command
+    cmd = arm_command(None, "models/brain/wins.pt", "python")
+    assert cmd[-4:] == ["--model", "models/brain/wins.pt", "--tag", "wins"], cmd
+    assert arm_command(None, None, "python")[-2:] == ["--matches", "1"]
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -3,6 +3,7 @@ until --batches are done or the stop file (data/bot_matches/STOP) is there.
 
     python -m bot.batches --batches 3
     python -m bot.batches --batches 1 --arms .worktrees/v13 .   # two versions, one match each by turns
+    python -m bot.batches --batches 1 --models models/brain/best.pt models/brain/wins.pt   # two learned brains
 
 Each batch's log: data/bot_matches/run_batch_<date>_<n>.log; its hunter report: runs/review/bughunt_*.txt; the summary:
 runs/review/batches.txt (time, each brain's wins-losses, the hunter's incidents by kind). Delete the stop file to play
@@ -33,11 +34,21 @@ def summary_line(since, rows, report):
     return f"{since}  {', '.join(records) or '-'}  hunter: {found}"
 
 
+def arm_command(arm, model, python):
+    """One match of an arm: a checkout (`arm`, its own .venv) or, in this checkout, a learned brain (`model`),
+    its results labelled with the model's name."""
+    if arm:
+        return [str(Path(arm).resolve() / ".venv/Scripts/python.exe"), "-m", "bot.loop", "--matches", "1"]
+    cmd = [python, "-m", "bot.loop", "--matches", "1"]
+    return cmd + ["--model", model, "--tag", Path(model).stem] if model else cmd
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--batches", type=int, default=3)
     ap.add_argument("--matches", type=int, default=10, help="matches a batch (with --arms: each arm's)")
     ap.add_argument("--arms", nargs="+", help="checkouts of the versions to alternate, a match each by turns")
+    ap.add_argument("--models", nargs="+", help="learned brains to alternate in this checkout, a match each by turns")
     args = ap.parse_args()
     for n in range(1, args.batches + 1):
         if STOP_FILE.exists():
@@ -47,15 +58,16 @@ def main():
         log = OUT / f"run_batch_{datetime.now():%m%d_%H%M}_{n}.log"
         print(f"batch {n}: {args.matches} matches -> {log}", flush=True)
         with open(log, "w", encoding="utf-8") as f:
-            if args.arms:
-                for k in range(args.matches * len(args.arms)):
+            if args.arms or args.models:
+                arms = [(a, None) for a in args.arms or ()] + [(None, m) for m in args.models or ()]
+                for k in range(args.matches * len(arms)):
                     if STOP_FILE.exists():
                         break
-                    arm = args.arms[k % len(args.arms)]
-                    f.write(f"=== {arm}, match {k // len(args.arms) + 1}\n")
+                    arm, model = arms[k % len(arms)]
+                    f.write(f"=== {arm or model}, match {k // len(arms) + 1}\n")
                     f.flush()
-                    subprocess.run([str(Path(arm).resolve() / ".venv/Scripts/python.exe"), "-m", "bot.loop",
-                                    "--matches", "1"], cwd=arm, stdout=f, stderr=subprocess.STDOUT)
+                    subprocess.run(arm_command(arm, model, sys.executable), cwd=arm or ".", stdout=f,
+                                   stderr=subprocess.STDOUT)
             else:
                 subprocess.run([sys.executable, "-m", "bot.loop", "--matches", str(args.matches)], stdout=f,
                                stderr=subprocess.STDOUT)
