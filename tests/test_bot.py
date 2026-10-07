@@ -299,6 +299,16 @@ def test_finisher_spells_a_tower_they_can_take_before_anything_else():
     assert brain.decide(finish_state({"enemy_left": 40}, towers={"enemy_left": "destroyed"}), 9.0) == Play(0, (3, 17))
 
 
+def test_finisher_chips_a_tower_our_two_spells_take_one_after_the_other():
+    """The user, 2026-10-08 (23:55's match): their king at 144, the Fireball in hand, the Arrows just thrown on troops:
+    100 alone short of it, so nothing went till the end. The one in hand now, the other once it cycles back."""
+    brain = Finisher(Knights(), load_cards())  # Fireball 75 and Arrows 42 here: 117 together
+    hand = ("Knight", "Fireball", "Minions", "Giant")
+    assert brain.decide(finish_state({"enemy_king": 100}, hand=hand), 0.0) == Play(1, Finisher.TOWERS["enemy_king"])
+    assert brain.why == "finish"
+    assert brain.decide(finish_state({"enemy_king": 150}, hand=hand), 9.0) == Play(0, (3, 17))  # past both: no chip
+
+
 def test_finisher_saves_the_elixir_for_a_tower_it_can_take():
     brain = Finisher(Knights(), load_cards())
     assert brain.decide(finish_state({"enemy_king": 110}, elixir=2.0, threats=[Threat(3, 20, 3, False)]), 0.0) is None
