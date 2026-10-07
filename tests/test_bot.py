@@ -1,4 +1,5 @@
 """Checks for the bot's parts with fakes: no BlueStacks, no adb. Run: python -m tests.test_bot"""
+import dataclasses
 import json
 import tempfile
 from pathlib import Path
@@ -1147,6 +1148,38 @@ def test_each_result_is_saved_with_the_win_rate():
         assert len(list((Path(d) / "results").glob("*.jpg"))) == 3  # result screens, to check by eye
         _, said, _ = drive([MENU] * 110 + match + [won] * 30 + [MENU] * 110, matches=1, results=results)
         assert "result: win; this run 1-0 (100%), giant all time 2-1 (67%)" in said, said  # all time spans runs
+
+
+def test_each_result_keeps_that_battles_opponent_level():
+    won = State("button", button=(0.5, 0.9), name="ok_result", winner="win")
+    seen = dataclasses.replace(FIGHT, their_level=7)
+    with tempfile.TemporaryDirectory() as d:
+        results = Path(d) / "results.csv"
+        states = ([MENU] * 110 + [seen] * 400 + [UNKNOWN] * 40 + [won] * 30 + [MENU] * 110 + [FIGHT] * 400 +
+                  [UNKNOWN] * 40 + [won] * 30 + [MENU] * 110)
+        import bot.brain as b
+        kept = dict(b.SPELL_KILLS), dict(b.THEIR_LEVEL)  # the loop sets their level for our spells: put back after
+        try:
+            drive(states, matches=2, results=results)
+        finally:
+            b.SPELL_KILLS.update(kept[0])
+            b.THEIR_LEVEL.clear()
+            b.THEIR_LEVEL.update(kept[1])
+        assert [r["their_level"] for r in read_results(results)] == ["7", ""]  # the second's never read: not the first's
+
+
+def test_a_situations_expectations_judge_the_brains_plays():
+    from bot.situations import holds
+    cards = load_cards()
+    plays = [{"card": "Giant", "tile": [3, 20]}, {"card": "Arrows", "tile": [4, 22]},
+             {"card": "Knight (Evo)", "tile": [14, 22]}, {"card": "Fireball", "tile": list(Finisher.TOWERS["enemy_left"])}]
+    assert holds("play", plays, cards) and not holds("play", [], cards)
+    assert holds("card:Knight", plays, cards) and not holds("card:Minions", plays, cards)
+    assert holds("no-card:Minions", plays, cards) and not holds("no-card:Arrows", plays, cards)
+    assert holds("lane:right", plays, cards)  # the Knight
+    assert not holds("lane:left", plays, cards)  # only the Giant and a spell went there
+    assert holds("tower", plays, cards) and not holds("tower", plays[:3], cards)
+    assert not holds("lane:right*2", plays, cards) and holds("lane:right*2", plays + plays[2:3], cards)
 
 
 def test_play_again_between_matches_and_ok_after_the_last():

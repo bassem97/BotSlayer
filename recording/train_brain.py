@@ -3,6 +3,8 @@
     python -m recording.train_brain                  # data/plays -> models/brain/best.pt (GPU if there is one)
     python -m recording.train_brain --epochs 20
     python -m recording.train_brain --extra data/plays_bot --extra-weight 5   # the bot's own wins too
+    python -m recording.train_brain --init models/brain/best.pt --deck-min 4 --lr 2e-4 --out models/brain/deck.pt
+        # fine-tune on the clips of pros playing our deck (4 or more of our 8 cards: 149 of 5,164 clips)
 
 Loss: the choice (wait / slot) on every example, plus the tile for plays that have one, the tile scored only over
 the tiles the card may go (the chosen card is the one the player played). Keeps the epoch with the lowest val loss.
@@ -14,9 +16,20 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from bot.brain import COLS, load_cards
+from bot.brain import COLS, base, load_cards
 from bot.learned import INPUTS, BrainNet, Encoder, save
 from recording.brain_data import Examples, build_vocab, read, split
+
+
+OUR_DECK = {"Knight", "Archers", "Minions", "Arrows", "Fireball", "Giant", "Mini P.E.K.K.A", "Musketeer"}
+
+
+def our_deck(lessons, k):
+    """The lessons of the clips whose player showed k or more of our deck's cards (in hand, next or played)."""
+    seen = {}
+    for x in lessons:
+        seen.setdefault(x["clip"], set()).update(base(c) for c in [*x["hand"], x["next"], x["card"]] if c)
+    return [x for x in lessons if len(seen[x["clip"]] & OUR_DECK) >= k]
 
 
 def mix(lessons, extra, weight):
@@ -35,13 +48,17 @@ def _step(net, b, device):
     return loss, choice, tile, b
 
 
-def train(train_set, val_set, vocab, epochs=10, device="cpu", out=None, dim=64, lr=1e-3, batch=256, say=print):
-    net = BrainNet(len(vocab), dim).to(device)
+def train(train_set, val_set, vocab, epochs=10, device="cpu", out=None, dim=64, lr=1e-3, batch=256, say=print,
+          init=None):
+    net = BrainNet(len(vocab), dim)
+    if init:  # a trained net's weights to start from (same vocabulary and size)
+        net.load_state_dict(init)
+    net = net.to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=lr)
     best = None
-    for epoch in range(1, epochs + 1):
+    for epoch in range(0 if init else 1, epochs + 1):  # epoch 0: the starting net as it was, scored first
         net.train()
-        for b in DataLoader(train_set, batch_size=batch, shuffle=True):
+        for b in DataLoader(train_set, batch_size=batch, shuffle=True) if epoch else ():
             loss, *_ = _step(net, b, device)
             opt.zero_grad()
             loss.backward()
@@ -83,11 +100,18 @@ def main():
     ap.add_argument("--out", default="models/brain/best.pt")
     ap.add_argument("--extra", help="more lessons (the bot's own wins: data/plays_bot)")
     ap.add_argument("--extra-weight", type=int, default=1, help="times each extra lesson counts in training")
+    ap.add_argument("--deck-min", type=int, help="only the clips showing this many of our deck's 8 cards")
+    ap.add_argument("--init", help="a trained net to start from (its vocabulary and size are kept)")
     args = ap.parse_args()
     cards, pros = load_cards(), read(args.plays)
+    if args.deck_min:
+        pros = our_deck(pros, args.deck_min)
     extra = read(args.extra) if args.extra else []
     lessons = pros + extra
-    vocab = build_vocab(lessons)
+    ck = torch.load(args.init, map_location="cpu", weights_only=False) if args.init else None
+    vocab = ck["vocab"] if ck else build_vocab(lessons)
+    if ck:
+        args.dim = ck["dim"]
     enc = Encoder(vocab, cards)
     part = lambda ls, s: [x for x in ls if split(x["clip"]) == s]  # noqa: E731
     sets = {"train": Examples(mix(part(pros, "train"), part(extra, "train"), args.extra_weight), enc, cards),
@@ -96,7 +120,7 @@ def main():
           flush=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     _, m = train(sets["train"], sets["val"], vocab, args.epochs, device, args.out, args.dim, args.lr, args.batch,
-                 say=lambda s: print(s, flush=True))
+                 say=lambda s: print(s, flush=True), init=ck and ck["model"])
     print(f"best epoch {m['epoch']} -> {args.out}")
 
 

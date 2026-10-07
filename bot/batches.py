@@ -75,10 +75,14 @@ def main():
                               text=True, encoding="utf-8", errors="replace")
         rows = [r for r in read_results() if r["time"] >= since]
         line = summary_line(since, rows, hunt.stdout)
+        # The margin (their towers' HP lost less ours, -2 to 2) says more than 10 results (bot.scorecard)
+        card = subprocess.run([sys.executable, "-m", "bot.scorecard", "--since", since], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace").stdout
+        card = "\n".join("    " + s for s in card.splitlines() if s.strip() and not s.startswith("reading"))
         SUMMARY.parent.mkdir(parents=True, exist_ok=True)
         with open(SUMMARY, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-        print(line, flush=True)
+            f.write(line + "\n" + card + "\n")
+        print(line + "\n" + card, flush=True)
 
 
 if __name__ == "__main__":

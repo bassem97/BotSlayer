@@ -1,0 +1,5 @@
+{"name": "20261007_200347_81", "clip": "bot_20261007_200347.mp4", "start": 69.0, "end": 82.0, "expect": ["lane:right*2"], "note": "right tower fell, 8 elixir held, one Archers in the middle"}
+{"name": "20261007_203627_126", "clip": "bot_20261007_203627.mp4", "start": 114.0, "end": 127.0, "expect": ["lane:right*2"], "note": "right tower fell, 8 elixir held"}
+{"name": "20261007_213419_73", "clip": "bot_20261007_213419.mp4", "start": 61.0, "end": 74.0, "expect": ["lane:right*2"], "note": "right tower fell, 8 elixir held, one Musketeer in the middle"}
+{"name": "20261007_221019_133", "clip": "bot_20261007_221019.mp4", "start": 121.0, "end": 134.0, "expect": ["lane:left*2"], "note": "left tower fell, 6-8 elixir held"}
+{"name": "20261007_214715_137", "clip": "bot_20261007_214715.mp4", "start": 136.0, "end": 141.0, "expect": ["tower", "no-card:Knight"], "note": "their right tower at 36 HP, Fireball in hand with 4 elixir; a Knight went instead"}

@@ -58,6 +58,9 @@ TAP_THROUGH = ((0.5, 0.39), (0.5, 0.96))  # frame-normalized: the arena's empty 
 # Road's OK; on the menu, the Battle tab): what tapped today's reward chests and Trophy Road away (2026-10-02)
 TAP_EVERY, TAPS_MAX = 1.0, 60  # s between taps on an unknown screen; taps on one before it only waits
 RESULTS = OUT / "results.csv"  # time,result,clip,source,deck; result win | loss | unknown (no "WINNER!": draw/missed)
+# their_level: their king's level badge in that battle (bot.eyes.read_level; blank: unread, and every row before
+# 2026-10-07): the server matches by trophies, so a better bot meets stronger players and its win rate alone stays ~50%
+FIELDS = ["time", "result", "clip", "source", "deck", "their_level"]
 
 
 def tally(rows):
@@ -79,6 +82,8 @@ def stats(path=RESULTS):
         print(day, tally([r for r in rows if r["time"].startswith(day)])[2])
     for deck in sorted({r["deck"] for r in rows}):
         print("deck", deck, tally([r for r in rows if r["deck"] == deck])[2])
+    for level in sorted({r.get("their_level") for r in rows} - {None, ""}):
+        print("their level", level, tally([r for r in rows if r.get("their_level") == level])[2])
     print("all time", tally(rows)[2], f"({len(rows)} matches)")
 
 
@@ -177,6 +182,7 @@ class Loop:
         self.stop_file = stop_file and Path(stop_file)
         self.friendly = friendly  # a friendly against the user: never Battle, never a tap on their invite screens
         self.their_level = None  # the opponent's level the spells' kill lists were last set for
+        self.battle_level = None  # this battle's opponent's level, once read (results.csv)
         self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
         # Our deck's levels (bot.deck): read_deck(frame) -> {card: level}, looked at once from the menu, before its
         # first Battle; deck_at: when the Cards tab was opened (the frame DECK_WAIT s on is read).
@@ -202,6 +208,7 @@ class Loop:
                 if self.result_due:  # the result screen was never seen
                     self._result("unknown", None)
                 self.in_battle, self.battle_start, self.pressed, self.ours = True, now, None, {}
+                self.battle_level = None  # this opponent's, once read: kept with the result
                 if hasattr(self.eyes, "new_battle"):
                     self.eyes.new_battle()  # the towers are read against this battle's start
                 if hasattr(self.brain, "new_battle"):
@@ -209,6 +216,7 @@ class Loop:
                 self.their.new_battle(now)
                 self.say("battle started")
             self.last_battle = now
+            self.battle_level = getattr(state, "their_level", None) or self.battle_level
             if not self.friendly and (level := getattr(state, "their_level", None)) and level != self.their_level:
                 from bot.brain import set_their_level
                 set_their_level(level)  # what our level-3 spells kill against them
@@ -320,8 +328,9 @@ class Loop:
         with open(self.results, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             if new:
-                w.writerow(["time", "result", "clip", "source", "deck"])
-            w.writerow([f"{stamp:%Y-%m-%d %H:%M:%S}", result, clip, "result screen", self.deck])
+                w.writerow(FIELDS)
+            w.writerow([f"{stamp:%Y-%m-%d %H:%M:%S}", result, clip, "result screen", self.deck,
+                        self.battle_level or ""])
         if frame is not None:  # to check the reading by eye
             shots = self.results.parent / "results"
             shots.mkdir(exist_ok=True)

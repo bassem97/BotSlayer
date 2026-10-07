@@ -48,6 +48,15 @@ def test_the_bots_own_wins_join_the_lessons_counted_several_times():
     assert mix(pros, [], 3) == pros
 
 
+def test_our_deck_keeps_the_clips_whose_player_holds_enough_of_our_cards():
+    from recording.train_brain import our_deck
+    ours = [lesson("play", 1.0, ["Knight", "Giant (Evo)", "Minions", "Arrows"], 9.0, "Giant", 2),
+            lesson("wait", 2.0, ["Fireball", "Musketeer", "Knight", "Hog Rider"], 5.0)]
+    theirs = [lesson("wait", 1.0, ["Hog Rider", "Cannon", "Knight", "Log"], 5.0)]
+    got = our_deck([dict(x, clip="A_m01") for x in ours] + [dict(x, clip="B_m01") for x in theirs], 5)
+    assert {x["clip"] for x in got} == {"A_m01"} and len(got) == 2, got  # Knight Giant Minions Arrows Fireball Musketeer
+
+
 def test_examples_label_the_slot_and_tile_and_drop_plays_whose_slot_holds_another_card():
     lessons = [lesson("wait", 1.0, ["Knight", "Giant", "Minions", "Cannon"], 2.0),
                lesson("play", 2.0, ["Knight", "Giant", "Minions", "Cannon"], 9.0, "Giant", 2, [4, 20],
