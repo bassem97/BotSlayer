@@ -286,6 +286,8 @@ class Guarded:
             else:  # the net's best card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
                 play = self._net(state, t, force=True)
                 self.why = "net, at full elixir"
+                if play and base(state.hand[play.slot]) in self.rules.RANGED:  # the pros: behind our king, not a corner
+                    play = Play(play.slot, self.BEHIND_KING[self.rules.lane])
         return play
 
     def _siege(self, state, t):
