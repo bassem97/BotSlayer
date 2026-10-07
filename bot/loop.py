@@ -61,6 +61,7 @@ RESULTS = OUT / "results.csv"  # time,result,clip,source,deck; result win | loss
 # their_level: their king's level badge in that battle (bot.eyes.read_level; blank: unread, and every row before
 # 2026-10-07): the server matches by trophies, so a better bot meets stronger players and its win rate alone stays ~50%
 FIELDS = ["time", "result", "clip", "source", "deck", "their_level"]
+LEVELS_FILE = OUT / "our_levels.json"  # our deck's levels as last read off the Cards tab
 
 
 def tally(rows):
@@ -315,6 +316,8 @@ class Loop:
         if levels:
             set_our_levels(levels)
             self.say("our levels: " + ", ".join(f"{c} {n}" for c, n in sorted(levels.items())))
+            if self.results:  # for the next runs of a batch (--known-levels): no Cards tab before each match
+                LEVELS_FILE.write_text(json.dumps(levels), encoding="utf-8")
         else:
             self.say("our deck not read: levels kept")
 
@@ -427,6 +430,7 @@ def main():
                          "net what and where")
     ap.add_argument("--model", default="models/brain/best.pt", help="the learned brain (recording.train_brain)")
     ap.add_argument("--tag", help="added to the results' deck label (bot.batches --models: which learned brain)")
+    ap.add_argument("--known-levels", action="store_true", help="our levels from " + str(LEVELS_FILE) + " (read this run of batches already): no Cards tab before the battle")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:5555")
     ap.add_argument("--adb", default=ADB)
@@ -452,12 +456,15 @@ def main():
     if args.friendly:
         from bot.brain import friendly_levels
         friendly_levels()  # every card at level 11 there: our spells do more
+    known = args.known_levels and LEVELS_FILE.exists()
+    if known:
+        set_our_levels(json.loads(LEVELS_FILE.read_text(encoding="utf-8")))
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     deck = f"{deck}-{args.tag}" if args.tag else deck
     Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
          friendly=args.friendly,  # friendlies apart: a person, not the server's players
-         read_deck=lambda frame: read_levels(frame, eyes.detector.classify)).run()
+         read_deck=None if known else lambda frame: read_levels(frame, eyes.detector.classify)).run()
 
 
 if __name__ == "__main__":

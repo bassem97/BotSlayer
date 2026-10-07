@@ -66,7 +66,8 @@ def main():
                     arm, model = arms[k % len(arms)]
                     f.write(f"=== {arm or model}, match {k // len(arms) + 1}\n")
                     f.flush()
-                    subprocess.run(arm_command(arm, model, sys.executable), cwd=arm or ".", stdout=f,
+                    known = ["--known-levels"] if model and (n, k) != (1, 0) else []  # read once, before the first
+                    subprocess.run(arm_command(arm, model, sys.executable) + known, cwd=arm or ".", stdout=f,
                                    stderr=subprocess.STDOUT)
             else:
                 subprocess.run([sys.executable, "-m", "bot.loop", "--matches", str(args.matches)], stdout=f,
