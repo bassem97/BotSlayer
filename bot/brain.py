@@ -7,7 +7,7 @@ import json
 import math
 from functools import lru_cache
 from collections import namedtuple
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.vision.ui_regions import ARENA_TILES
@@ -226,7 +226,9 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v28"  # (v27 with the next defender without the gap at 7 elixir against a push of 3 or more, 2026-10-06; v27: v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
+    LABEL = "giant-v30"  # (v28 with a Hog Rider answered without the defence gap nor a lane held by a defender sent
+    # before it, and the Finisher keeping its spell's elixir while a tower it takes waits out its quiet: the situation
+    # bank, 2026-10-07; v28:v27 with the next defender without the gap at 7 elixir against a push of 3 or more, 2026-10-06; v27: v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
     # "giant-v2" up to 2026-09-30: a spell on any group big enough, killed or not; "giant-v3" up to 2026-09-30
     # evening: a Knight under an air group, and (guarded) a push without a troop of ours left to the net; "giant-v4"
     # up to 2026-09-30 18:00: spells on badge groups when the detector saw no one, on our own Minions read as theirs,
@@ -384,8 +386,12 @@ class RuleBrain:
         for i, c in options:
             slot.setdefault(c, i)
         tanks = [th for th in threats if th.tank]
+        rush = [th for th in threats if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in rushers)]
         within = t - self.defended_at < self.DEFEND_GAP
-        flush = within and self.elixir >= self.FLUSH and max((th.n for th in threats), default=0) >= self.FLUSH_PUSH
+        # A Hog Rider (TANK_KILLER_FOR) skips the gap too: it is on our tower in 2 s (the situation bank, 20261007_200347:
+        # it came 2 s after our Archers, the Knight in hand, and took the tower inside the gap)
+        flush = within and (rush or self.elixir >= self.FLUSH and max((th.n for th in threats), default=0)
+                            >= self.FLUSH_PUSH)
         gap = within and not flush  # flush: troops only, never a second spell on the same push
         if flush:
             slot = {c: i for c, i in slot.items() if self.cards[c][1] != "Spell"}
@@ -407,7 +413,6 @@ class RuleBrain:
             elif group.n >= n:
                 spell, spell_tile = s, (min(max(group.x, 0), COLS - 1), min(max(group.y, 0), ROWS - 1))
                 break
-        rush = [th for th in threats if any(abs(x - th.x) <= 2 and abs(y - th.y) <= 2 for x, y in rushers)]
         target = max(tanks or rush or threats, key=lambda th: th.y)
         play = why = None
         if not tanks and (barbs := self._barbarians(threats, slot, seen, towers or {}, t)):
@@ -425,7 +430,7 @@ class RuleBrain:
         elif spell:
             play, why = Play(slot[spell], spell_tile), "spell"
         elif defender := self.defender(target, slot, seen, towers):
-            play, why = defender, "defender"
+            play, why = defender, "rush" if rush else "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
         if play:
@@ -602,12 +607,15 @@ class Finisher:
                 self.why = "finish (tiebreak)"
                 return Play(spells[max(ready, key=self.TOWER_DAMAGE.get)], self.TOWERS[weakest])
         ours = [(u.x, u.y) for u in getattr(state, "units", None) or () if u.ours]
+        keep = 0  # elixir kept for a spell that takes a tower alone once its QUIET is out
         for tower, left in sorted(hp.items(), key=lambda th: th[1]):
             (tx, ty), (dx, dy) = self.TOWERS[tower], self.ON_TOWER
             if (towers.get(tower) == "destroyed" or t - self.cast.get(tower, float("-inf")) < self.FLIGHT
                     or any(abs(x - tx) <= dx and 0 <= y - ty <= dy for x, y in ours)
-                    or t - hit.get(tower, float("-inf")) < self.QUIET
                     or sum(self.TOWER_DAMAGE[s] for s in spells) < left):
+                continue
+            if t - hit.get(tower, float("-inf")) < self.QUIET:
+                keep = max(keep, min((self.cards[s][0] for s in spells if self.TOWER_DAMAGE[s] >= left), default=0))
                 continue
             ready = [s for s in spells if self.cards[s][0] <= (state.elixir or 0)]
             alone = [s for s in ready if self.TOWER_DAMAGE[s] >= left]
@@ -618,8 +626,14 @@ class Finisher:
                 return Play(spells[spell], self.TOWERS[tower])
             if tower == "enemy_king" or not state.threats:
                 return None  # save the elixir for it
-        play = self.brain.decide(state, t)
+        # The brain under it sees the elixir less what is kept: it plays what is left, its timers right
+        under = replace(state, elixir=state.elixir - keep) if keep and state.elixir is not None else state
+        play = self.brain.decide(under, t)
         self.why = getattr(self.brain, "why", None)  # why the play under it went: the play log says
+        if play and keep and (card := base(state.hand[play.slot])) not in spells and (
+                (state.elixir or 0) - self.cards[card][0] < keep):
+            self.why = "keeping the finish"  # the situation bank, 20261007_214715: a Knight took the Fireball's 4
+            return None
         return play
 
 

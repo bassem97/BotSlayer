@@ -264,6 +264,15 @@ def test_finisher_leaves_a_tower_to_the_troops_still_hitting_it():
     assert brain.decide(finish_state({"enemy_right": 104}, hit={"enemy_right": 9.0}), 10.0) == Play(0, (3, 17))
     assert brain.decide(finish_state({"enemy_right": 104}, hit={"enemy_right": 9.0}), 11.5) == Play(1, (14, 5))
 
+def test_finisher_keeps_the_spells_elixir_while_it_waits_out_the_quiet():
+    """The situation bank, 20261007_214715: our Fireball took their tower to 36; waiting out its QUIET, the Knight went
+    on a lone troop with 4.1 elixir and the Fireball had to wait 8 s more. Plays that leave the spell's cost go on."""
+    brain, hit = Finisher(Knights(), load_cards()), {"enemy_right": 9.5}
+    hand = ("Knight", "Archers", "Fireball", "Giant")
+    assert brain.decide(finish_state({"enemy_right": 36}, 4.1, hit=hit, hand=hand), 10.0) is None  # keeps the 4
+    assert brain.why == "keeping the finish", brain.why
+    assert brain.decide(finish_state({"enemy_right": 36}, 8.0, hit=hit, hand=hand), 10.0) == Play(0, (3, 17))  # 5 left
+    assert brain.decide(finish_state({"enemy_right": 36}, 4.1, hit=hit, hand=hand), 11.6) == Play(2, (14, 5))
 
 
 def test_finisher_leaves_a_tower_our_troops_stand_at():
@@ -1180,6 +1189,27 @@ def test_a_situations_expectations_judge_the_brains_plays():
     assert not holds("lane:left", plays, cards)  # only the Giant and a spell went there
     assert holds("tower", plays, cards) and not holds("tower", plays[:3], cards)
     assert not holds("lane:right*2", plays, cards) and holds("lane:right*2", plays + plays[2:3], cards)
+    timed = [dict(p, t=float(10 * i)) for i, p in enumerate(plays)]  # at 0, 10, 20, 30 s
+    assert holds("tower@25-35", timed, cards) and not holds("tower@0-25", timed, cards)
+
+
+def test_a_situation_replay_takes_a_played_card_out_of_the_hand_for_its_cycle():
+    from bot.situations import CYCLE, Spy
+
+    class Always:
+        def decide(self, state, t):
+            return Play(0, (3, 20))
+    spy = Spy(Always(), lambda: 0.0)
+    knight = State("battle", hand=["Knight", "Arrows", "Giant", "Minions"], elixir=9.0)
+    gone = State("battle", hand=["Archers", "Arrows", "Giant", "Minions"], elixir=9.0)
+    assert spy.decide(knight, 0.0) and spy.decide(knight, 1.0) is None  # the recording still shows it: played already
+    assert spy.decide(gone, 2.0)  # another card goes
+    assert spy.decide(knight, CYCLE) and len(spy.plays) == 3  # back from its cycle
+    now = [5.0]
+    spent = Spy(Always(), lambda: now[0], real=[[4.0, "Knight"], [4.8, "Arrows"], [9.0, "Giant"]], cards=load_cards())
+    assert spent.elixir(2.0) == 5.0  # the recorded Knight (3) given back; its Arrows not off the bar yet, nor the Giant
+    spent.decide(gone, 5.0)  # this brain's Archers (3)
+    assert spent.elixir(2.0) == 2.0 and spent.elixir(9.5) == 9.5  # ...taken off; never past 10
 
 
 def test_play_again_between_matches_and_ok_after_the_last():

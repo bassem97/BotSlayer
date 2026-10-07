@@ -410,6 +410,21 @@ def test_guarded_waits_only_when_the_rules_waited_on_this_call():
 
 
 
+def test_a_hog_rider_gets_a_troop_at_once_even_in_a_lane_just_defended():
+    """The situation bank, 20261007_200347 (a tower lost, 6-8 elixir held): our Archers went to the middle, (9, 23),
+    for a lone badge at the right bridge; 2 s on their Hog Rider was named in that lane, the Knight in hand and 5
+    elixir. The rules' defence gap and the Guarded brain's held lane both waited; the Hog Rider took the tower."""
+    brain = Guarded(RuleBrain(CARDS), NetWaits())
+    first = State("battle", hand=["Archers", "Arrows", "Minions", "Giant"], elixir=8.1,
+                  threats=[(14, 16, 1, False, False)])
+    assert brain.decide(first, 76.6).tile == (9, 23)  # the ranged defender in the middle: the right lane held
+    hog = State("battle", hand=["Knight", "Arrows", "Minions", "Giant"], elixir=5.1, threats=[(14, 16, 1, False, False)],
+                units=[Unit("Hog Rider", 13, 18, False, False, False)])
+    p = brain.decide(hog, 78.5)
+    assert p and hog.hand[p.slot] in ("Knight", "Minions") and p.tile[0] >= 9 and p.tile[1] >= 15, p
+    assert brain.why == "rush", brain.why
+
+
 class NetWaits:
     def decide(self, state, t, force=False):
         return None
@@ -513,7 +528,7 @@ def test_guarded_never_waits_on_their_hog_rider():
     brain = Guarded(RuleBrain(CARDS), NetWaits())
     swarm = State("battle", hand=hand, elixir=9.0, threats=[(4, 22, 4, False, False)])
     assert base(hand[brain.decide(swarm, 0.0).slot]) == "Arrows"  # the rules' spell: their defence gap starts
-    assert brain.decide(hog, 1.0) == Play(0, (14, 24))  # inside the gap: the lane's Knight, not a wait
+    assert brain.decide(hog, 1.0) == Play(2, (14, 24))  # inside the gap: no gap for a Hog Rider, its tank killer
 
 
 def test_guarded_sends_a_troop_after_its_spell_on_a_push():
