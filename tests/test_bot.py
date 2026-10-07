@@ -1265,6 +1265,25 @@ def test_only_one_bot_plays_at_a_time():
     again.close()
 
 
+def test_the_pass_royale_claims_only_free_rewards():
+    """The user, 2026-10-07: collect the Pass Royale's free tier, never anything paid. A Claim is looked for in the
+    free column only (the paid column has the green Upgrade!, a purchase); the screen is told by its header."""
+    from bot.pass_royale import claim_point, on_pass
+    f = cv2.imread("tests/pass_royale.jpg")
+    assert on_pass(f) and not on_pass(synth_frame())
+    assert on_pass(cv2.imread("tests/pass_royale_scrolled.jpg"))  # scrolled, its header half off the top (it once
+    # tapped the paid column's middle 25 times, taking that for a reward opening)
+    from bot.pass_royale import REVEAL
+    assert REVEAL[1] > 0.9  # reward openings are tapped through at the bottom (the Pass screen's OK), never mid-screen
+    x, y = claim_point(f)
+    assert x < 0.36 and abs(x - 0.16) < 0.03 and abs(y - 0.72) < 0.02, (x, y)  # tier 35's free Claim
+    g = f.copy()
+    g[:, :int(0.36 * g.shape[1])] = (180, 90, 20)  # no Claim in the free column
+    assert claim_point(g) is None  # the Upgrade! button (paid column) is never taken for one
+    x, y = claim_point(cv2.imread("tests/pass_royale_claim_all.jpg"))  # the user: "Claim Rewards" too
+    assert x < 0.42 and abs(x - 0.31) < 0.04 and abs(y - 0.355) < 0.03, (x, y)
+
+
 def test_our_levels_are_read_off_the_battle_deck():
     """The user, 2026-10-04: "take a look at the deck every time we land on the main screen". The Cards tab's Battle
     Deck (tests/deck_tab.jpg, the live window's 831 x 1478) names each card's level under its art."""
