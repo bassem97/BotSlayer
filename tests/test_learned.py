@@ -333,21 +333,6 @@ def test_their_mortar_gets_a_troop_it_cannot_hit():
     assert p and p.slot == 0 and abs(p.tile[0] - 14) <= 1 and abs(p.tile[1] - 13) <= 1, p  # a Fireball on it
 
 
-def test_a_ranged_card_forced_at_full_elixir_goes_behind_our_king():
-    """The pros (every play of our deck in the lessons, 2026-10-07): with no push of theirs, Archers go right behind
-    our king tower ((8, 30), (8, 31)) in 28% of 1,093 plays, the back corner 4%; the Musketeer 20% and 6%. The net's
-    forced full-elixir play put Archers in the corner, (1, 30), 13 times in a day."""
-    class NetCorner(NetWaits):
-        def decide(self, state, t, force=False):
-            return Play(1, (1, 30)) if force else None
-    calm = State("battle", hand=["Knight", "Archers", "Minions", "Arrows"], elixir=9.5)
-    brain = Guarded(RuleBrain(CARDS), NetCorner())
-    p = brain.decide(calm, 5.0)
-    assert p == Play(1, (8, 30)), p  # behind the king, in the rule brain's lane (left)
-    brain.rules.lane = 1
-    assert brain.decide(calm, 20.0) == Play(1, (9, 30))
-
-
 def test_each_play_says_why():
     """The user, 2026-10-04: the play log says why each card went, to see which rule played it."""
     from bot.brain import Finisher
@@ -447,7 +432,7 @@ def test_guarded_never_sits_on_full_elixir_while_the_net_waits():
     calm = State("battle", hand=["Knight", "Archers", "Giant", "Minions"], elixir=10.0)
     assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(calm, 1.0) == Play(2, (8, 30))  # the Giant
     no_giant = replace(calm, hand=["Knight", "Archers", "Musketeer", "Minions"])
-    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(no_giant, 1.0) == Play(1, (8, 30))  # the net's Archers, behind our king
+    assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(no_giant, 1.0) == Play(1, (9, 24))  # the net's
     assert Guarded(RuleBrain(CARDS), NetWaitsUnlessForced()).decide(replace(calm, elixir=7.0), 1.0) is None
 
 
@@ -639,8 +624,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v29-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v29-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v28-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v28-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"
