@@ -1034,10 +1034,10 @@ FIGHT = State("battle", hand=["Knight"] * 4, elixir=9.0)
 UNKNOWN = State("other")
 
 
-def drive(states, dt=0.1, hands=None, **kw):
+def drive(states, dt=0.1, hands=None, brain=None, **kw):
     """Step a loop through `states`, dt seconds apart -> (hands, messages, still running)."""
     clock, hands, said, script = Clock(), hands or FakeHands(), [], Script(states)
-    loop = Loop(script, script, AlwaysPlay(), hands, clock=clock, say=said.append, **kw)
+    loop = Loop(script, script, brain or AlwaysPlay(), hands, clock=clock, say=said.append, **kw)
     running = True
     for _ in states:
         if not (running := loop.step()):
@@ -1052,17 +1052,17 @@ def test_the_loop_counts_their_deploys_from_the_clocks_and_tells_the_brain():
     class Brain:
         def decide(self, state, t):
             seen.append(state.their_elixir)
-            return Play(0, (3, 27)) if len(seen) == 1 else None  # one play of ours at the start
+            return Play(0, (3, 27)) if len(seen) == 2 else None  # one play of ours at the start (its 2nd look: the hand confirmed)
 
     mine = State("battle", hand=["Knight"] * 4, elixir=9.0, clocks=[(4, 27)])  # our own clock, a tile off the tap
     theirs = State("battle", hand=["Knight"] * 4, elixir=9.0, clocks=[(9, 8)])
-    clock, script = Clock(), Script([FIGHT, mine, mine, theirs, theirs, FIGHT])
+    clock, script = Clock(), Script([FIGHT, FIGHT, mine, mine, theirs, theirs, FIGHT])
     loop = Loop(script, script, Brain(), FakeHands(), clock=clock, say=lambda m: None)
-    for _ in range(6):
+    for _ in range(7):
         loop.step()
         clock.t += 1.0
     assert len(loop.their.count.plays) == 1, loop.their.count.plays  # theirs once (two frames), ours not at all
-    assert seen[0] == 5.0 and seen[3] > 5.0 and seen[4] < 3.0 and seen[5] > seen[4], seen  # 5, regenerating, theirs
+    assert seen[0] == 5.0 and seen[4] > 5.0 and seen[5] < seen[4] - 2 and seen[6] > seen[5], seen  # 5, regenerating, theirs
     # (taken on their clock's second frame: a clock's side is sure once it has shown 0.35 s)
 
 
@@ -1098,7 +1098,7 @@ def test_the_loop_tells_the_brain_when_each_of_our_cards_last_went():
     for _ in range(3):
         loop.step()
         clock.t += 1.0
-    assert seen == [{}, {"Knight": 0.0}, {"Knight": 1.0}], seen
+    assert seen == [{}, {}, {"Knight": 1.0}], seen  # the first look's hand unconfirmed: nothing played on it
 
 def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
     class Eyes_(Script):
@@ -1117,6 +1117,20 @@ def test_the_loop_tells_the_eyes_and_the_brain_when_a_battle_starts():
         loop.step()
         clock.t += 0.5
     assert Eyes_.started == ["eyes", ("brain", 0.5)], Eyes_.started  # once, when the battle began
+
+
+def test_a_card_read_once_in_a_slot_is_not_played_till_a_second_look_agrees():
+    """bot.bughunt, 20261008_020707 at 179.8 s: one frame read the slot holding the Giant as Archers (the next card
+    sliding in over it); the bot tapped it "for Archers" and our Giant went to the middle of our half."""
+    misread = State("battle", hand=["Archers", "Knight", "Knight", "Knight"], elixir=9.0)
+    fight = State("battle", hand=["Giant", "Knight", "Knight", "Knight"], elixir=9.0)
+    seen = []
+
+    class Seen:
+        def decide(self, state, t):
+            seen.append(state.hand[0])
+    drive([fight] * 2 + [misread] * 2 + [fight] * 2, brain=Seen())
+    assert seen == [None, "Giant", None, "Archers", None, "Giant"], seen
 
 
 def test_loop_plays_with_a_cooldown():

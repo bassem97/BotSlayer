@@ -24,6 +24,7 @@ import csv
 import ctypes
 import json
 import time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -184,6 +185,7 @@ class Loop:
         self.friendly = friendly  # a friendly against the user: never Battle, never a tap on their invite screens
         self.their_level = None  # the opponent's level the spells' kill lists were last set for
         self.battle_level = None  # this battle's opponent's level, once read (results.csv)
+        self.seen_hand = []  # the hand as last read (a card counts once two looks agree)
         self.taps, self.tapped_at = 0, float("-inf")  # taps on the unknown screen showing, and the last one's time
         # Our deck's levels (bot.deck): read_deck(frame) -> {card: level}, looked at once from the menu, before its
         # first Battle; deck_at: when the Cards tab was opened (the frame DECK_WAIT s on is read).
@@ -209,6 +211,7 @@ class Loop:
                 if self.result_due:  # the result screen was never seen
                     self._result("unknown", None)
                 self.in_battle, self.battle_start, self.pressed, self.ours = True, now, None, {}
+                self.seen_hand = []
                 self.battle_level = None  # this opponent's, once read: kept with the result
                 if hasattr(self.eyes, "new_battle"):
                     self.eyes.new_battle()  # the towers are read against this battle's start
@@ -223,12 +226,20 @@ class Loop:
                 set_their_level(level)  # what our level-3 spells kill against them
                 self.their_level = level
                 self.say(f"their level: {level}")
+            # A card counts once two looks in a row agree (bot.bughunt, 20261008_020707: one frame read the Giant's
+            # slot as Archers, the next card sliding in over it; the tap "for Archers" put our Giant in our half)
+            last, self.seen_hand = self.seen_hand, list(state.hand)
+            state = replace(state, hand=[c if i < len(last) and last[i] == c else None
+                                         for i, c in enumerate(state.hand)])
             self.their.look(now, state.clocks, state.units)
             state.their_elixir, state.their_cards = round(self.their.count.elixir, 2), dict(self.their.cards)
             state.our_cards = dict(self.ours)
             if self.recorder:
                 self.recorder.write(frame)
-            if now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now)):
+            if (now - self.last_play >= COOLDOWN and (play := self.brain.decide(state, now))
+                    and state.hand[play.slot] is None):
+                play = None  # a slot not read twice alike: never tapped
+            if play:
                 self.last_play = now
                 self.their.our_play(now, play.tile)
                 self.ours[state.hand[play.slot]] = now
