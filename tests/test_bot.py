@@ -1291,12 +1291,17 @@ def test_the_eyes_read_their_king_level_off_its_badge():
     from bot.eyes import LEVEL_DIGIT, read_level
     f = synth_frame()
     assert read_level(f) is None  # no badge: unknown, never a guess
-    for level in (2, 4, 5, 6, 7, 8):
+    for level in (2, 4, 5, 6, 7, 8, 9):
         digit = cv2.imread(str(Path("bot/templates/levels") / f"{level}.png"), 0)
         g = f.copy()
         g[LEVEL_DIGIT][digit > 0] = (20, 20, 20)  # the digit's dark outline on the yellow badge
         g[LEVEL_DIGIT][digit == 0] = (40, 200, 230)
         assert read_level(g) == level, (level, read_level(g))
+    # A real level-9 badge (2026-10-10, 04:06: read as 5 and some as 8 before its template, our spells' kill lists set
+    # for level 5). Only the top of the frame is kept.
+    real = np.zeros((960, 540, 3), np.uint8)
+    real[:80] = cv2.imread("tests/level9.png")
+    assert read_level(real) == 9
 
 
 def test_what_our_spells_kill_follows_their_level():
