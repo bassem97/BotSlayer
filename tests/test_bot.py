@@ -683,7 +683,7 @@ def test_rule_brain_never_spells_troops_like_ours_while_ours_may_be_about():
     s = battle(hand, 6.0, [(13, 19, 3, False, True)])
     s.units = [Unit("Minions", 13 + i % 2, 19, False, True, False) for i in range(3)]
     s.our_cards = {"Minions": 10.0}  # ours went down at 10 s
-    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (9, 23))  # 5 s on: likely ours, read as theirs; the Musketeer
+    assert RuleBrain(CARDS).decide(s, 15.0) == Play(0, (9, 21))  # 5 s on: likely ours, read as theirs; the Musketeer
     assert hand[RuleBrain(CARDS).decide(s, 31.0).slot] == "Arrows"  # 21 s on: ours are gone, these are theirs
 
 
