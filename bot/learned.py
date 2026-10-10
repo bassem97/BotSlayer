@@ -287,7 +287,9 @@ class Guarded:
         self.why = "counter" if play else "net"
         play = play or self._net(state, t)
         if play is None and (state.elixir or 0) >= self.rules.OVERFLOW:  # waiting only wastes it now
-            if (play := self._giant_behind_king(state)) is not None:
+            if (play := self._knight_at_bridge(state)) is not None:
+                self.why = "knight at the bridge"
+            elif (play := self._giant_behind_king(state)) is not None:
                 self.why = "giant behind the king"
             else:  # the net's best card (bot.bughunt: 4-11 s at full in 5 of 114 matches' starts)
                 play = self._net(state, t, force=True)
@@ -332,6 +334,15 @@ class Guarded:
         if self.rules.cards[self.SNIPER][0] > (state.elixir or 0):
             return "wait"
         return Play(slot, (min(max(g.x, 0), COLS - 1), max(OWN_FIRST_ROW, g.y + self.SNIPE_BEHIND)))
+
+    def _knight_at_bridge(self, state):
+        """At full elixir, no push on our half: the Knight at the bridge in the rule brain's lane -> Play, or None (the
+        user, 2026-10-11: recording.rule_scan, the net's Knight at the bridge +93 recent / +130 older HP a play over the
+        state's prediction, +125 at full elixir; the Giant behind the king +2 / -70)."""
+        knight = next((i for i, c in enumerate(state.hand) if c and base(c) == "Knight"), None)
+        if knight is None or any(u.ours and u.y >= OWN_FIRST_ROW for u in getattr(state, "units", None) or ()):
+            return None  # our defence still standing: the counter-push's, as for the Giant behind the king
+        return Play(knight, (self.rules.LANES[self.rules.lane], self.rules.BRIDGE))
 
     def _giant_behind_king(self, state):
         """At full elixir, no push on our half: the Giant right behind our king tower in the rule brain's lane (the pros'
