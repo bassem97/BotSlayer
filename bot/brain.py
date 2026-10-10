@@ -226,7 +226,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v36"  # (v35 with the counter-push back to v34's, 5 s and them at 6 or less, the value model; v35: v34 with the counter-push 10 s after a push is beaten and while they hold 8 or less, the value model; v34: v33 with their king read at level 9 too, bot.eyes: 9s were read as 5 or 8 since 10-10 01:30; v33: v32 with Minions first on a P.E.K.K.A, the user, 2026-10-10; v32: v31 with a card in hand trusted only once two looks in a row agree, bot.loop; v31: v30 with the Finisher chipping a tower our two spells take one after the other, the
+    LABEL = "giant-v37"  # (v36 with the defending Musketeer two rows on, (8, 21) / (9, 21), the value model; v36: v35 with the counter-push back to v34's, 5 s and them at 6 or less, the value model; v35: v34 with the counter-push 10 s after a push is beaten and while they hold 8 or less, the value model; v34: v33 with their king read at level 9 too, bot.eyes: 9s were read as 5 or 8 since 10-10 01:30; v33: v32 with Minions first on a P.E.K.K.A, the user, 2026-10-10; v32: v31 with a card in hand trusted only once two looks in a row agree, bot.loop; v31: v30 with the Finisher chipping a tower our two spells take one after the other, the
     # user, 2026-10-08; v30: v28 with a Hog Rider answered without the defence gap nor a lane held by a defender sent
     # before it, and the Finisher keeping its spell's elixir while a tower it takes waits out its quiet: the situation
     # bank, 2026-10-07; v28:v27 with the next defender without the gap at 7 elixir against a push of 3 or more, 2026-10-06; v27: v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
@@ -249,6 +249,9 @@ class RuleBrain:
     # lessons: Musketeer there in 62% of 244 defensive plays, Archers 56% of 644; behind the push's tower 7% and 4%).
     # None: behind the lane's princess tower (BEHIND_ROW), as before.
     RANGED_SPOTS = ((8, 23), (9, 23))
+    # v37 (recording.value_model, 219 matches): the rules' Musketeer on RANGED_SPOTS -107 +- 22 HP a play over the
+    # state's prediction (627 plays), the net's at (8, 21) / (9, 21) +76 +- 35 (205): two rows nearer the river
+    FORWARD_SPOTS = {"Musketeer": ((8, 21), (9, 21))}
     OVER_MELEE = ("Minions",)  # first over a push that can't hit air
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
     # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
@@ -512,7 +515,7 @@ class RuleBrain:
             return None
         lane = int(threat.x >= COLS / 2)
         if card in self.RANGED and self.RANGED_SPOTS:
-            return Play(slot[card], self.RANGED_SPOTS[lane])
+            return Play(slot[card], self.FORWARD_SPOTS.get(card, self.RANGED_SPOTS)[lane])
         if card in self.RANGED and (towers or {}).get(("friendly_left", "friendly_right")[lane]) != "destroyed":
             return Play(slot[card], placeable(self.LANES[lane], BEHIND_ROW))
         return Play(slot[card], placeable(min(max(threat.x, 0), COLS - 1), max(OWN_FIRST_ROW, KILL_ROW, threat.y + 2)))
@@ -530,7 +533,7 @@ class LogBaitBrain(RuleBrain):
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
     AIR_DEFENDERS = ("Goblin Gang", "Ice Spirit", "Princess")  # the Spear Goblins among the gang hit air
-    RANGED, OVER_MELEE, RANGED_SPOTS = ("Princess",), (), None
+    RANGED, OVER_MELEE, RANGED_SPOTS, FORWARD_SPOTS = ("Princess",), (), None, {}
     TANK_KILLER = "Inferno Tower"
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower
