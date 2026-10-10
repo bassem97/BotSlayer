@@ -213,7 +213,10 @@ class Guarded:
     # (bot.elixir; not counted: no limit). Once a push; a push is its lane's enemy troops with no gap of PUSH_GAP s.
     # COUNTER_FROM was 7 (the Giant and 2 for support) to 2026-10-01: it fired 5 times in 20 matches, our elixir under 7
     # after 126 of 150 beaten pushes (runs/review/counter_why_0930.log); the defenders left standing are its support.
-    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 5.0, 6.0, 3.0
+    # v35 (recording.value_model, 159 matches): the counter-push +130 HP a play over what the state foretold, the best
+    # rule but rare (79 plays); after 4,353 pushes gone the chance came within 5 s after 469, within 10 s after 587 (our
+    # elixir back for the Giant): COUNTER_AFTER 5 -> 10, COUNTER_THEIRS 6 -> 8.
+    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 10.0, 5.0, 8.0, 3.0
     # Right behind our king tower, a left and a right lane's (row 30: the last row refused every tap, 2026-09-30).
     BEHIND_KING = ((8, 30), (9, 30))
     # The user's snipe (2026-10-05): ranged troops that lock on our Giant, the Musketeer to snipe them; tiles from the
