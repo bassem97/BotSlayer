@@ -226,7 +226,7 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v32"  # (v31 with a card in hand trusted only once two looks in a row agree, bot.loop; v31: v30 with the Finisher chipping a tower our two spells take one after the other, the
+    LABEL = "giant-v33"  # (v32 with Minions first on a P.E.K.K.A, the user, 2026-10-10; v32: v31 with a card in hand trusted only once two looks in a row agree, bot.loop; v31: v30 with the Finisher chipping a tower our two spells take one after the other, the
     # user, 2026-10-08; v30: v28 with a Hog Rider answered without the defence gap nor a lane held by a defender sent
     # before it, and the Finisher keeping its spell's elixir while a tower it takes waits out its quiet: the situation
     # bank, 2026-10-07; v28:v27 with the next defender without the gap at 7 elixir against a push of 3 or more, 2026-10-06; v27: v26 with Arrows always on Goblins, Spear Goblins, Minions, Minion Horde, the user, 2026-10-06; v26: v25 with a lone Knight answered by Minions or the Mini P.E.K.K.A, 2026-10-06; v25: v24 with their Mortar or X-Bow answered, the user, 2026-10-06; v24: v23 with a spell only after its target stayed worth it 0.4 s, the user, 2026-10-06; v23: v22 with a Skeleton Army always worth Arrows, the user, 2026-10-06; v22: v21 with Musketeer and Archers defending from the middle, as the pros do, 2026-10-06; v21: v20 with no spell on cards worth more than an elixir under it, the user, 2026-10-05; v20: v19 with the Musketeer sniping their Wizard once it is on our Giant, the user, 2026-10-05; v19: v18 with the Giant behind our king tower at full elixir, the pros' spot, 2026-10-05; v18: v17 with the user's answers to Barbarians: Fireball, Minions (a Knight first when something there hits air), a Mini P.E.K.K.A a few tiles on, never on top, Archers in the middle under both towers, 2026-10-04; v17: v16 with the Mini P.E.K.K.A on the user's Hog Rider spot, (2, 21) or (15, 21), 2026-10-03, and on a Giant at the bridge only with its elixir there as the Giant came, else on (3, 21) or (14, 21), always in its face (2 rows on from its badge), and spells led by how each troop walked in the last second over the spell's flight to it, 2026-10-04; v16: v15 with spell kills from the card table at their level, read off their king's badge, 2026-10-03; v15: v14 with the Mini P.E.K.K.A on a Hog Rider or Battle Ram the detector sees once, its lane remembered 3 s, the user, 2026-10-03; v14: v13 with spells worth their elixir: a card under it at its cost, Arrows on Archers and Bombers, the user's rule, 2026-10-03; v13: v9k never sitting on full elixir while the net waits, bot.bughunt; v9k: v9 with a king never read destroyed, 2026-10-02 14:10) its results in results.csv; "giant" up to 2026-09-29: the Giant always from the back;
@@ -267,6 +267,9 @@ class RuleBrain:
     # Rows in front of a tank's read tile (its badge, drawn over its head) the tank killer goes: in its face, toward our
     # tower, never behind it (the user, 2026-10-04: it went right at it, a row on, and met the support behind it).
     FACE = 2
+    # The user, 2026-10-10: Minions first on a P.E.K.K.A, it can't hit air (the situation bank, 20261008_012529: our
+    # Mini P.E.K.K.A met it alone at the bridge, the tower 2,184 -> 31); in our tower's reach, as on Barbarians
+    AIR_FIRST, AIR_FIRST_ANSWER = frozenset({"P.E.K.K.A"}), "Minions"
     KEPT_FOR = TANK_KILLER_FOR | {"Giant", "Golem", "Royal Giant", "P.E.K.K.A", "Mega Knight", "Electro Giant",
                                   "Giant Skeleton", "Goblin Giant", "Elixir Golem"}
     SPELLS = (("Arrows", 3), ("Fireball", 2))  # spell, enemy troops in one group worth it (Fireball: Archers too)
@@ -396,7 +399,8 @@ class RuleBrain:
         gap = within and not flush  # flush: troops only, never a second spell on the same push
         if flush:
             slot = {c: i for c, i in slot.items() if self.cards[c][1] != "Spell"}
-        if tanks and self.TANK_KILLER in in_hand and (gap or self.TANK_KILLER not in slot):
+        air_first = self.AIR_FIRST_ANSWER in slot and any(not u.ours and base(u.name) in self.AIR_FIRST for u in seen)
+        if tanks and self.TANK_KILLER in in_hand and (gap or self.TANK_KILLER not in slot) and not air_first:
             self.saving = t  # the Guarded brain waits too
             return None  # the Mini P.E.K.K.A is coming, or goes once the last defender has worked: save the elixir
         if gap:
@@ -416,7 +420,17 @@ class RuleBrain:
                 break
         target = max(tanks or rush or threats, key=lambda th: th.y)
         play = why = None
-        if not tanks and (barbs := self._barbarians(threats, slot, seen, towers or {}, t)):
+        pekka = [u for u in seen if not u.ours and base(u.name) in self.AIR_FIRST
+                 and abs(u.x - target.x) <= 3 and abs(u.y - target.y) <= 3]
+        if pekka and self.AIR_FIRST_ANSWER in slot:
+            p = max(pekka, key=lambda u: u.y)
+            play, why = Play(slot[self.AIR_FIRST_ANSWER], placeable(min(max(round(p.x), 0), COLS - 1),
+                                                                    max(OWN_FIRST_ROW, KILL_ROW, round(p.y) + 2))), "pekka"
+        elif pekka and self.TANK_KILLER in slot:  # no Minions: the tank killer where our tower helps, never the bridge
+            p = max(pekka, key=lambda u: u.y)
+            play, why = Play(slot[self.TANK_KILLER], placeable(min(max(round(p.x), 0), COLS - 1),
+                                                               max(OWN_FIRST_ROW, KILL_ROW, round(p.y) + self.FACE))), "pekka"
+        elif not tanks and (barbs := self._barbarians(threats, slot, seen, towers or {}, t)):
             play, why = barbs, "barbarians"
         elif not tanks and (knight := self._lone_knight(threats, slot, seen)):
             play, why = knight, "knight"

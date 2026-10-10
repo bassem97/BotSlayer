@@ -612,6 +612,30 @@ def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     assert rules.decide(after, 1.0) == Play(1, (15, 21)), rules.decide(after, 1.0)  # remembered: the Mini P.E.K.K.A
 
 
+def test_their_pekka_gets_minions_first():
+    """The user, 2026-10-10 (the situation bank, 20261008_012529: our Mini P.E.K.K.A met their P.E.K.K.A alone at the
+    bridge and the tower went from 2,184 to 31): Minions first on a P.E.K.K.A, it can't hit air."""
+    hand = ["Mini P.E.K.K.A", "Minions", "Knight", "Arrows"]
+    s = battle(hand, 7.0, [(14, 18, 1, True)])
+    s.units = [Unit("P.E.K.K.A", 14, 18, False, False, True)]
+    rules = RuleBrain(CARDS)
+    p = rules.decide(s, 0.0)
+    assert p and hand[p.slot] == "Minions" and p.tile[0] in (13, 14, 15) and p.tile[1] >= 21, p  # in our tower's reach
+    assert rules.why == "pekka", rules.why
+    no_minions = battle(["Mini P.E.K.K.A", "Archers", "Knight", "Arrows"], 7.0, [(14, 18, 1, True)])
+    no_minions.units = s.units
+    p = RuleBrain(CARDS).decide(no_minions, 0.0)
+    assert p and p.slot == 0 and p.tile[1] >= 21, p  # none in hand: the tank killer, in our tower's reach (the bank:
+    # at the bridge, (14, 18), it met the P.E.K.K.A alone; the Giant's bridge spot is the user's for Giants)
+    giant = battle(hand, 7.0, [(14, 18, 1, True)])
+    giant.units = [Unit("Giant", 14, 18, False, False, True)]
+    assert RuleBrain(CARDS).decide(giant, 0.0).slot == 0  # a Giant still gets the Mini P.E.K.K.A (the user's rule)
+    poor = battle(hand, 3.5, [(14, 18, 1, True)])  # the Mini P.E.K.K.A's 4 not there yet, the Minions' 3 are
+    poor.units = s.units
+    p = RuleBrain(CARDS).decide(poor, 0.0)
+    assert p and hand[p.slot] == "Minions", p  # no saving for the tank killer: the Minions go
+
+
 def test_rule_brain_meets_their_hog_rider_on_the_users_spot():
     """The user, 2026-10-03 (a screenshot): the Mini P.E.K.K.A on tile (2, 21), just outside our left princess tower
     toward the river, counters a Hog Rider without a hit on the tower; (15, 21) on the right. One already past that
@@ -1212,6 +1236,8 @@ def test_a_situations_expectations_judge_the_brains_plays():
     assert holds("lane:right", plays, cards)  # the Knight
     assert not holds("lane:left", plays, cards)  # only the Giant and a spell went there
     assert holds("tower", plays, cards) and not holds("tower", plays[:3], cards)
+    assert holds("row:Knight>=22", plays, cards) and not holds("row:Knight>=23", plays, cards)
+    assert holds("row:Minions>=30", plays, cards)  # none played
     assert not holds("lane:right*2", plays, cards) and holds("lane:right*2", plays + plays[2:3], cards)
     timed = [dict(p, t=float(10 * i)) for i, p in enumerate(plays)]  # at 0, 10, 20, 30 s
     assert holds("tower@25-35", timed, cards) and not holds("tower@0-25", timed, cards)

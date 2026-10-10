@@ -14,6 +14,7 @@ the recording itself may go) and its expectations, all of which must hold for th
     no-card:Fireball that card never played
     lane:left        a troop (not the Giant, not a spell) played into that lane (left: x < 9) on our half
     lane:left*2      ...at least twice (any kind takes *N: N such plays)
+    row:Knight>=21   every Knight played on row 21 or nearer our king (none played: holds)
     tower            a spell on an enemy tower's tile (the Finisher)
     tower@136-140    ...only the plays made 136 to 140 s into the battle count (any kind takes @FROM-TO)
 
@@ -64,6 +65,9 @@ def holds(expect, plays, cards):
         return sum(int(p["tile"][0] >= COLS / 2) == lane and p["tile"][1] >= OUR_HALF
                    and base(p["card"]) not in RuleBrain.TANKS and cards[base(p["card"])][1] != "Spell"
                    for p in plays) >= need
+    if kind == "row":  # row:Mini P.E.K.K.A>=21: every play of that card on row 21 or nearer our king
+        card, _, row = arg.partition(">=")
+        return all(p["tile"][1] >= int(row) for p in plays if base(p["card"]) == card)
     if kind == "tower":
         return sum(tuple(p["tile"]) in TOWER_TILES and cards[base(p["card"])][1] == "Spell" for p in plays) >= need
     raise ValueError(f"unknown expectation {expect!r}")
