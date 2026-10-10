@@ -556,12 +556,8 @@ def test_guarded_counter_pushes_with_the_giant_once_a_push_it_met_is_beaten():
     brain = Guarded(RuleBrain(CARDS), NetWaits())
     brain.decide(push, 1.0)
     brain.decide(quiet, 7.0)
-    assert brain.decide(quiet, 8.0) == Play(1, (3, 18))  # 7 s on: still (v35, the value model: counter +130 HP a
-    # play over the state's prediction in 159 matches; after 5 s our elixir for the Giant came back in 25% more)
-    brain = Guarded(RuleBrain(CARDS), NetWaits())
-    brain.decide(push, 1.0)
-    brain.decide(quiet, 12.0)
-    assert brain.decide(quiet, 13.0) is None  # 12 s after it went: too late, they have their elixir back
+    assert brain.decide(quiet, 8.0) is None  # 7 s after it went: too late, they have their elixir back (v35's 10 s
+    # went 14-26, its defenders after the extra counters -81 HP: v36 put the 5 s back)
 
 
 def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_the_elixir():
@@ -580,7 +576,7 @@ def test_guarded_counter_pushes_only_for_a_push_it_met_with_a_defender_left_and_
     assert after(unmet, quiet) is None  # met by a spell only
     for state in (State("battle", hand=hand, elixir=8.0),  # none of ours left on our half: the Giant would go alone
                   State("battle", hand=hand, elixir=4.0, units=ours),  # not even the Giant's 5
-                  State("battle", hand=hand, elixir=9.0, their_elixir=9.0, units=ours)):  # they hold 9
+                  State("battle", hand=hand, elixir=9.0, their_elixir=8.0, units=ours)):  # they hold 8
         brain = Guarded(RuleBrain(CARDS), NetWaits())
         brain.decide(push, 1.0)
         assert after(brain, state) is None, state
@@ -644,8 +640,8 @@ def test_the_loop_builds_the_brain_it_is_asked_for_and_labels_its_results():
         guarded, gdeck = make_brain("guarded", "giant", CARDS, model)
     # every brain plays under the finisher, its results apart from before it ("-finish")
     assert all(isinstance(b, Finisher) for b in (rules, learned, hybrid, guarded))
-    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v35-finish"
-    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v35-finish"  # each version keeps its own win rate
+    assert isinstance(guarded.brain, Guarded) and gdeck == "guarded-giant-v36-finish"
+    assert isinstance(rules.brain, RuleBrain) and deck == "giant-v36-finish"  # each version keeps its own win rate
     assert isinstance(learned.brain, LearnedBrain) and ldeck == "learned-giant-finish"
     assert isinstance(hybrid.brain, Hybrid) and type(hybrid.brain.rules).__name__ == "LogBaitBrain"
     assert hdeck == "hybrid-logbait-finish"

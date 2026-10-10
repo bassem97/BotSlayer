@@ -216,7 +216,9 @@ class Guarded:
     # v35 (recording.value_model, 159 matches): the counter-push +130 HP a play over what the state foretold, the best
     # rule but rare (79 plays); after 4,353 pushes gone the chance came within 5 s after 469, within 10 s after 587 (our
     # elixir back for the Giant): COUNTER_AFTER 5 -> 10, COUNTER_THEIRS 6 -> 8.
-    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 10.0, 5.0, 8.0, 3.0
+    # v36 put them back: over 219 matches v35's 46 counters gained +2 +- 72 (v31-v34's +11; the +189 was the older
+    # versions'), and its defenders after them -81 +- 26 (v31-v34 -19): 14-26.
+    COUNTER_QUIET, COUNTER_AFTER, COUNTER_FROM, COUNTER_THEIRS, PUSH_GAP = 1.0, 5.0, 5.0, 6.0, 3.0
     # Right behind our king tower, a left and a right lane's (row 30: the last row refused every tap, 2026-09-30).
     BEHIND_KING = ((8, 30), (9, 30))
     # The user's snipe (2026-10-05): ranged troops that lock on our Giant, the Musketeer to snipe them; tiles from the
