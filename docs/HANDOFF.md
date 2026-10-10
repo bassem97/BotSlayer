@@ -357,7 +357,13 @@ from noise, and the server matches by trophies, so a better bot meets stronger p
   agree (a misread slot played our Giant into our half). v33 a P.E.K.K.A gets Minions first (the user), else the Mini
   P.E.K.K.A in our tower's reach, never the bridge. v34 level 9 read. v35 the counter-push 10 s on, them at 8 or less.
 - **Results:** v32 18-12 (margins +0.45, +0.40, -0.31; the last batch against level 9), v33 2-8 (level 9).
-- **Next:** v35's batches; better features before trying a ranker again (what each troop of theirs is, our troops
+- **The method that works (10-10):** one play's outcome can't be told from the play (a small MLP with interactions:
+  the play adds nothing, 5,700 plays), but a kind of play can. `python -m recording.rule_scan` (after
+  recording.value_data) prints every (rule, card, spot) for recent and older versions; act only on "both eras" findings.
+  v35 widened the counter-push on an older-only +130 and went 14-26 (v36 put it back); the Musketeer's row 23 (-101
+  older, -114 recent) held: v37 moved her to row 21. Also "both eras": the net's Knight at the bridge +93 / +130.
+  Not acted on (the user's to say): the Giant behind the king at full elixir, +2 older, -70 recent.
+- **Next (was):** v35's batches; better features before trying a ranker again (what each troop of theirs is, our troops
   alive, their elixir); the rules' defender is the most played and slightly costly: look at where it goes.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
