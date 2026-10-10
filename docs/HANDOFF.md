@@ -1,4 +1,4 @@
-# BotSlayer handoff (2026-09-28, night; last updated 2026-10-06)
+# BotSlayer handoff (2026-09-28, night; last updated 2026-10-10)
 
 Read this first when picking the project up in a new Claude session or account. It says what exists, what is
 running, what is next and the user's standing rules. Details live in the files it points to.
@@ -333,6 +333,32 @@ pushes): a reserve rule would not help.
   **v24** a defensive spell only after its target stayed worth it on every look for 0.4 s (a one-look misread threw
   Arrows on nothing); **v25** their Mortar or X-Bow gets Minions (it can't hit air), else the Mini P.E.K.K.A or Knight
   under it, else a Fireball, at our bridge in its lane (all three the user's, 10-06).
+
+**2026-10-07 to 10-10: measure first, the situation bank, the value model (v30-v35).** The user felt the bot learned
+nothing: 48.5% over 1,035 matches, flat since 09-30 across 28 versions; 10-50 matches a version can't tell 3 points
+from noise, and the server matches by trophies, so a better bot meets stronger players (the account went ~550 to
+~1,900 trophies; since 10-10 01:30 their kings are level 9, ours 5-9).
+- **Measure:** results.csv has `their_level` (bot.loop --stats prints the win rate by it); each batch's summary in
+  runs/review/batches.txt carries bot.scorecard's margin (steadier than 10 results). Level 9 is read since v34 (it
+  read as 5 or 8 before: our spells' kill lists were set for level 5).
+- **The situation bank** (`python -m bot.situations`; list in tests/situations.jsonl, clips in data/situations): moments
+  of recorded matches with what the bot should have done, replayed through the live eyes and brain (watch mode).
+  Every bug hunter incident or user screenshot goes in it; every version must pass it before it plays. 5 of 5 on v35.
+  Kinds: play, card:X, no-card:X, lane:left*N, row:X>=N, tower, @FROM-TO. Open loop: a played card is out 5 s, the
+  elixir seen adds back the recorded bot's spends.
+- **The value model** (`recording.value_data`, then `recording.value_model`; runs/value/report.txt): each play with
+  the princess towers' HP swing over the next 15 s. On 159 matches the state predicts it (AUC 0.71) but the play adds
+  almost nothing (R2 +0.006): no ranker of plays yet. Each rule's swing over the state's prediction: finish +185,
+  counter +130 +- 49, rush +115, net at full +96, net +16, the rules' defender -25 +- 13 (1,926 plays), giant behind
+  the king -39. v35 widened the counter-push from that.
+- **The deck-tuned net** (`train_brain --init --deck-min 4`, models/brain/deck.pt) tied best.pt 10-10: best.pt stays.
+- **Versions:** v30 a Hog Rider skips the defence gap and a held lane; the Finisher keeps its spell's elixir in the
+  quiet. v31 the Finisher chips a tower our two spells take one after the other. v32 a card counts once two looks
+  agree (a misread slot played our Giant into our half). v33 a P.E.K.K.A gets Minions first (the user), else the Mini
+  P.E.K.K.A in our tower's reach, never the bridge. v34 level 9 read. v35 the counter-push 10 s on, them at 8 or less.
+- **Results:** v32 18-12 (margins +0.45, +0.40, -0.31; the last batch against level 9), v33 2-8 (level 9).
+- **Next:** v35's batches; better features before trying a ranker again (what each troop of theirs is, our troops
+  alive, their elixir); the rules' defender is the most played and slightly costly: look at where it goes.
 
 **2026-10-01, 06:00-08:00: why v7 loses towers, a steadier A/B measure, the side model re-measured (branch
 `steady-score`; the user's "do them all" after v6/v7 were merged).** **The lost towers** (`loss_study.py` and
