@@ -226,7 +226,8 @@ class RuleBrain:
     bridge in front of our troops left from a defence (a counter-push, when the eyes see them), support troops behind
     it while it walks, the cheapest troop to the bridge when elixir is about to overflow, spells on the
     enemy princess tower of the lane. It only has to play whole matches legally; the learned brain replaces it."""
-    LABEL = "giant-v38"  # (v37 with the Knight at the bridge at full elixir before the Giant behind the king, the user,
+    LABEL = "giant-v39"  # (v38 with Archers or Minions first at a badge the detector saw no troop at, the rule scan;
+    # v38: v37 with the Knight at the bridge at full elixir before the Giant behind the king, the user,
     # 2026-10-11; v37: v36 with the defending Musketeer two rows on, (8, 21) / (9, 21), the value model; v36: v35 with the counter-push back to v34's, 5 s and them at 6 or less, the value model; v35: v34 with the counter-push 10 s after a push is beaten and while they hold 8 or less, the value model; v34: v33 with their king read at level 9 too, bot.eyes: 9s were read as 5 or 8 since 10-10 01:30; v33: v32 with Minions first on a P.E.K.K.A, the user, 2026-10-10; v32: v31 with a card in hand trusted only once two looks in a row agree, bot.loop; v31: v30 with the Finisher chipping a tower our two spells take one after the other, the
     # user, 2026-10-08; v30: v28 with a Hog Rider answered without the defence gap nor a lane held by a defender sent
     # before it, and the Finisher keeping its spell's elixir while a tower it takes waits out its quiet: the situation
@@ -254,6 +255,9 @@ class RuleBrain:
     # state's prediction (627 plays), the net's at (8, 21) / (9, 21) +76 +- 35 (205): two rows nearer the river
     FORWARD_SPOTS = {"Musketeer": ((8, 21), (9, 21))}
     OVER_MELEE = ("Minions",)  # first over a push that can't hit air
+    # v39 (recording.rule_scan's breakdown, 7,000 plays): at a badge with no enemy troop seen near it the Musketeer lost
+    # -127 older / -134 recent HP a play over the state's prediction, the Knight -78 / -68, the Archers gained +24 / +16
+    UNSEEN_FIRST = ("Archers", "Minions")
     TANK_KILLER = "Mini P.E.K.K.A"  # a Giant (big tank) always gets the Mini P.E.K.K.A, never Arrows (user's rule)
     # No tank's health bar, but they go for our towers: the tank killer's too, once named among their cards (bot.elixir
     # TheirDeploys; the Hog Rider in 24 of 2026-09-30's 85 matches). KEPT_FOR: what it is kept for.
@@ -448,7 +452,7 @@ class RuleBrain:
             play, why = Play(slot[self.TANK_KILLER], self._tank_tile(min(max(target.x, 0), COLS - 1), target.y)), "tank"
         elif spell:
             play, why = Play(slot[spell], spell_tile), "spell"
-        elif defender := self.defender(target, slot, seen, towers):
+        elif defender := self.defender(target, slot, seen, towers, looked=units is not None):
             play, why = defender, "rush" if rush else "defender"
         if play and not legal(self.cards[dict(options)[play.slot]][1], play.tile):
             play = None  # a threat reading gone wrong must never become an illegal tap
@@ -501,7 +505,7 @@ class RuleBrain:
                 return Play(slot["Archers"], self.MIDDLE[lane])
         return None
 
-    def defender(self, threat, slot, units=(), towers=None):
+    def defender(self, threat, slot, units=(), towers=None, looked=False):
         """The first of DEFENDERS in `slot` ({card: slot}) for `threat` -> Play, or None. For an air group one that
         hits air; for a push of only troops that can't hit air (NO_AIR: the enemy units within 4 tiles, as many as its
         badges, `units` without those that may be ours: spell_units), OVER_MELEE first. A RANGED one stands on its RANGED_SPOTS (else behind the lane's princess tower while it stands); any other 2 tiles in front of the
@@ -511,6 +515,9 @@ class RuleBrain:
         order = self.AIR_DEFENDERS if threat.air else self.DEFENDERS
         if not threat.air and len(near) >= threat.n and set(near) <= NO_AIR:  # every troop there seen, none hits air
             order = self.OVER_MELEE + order
+        elif looked and not threat.air and not near:  # the detector looked and saw no troop at the badge: the cheap
+            # ranged or flying ones first
+            order = self.UNSEEN_FIRST + order
         card = next((d for d in order if d in slot), None)
         if card is None:
             return None
@@ -534,7 +541,7 @@ class LogBaitBrain(RuleBrain):
     TANKS = frozenset()
     DEFENDERS = ("Knight", "Goblin Gang", "Ice Spirit", "Princess")
     AIR_DEFENDERS = ("Goblin Gang", "Ice Spirit", "Princess")  # the Spear Goblins among the gang hit air
-    RANGED, OVER_MELEE, RANGED_SPOTS, FORWARD_SPOTS = ("Princess",), (), None, {}
+    RANGED, OVER_MELEE, RANGED_SPOTS, FORWARD_SPOTS, UNSEEN_FIRST = ("Princess",), (), None, {}, ()
     TANK_KILLER = "Inferno Tower"
     SPELLS = (("The Log", 3),)
     INFERNO = ((7, 22), (10, 22))  # left / right lane tank: the middle of our half, pulls it off the tower

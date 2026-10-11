@@ -612,6 +612,21 @@ def test_rule_brain_answers_their_hog_rider_with_the_tank_killer():
     assert rules.decide(after, 1.0) == Play(1, (15, 21)), rules.decide(after, 1.0)  # remembered: the Mini P.E.K.K.A
 
 
+def test_a_threat_no_troop_is_seen_at_gets_archers_or_minions_first():
+    """recording.rule_scan's breakdown (2026-10-11, 7,000 plays): a defender sent at a badge with no enemy troop seen
+    near it, the Musketeer -127 older / -134 recent HP over the state's prediction, the Knight -78 / -68, the Archers
+    +24 / +16: the cheap ranged or flying ones first there; a troop seen keeps the order (the Knight first)."""
+    hand = ["Knight", "Musketeer", "Archers", "Giant"]
+    unseen = battle(hand, 6.0, [(4, 20, 1, False)])
+    unseen.units = [Unit("Knight", 9, 6, False, False, False)]  # theirs, but far up their half: none at the badge
+    p = RuleBrain(CARDS).decide(unseen, 0.0)
+    assert p and hand[p.slot] == "Archers", p
+    seen = battle(hand, 6.0, [(4, 20, 1, False)])
+    seen.units = [Unit("Valkyrie", 4, 20, False, False, False)]
+    p = RuleBrain(CARDS).decide(seen, 0.0)
+    assert p and hand[p.slot] == "Knight", p
+
+
 def test_their_pekka_gets_minions_first():
     """The user, 2026-10-10 (the situation bank, 20261008_012529: our Mini P.E.K.K.A met their P.E.K.K.A alone at the
     bridge and the tower went from 2,184 to 31): Minions first on a P.E.K.K.A, it can't hit air."""
@@ -716,7 +731,8 @@ def test_rule_brain_sends_minions_over_a_push_that_cannot_hit_air():
     assert RuleBrain(CARDS).decide(s, 0.0) == Play(0, (4, 21))  # not sure none hits air: the Knight
     s.units = [Unit("Knight", 4 + i % 2, 18, False, False, False) for i in range(5)]
     s.our_cards = {"Knight": 0.0}  # "their" Knights, ours a second ago: likely ours, read as theirs
-    assert RuleBrain(CARDS).decide(s, 1.0) == Play(0, (4, 21))
+    p = RuleBrain(CARDS).decide(s, 1.0)
+    assert p.slot == 1, p  # none of theirs seen at the badges then: Minions first (v39), not the Knight
 
 
 def test_rule_brain_fireballs_barbarians():

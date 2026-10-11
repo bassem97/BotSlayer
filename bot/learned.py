@@ -408,8 +408,9 @@ class Guarded:
         # The tank killer kept back unless no other defender is in hand and the net would wait: kept then (spells and
         # the Giant beside it) the bot played nothing for 16 s, 6 to 9 elixir, while a push took a tower to 38
         # (bot.bughunt, 2026-10-02 22:32).
-        if (play := self.rules.defender(push, slot, units, towers) or
-                (None if net else self.rules.defender(push, {**slot, **kept}, units, towers))) is None:
+        looked = getattr(state, "named", False) or bool(getattr(state, "units", None))  # the detector looked
+        if (play := self.rules.defender(push, slot, units, towers, looked) or
+                (None if net else self.rules.defender(push, {**slot, **kept}, units, towers, looked))) is None:
             return net
         if net:
             self.learned.overruled()
