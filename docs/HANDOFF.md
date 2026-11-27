@@ -779,3 +779,23 @@ The play logs (`data/bot_matches/bot_<time>.jsonl`) and `recording.review_matche
   week old) for offline tests of a learned brain; Keschler/cr-bot (CC BY-NC, ideas only): confirm a play only when
   the hand slot changes, elixir drops by the card's cost and a deploy clock or spell ellipse appears; scrcpy or
   windows-capture if the eyes ever need more than 10 fps.
+
+## The simulator brain (2026-11-27, the user: "train from this")
+
+The public Clash Royale bots' recipe (research 2026-11-27): copy human ladder games from replays, re-simulated in an
+open engine, then measure (and later PPO) in that engine. `sim/train.py` does it:
+
+- **Data:** `data/il_replay/` = VanguardX101/IL_Replay (252,238 ladder games as RoyaleAPI replays, 1.8 GB parquet).
+- **Engine and tools:** RoyaleGym (MIT): `royalesim` (Rust engine), `royalegym` (env), `royaleimitate` (replays ->
+  rows, `clone`), `royalelearn` (PPO). Installed into `.venv` with `uv pip install "royalegym[all]"` and
+  `huggingface_hub` (not in pyproject: `uv add` would re-resolve torch).
+- **Pipeline:** `from_replays` re-simulates each game play by play (every 0.5 s of both seats = a row; ~1 in 4 games
+  skipped: a card the engine lacks or a play it refuses), `clone` trains the conv policy (masked cross-entropy, best
+  epoch on held-out games), then `evaluate` against the engine's scripted bots (`FirstAffordableOpponent`,
+  `DefendOpponent`), same seeds both ways round. Both seats play the Giant starter deck (all 8 cards in the engine).
+- **Pilot** (50 games, 2 epochs, 13 s on the GPU): 2-8 against first_affordable, 0-10 against defend.
+- **Running:** 5,000 games, 20 epochs -> `runs/sim/clone_5k`, log `out/sim_clone_5k.log`, results appended to
+  `runs/sim/runs.jsonl`.
+- Lessons to keep from the research: load the clone sampling (greedy never plays: waiting is likeliest); the real
+  game lands a card ~1.1 s (22 ticks) after the tap (`command_delay_ticks`, not used yet); a frozen passive opponent
+  inflates win rates; keep PPO close to the clone (`reference_kl`).
