@@ -796,6 +796,11 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
 - **Pilot** (50 games, 2 epochs, 13 s on the GPU): 2-8 against first_affordable, 0-10 against defend.
 - **Running:** 5,000 games, 20 epochs -> `runs/sim/clone_5k`, log `out/sim_clone_5k.log`, results appended to
   `runs/sim/runs.jsonl`.
+- **Nothing dropped that can be kept** (the user, 2026-11-27): `sim/train.py` replays with its own copy of the
+  replayer that keeps a game's decisions up to a refused play (pilot: 9 of 50 games kept part-way; skips 15 -> 2);
+  `--drop-partial` for the library's own. Games are still skipped only for a card RoyaleSim 0.1.59 doesn't have:
+  **Void, Rune Giant, Spirit Empress** (10,000 games: 1,167 / 400 / 240 deck slots); real cards, missing from the
+  engine (Rust), the only fix is implementing them there. The test plays the Giant deck and random decks.
 - Lessons to keep from the research: load the clone sampling (greedy never plays: waiting is likeliest); the real
   game lands a card ~1.1 s (22 ticks) after the tap (`command_delay_ticks`, not used yet); a frozen passive opponent
   inflates win rates; keep PPO close to the clone (`reference_kl`).

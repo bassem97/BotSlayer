@@ -11,22 +11,85 @@ measured in the simulator, where a battle takes seconds instead of 4 minutes. PP
 """
 import argparse
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from royalegym import CallableOpponent, DefendOpponent, FirstAffordableOpponent, evaluate, make_env
+import royaleimitate.replays as replays
 from royaleimitate import clone, from_replays
 from royalelearn import Learner
 
-# The Giant starter deck, in the engine's names (bot.brain's GIANT_DECK)
+# Training uses every game's own decks (all the cards the engine has). Only the test below picks decks: the Giant
+# starter deck (the live bot's, in the engine's names), and random decks for every card.
 DECK = ["Knight", "Archer", "Giant", "Minions", "Fireball", "Arrows", "MiniPekka", "Musketeer"]
 DATA = Path("data/il_replay")  # snapshot of VanguardX101/IL_Replay (252,238 ladder games)
 RUNS = Path("runs/sim")
 
 
 def build_env():
-    """Both seats play our deck (the Learner needs a top-level function)."""
+    """Both seats play the Giant deck (the Learner needs a top-level function)."""
     return make_env(deck=DECK)
+
+
+def build_env_random():
+    """Eight random cards a seat, new each battle: how the clone plays across all the cards."""
+    return make_env(deck="random")
+
+
+KEPT = Counter()  # games the engine refused part-way, kept up to there: why -> how many
+
+
+def replay_keeping_partial(env, battle, plan, seed):
+    """royaleimitate.replays._replay (0.2.17), except that a game the engine refuses part-way keeps its decisions up
+    to the refusal instead of being dropped whole (the user, 2026-11-27: "don't drop anything"). The reasons:
+    "play refused by the engine" (the re-run drifted from the real game, e.g. a tower still standing that fell in the
+    real one) and "card not in hand" (its cycle went out of step). Up to there the rows are as good as any. A game
+    refused at its first decision has nothing to keep and is still skipped. Games with a card the engine doesn't have
+    (Void, Rune Giant, Spirit Empress in RoyaleSim 0.1.59) never reach this: nothing can replay them."""
+    from collections import deque
+
+    import numpy as np
+    from royalegym.protocol import EMPTY_CARD, MatchSetup, ShuffleMode
+
+    names = {card.name: card.card_id for card in battle.engine.cards()}
+    parser = battle.action_parser
+    tiles_x, tiles_y = parser.nx // parser.pitch_div, parser.ny // parser.pitch_div
+    setup = MatchSetup(decks=[[names[name] for name in deck] for deck in plan.decks], shuffle=int(ShuffleMode.NONE))
+    obs, _info = env.reset(seed=seed, options={"setup": setup})
+    waiting = [deque(plan.plays[0]), deque(plan.plays[1])]
+    rows, step = [], 0
+
+    def stop(why):
+        if not rows:
+            return why
+        KEPT[why] += 1
+        return rows
+
+    while env.agents:
+        state = battle.battle_state
+        actions = {}
+        for seat, agent in enumerate(replays._AGENTS):
+            action = 0
+            queue = waiting[seat]
+            if queue and queue[0].tick <= state.tick:
+                play = queue.popleft()
+                hand = list(state.players[seat].hand)
+                card = names[play.card]
+                if card not in hand or card == EMPTY_CARD:
+                    return stop("card not in hand")
+                x = min(play.x * parser.nx // (tiles_x * replays._UNITS_PER_TILE), parser.nx - 1)
+                y = min(play.y * parser.ny // (tiles_y * replays._UNITS_PER_TILE), parser.ny - 1)
+                if seat == 1:  # Red acts in its own frame, turned half a turn
+                    x, y = parser.nx - 1 - x, parser.ny - 1 - y
+                action = parser.encode(hand.index(card), x, y)
+                if not obs[agent]["action_mask"][action]:
+                    return stop("play refused by the engine")
+            actions[agent] = action
+            rows.append((agent, {k: np.array(v) for k, v in obs[agent].items()}, action, step))
+        obs, _rewards, _terminated, _truncated, _info = env.step(actions)
+        step += 1
+    return rows
 
 
 def learner():
@@ -34,14 +97,16 @@ def learner():
 
 
 def measure(actor_dir, games):
-    """The clone against the engine's two scripted bots, the same seeds both ways round -> {opponent: result}."""
+    """The clone against the engine's two scripted bots, the same seeds both ways round, with the Giant deck and with
+    random decks -> {"deck/opponent": result}."""
     bot = Learner.load_policy(actor_dir, greedy=False)  # greedy never plays: waiting is the likeliest move each step
     me = CallableOpponent(lambda obs, mask: bot(obs))
     out = {}
-    for name, opp in (("first_affordable", FirstAffordableOpponent()), ("defend", DefendOpponent())):
-        r = evaluate(me, opp, build_env, games=games, names=("clone", name))
-        print(f"clone vs {name}: {r}", flush=True)
-        out[name] = str(r)
+    for deck, env in (("giant", build_env), ("random", build_env_random)):
+        for name, opp in (("first_affordable", FirstAffordableOpponent()), ("defend", DefendOpponent())):
+            r = evaluate(me, opp, env, games=games, names=("clone", name))
+            print(f"{deck} decks, clone vs {name}: {r.wins}-{r.losses}-{r.draws} ({r})", flush=True)
+            out[f"{deck}/{name}"] = str(r)
     return out
 
 
@@ -52,11 +117,17 @@ def main():
     ap.add_argument("--games", type=int, default=100, help="simulator games per scripted opponent")
     ap.add_argument("--out", default=str(RUNS / "clone"))
     ap.add_argument("--eval-only", help="an actor folder: measure it, train nothing")
+    ap.add_argument("--drop-partial", action="store_true",
+                    help="royaleimitate's own replay: a game the engine refuses part-way is dropped whole")
     args = ap.parse_args()
     if args.eval_only:
         return measure(args.eval_only, args.games)
+    if not args.drop_partial:
+        replays._replay = replay_keeping_partial
     lrn = learner()
-    demos = from_replays(lrn, RUNS / f"demos_{args.matches}", matches=args.matches, data_dir=DATA)
+    demos = from_replays(lrn, RUNS / f"demos_{args.matches}{'' if args.drop_partial else '_partial'}",
+                         matches=args.matches, data_dir=DATA)
+    print(f"kept part-way: {dict(KEPT) or 'none'} (counted as written above)", flush=True)
     digest = clone(lrn, demos, args.out, epochs=args.epochs)
     results = measure(args.out, args.games)
     log = RUNS / "runs.jsonl"
