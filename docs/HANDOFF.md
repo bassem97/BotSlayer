@@ -38,6 +38,12 @@ the player saw, which card, which tile), then a model trains on them.
   is blocked by Windows App Control: `py install 3.12` + `py -V:3.12 -m venv .venv`, then `uv sync`).
 - GPU: RTX 5070 Ti laptop (CUDA 12.8 torch). ffmpeg with NVENC.
 - BlueStacks portrait 1440x2560, adb on at `127.0.0.1:5555`, game account "BotSlayer" (~550 trophies, level 52).
+- **Since 2026-11-27 the game runs in the Android Studio emulator `clash_pixel`, not BlueStacks** (the user's choice):
+  Android 15 Play image, 1440x2560 like BlueStacks (so `settings_bluestacks.yaml` and every calibration still apply),
+  host GPU, 6 GB, 6 cores, 16 GB persistent disk, no device frame. adb serial `emulator-5554` (the bot's default now);
+  `bot.screen` captures the window "Android Emulator - clash_pixel:5554" and grows it to 540 px wide when smaller.
+  Start it: `& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd clash_pixel`. BlueStacks still works:
+  `--device 127.0.0.1:5555` and `WindowCapture(*BLUESTACKS)`.
 - Tests are plain scripts, all pass (42 + 13 + 6 + 5 + 3 + 2 + 1):
   `python -m tests.test_bot`, `tests.test_smoke`, `tests.test_tags`, `recording.test_lessons`,
   `recording.test_split_matches`, `recording.test_crop_game`, `recording.test_fit_layout`.

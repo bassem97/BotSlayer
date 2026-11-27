@@ -17,7 +17,7 @@ class AdbShell:
 
     def run(self, cmd):
         if self.proc.poll() is not None:
-            raise ConnectionError("adb shell ended: is BlueStacks still running?")
+            raise ConnectionError("adb shell ended: is the emulator still running?")
         try:
             self.proc.stdin.write(cmd + "\n")
             self.proc.stdin.flush()
@@ -26,7 +26,10 @@ class AdbShell:
 
 
 def connect(device, adb=ADB):
-    """`adb connect`: BlueStacks drops the connection when it restarts. Harmless when already connected."""
+    """`adb connect` for a network device (BlueStacks' 127.0.0.1:5555 drops it when it restarts). Harmless when
+    already connected. The emulator (emulator-5554) is attached by adb itself: nothing to connect."""
+    if ":" not in device:
+        return
     out = subprocess.run([adb, "connect", device], capture_output=True, text=True).stdout
     if "connected" not in out:  # "connected to" / "already connected to"; failures say "cannot connect"
         raise ConnectionError(f"adb could not reach {device}: {out.strip()} (is BlueStacks open with ADB on?)")

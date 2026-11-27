@@ -1,9 +1,10 @@
-"""Live frames from the BlueStacks game window: Win32 PrintWindow through ctypes (no extra package, ~15 ms a frame).
+"""Live frames from the game window: Win32 PrintWindow through ctypes (no extra package, ~15 ms a frame).
 
     python -m bot.screen      # self-check: 30 frames, frame rate, saves out/bot_screen.png
 
-Captures the child window that draws the game ("HD-Player" inside "BlueStacks App Player"), so a frame is exactly
-the game screen. The window may sit behind other windows but not be minimised (a minimised window draws nothing).
+By default the Android Studio emulator `clash_pixel` (1440x2560, since 2026-11-27): its window's client area is
+exactly the phone screen (the AVD has no device frame). BlueStacks still works: WindowCapture(*BLUESTACKS) captures
+its "HD-Player" child. The window may sit behind other windows but not be minimised (a minimised window draws nothing).
 """
 import ctypes
 import time
@@ -28,18 +29,37 @@ class _BitmapInfo(ctypes.Structure):
                 ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32), ("biClrImportant", ctypes.c_uint32)]
 
 
+EMULATOR = ("Android Emulator - clash_pixel:5554", None)
+BLUESTACKS = ("BlueStacks App Player", "HD-Player")
+MIN_WIDTH = 540  # the eyes read a 540-wide frame: a smaller window would be upscaled, blurring digits and troops
+
+
 class WindowCapture:
-    def __init__(self, title="BlueStacks App Player", child="HD-Player"):
+    def __init__(self, title=EMULATOR[0], child=EMULATOR[1]):
         self.main = user32.FindWindowW(None, title)
-        self.hwnd = self.main and user32.FindWindowExW(self.main, None, None, child)
+        self.hwnd = self.main and (user32.FindWindowExW(self.main, None, None, child) if child else self.main)
         if not self.hwnd:
-            raise RuntimeError(f"no '{child}' window inside '{title}': is BlueStacks open?")
+            raise RuntimeError(f"no window '{title}'{f' with {child!r} inside' if child else ''}: is the emulator open?")
+        if not child:
+            self.fit()
+
+    def fit(self):
+        """The emulator opens its window scaled to fit the monitor (411 px wide on 2560x1440): grow it until the
+        client area is MIN_WIDTH wide. It keeps the phone's shape itself, so only the width is asked for."""
+        rect, win = wintypes.RECT(), wintypes.RECT()
+        user32.GetClientRect(self.hwnd, ctypes.byref(rect))
+        if rect.right >= MIN_WIDTH:
+            return
+        user32.GetWindowRect(self.main, ctypes.byref(win))
+        w = win.right - win.left + MIN_WIDTH + 20 - rect.right
+        user32.SetWindowPos(self.main, 0, win.left, 0, w, round(w * 16 / 9), 0x0004)  # SWP_NOZORDER; top of screen
+        time.sleep(1)  # the emulator redraws at the new size
 
     def grab(self):
         """BGR frame of the game, or None when the window is minimised. ConnectionError once the window is gone
-        (BlueStacks closed or restarting: its new window is a different one)."""
+        (the emulator closed or restarting: its new window is a different one)."""
         if not user32.IsWindow(self.hwnd):
-            raise ConnectionError("the BlueStacks window closed")
+            raise ConnectionError("the game window closed")
         rect = wintypes.RECT()
         if user32.IsIconic(self.main) or not user32.GetClientRect(self.hwnd, ctypes.byref(rect)):
             return None

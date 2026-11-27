@@ -25,7 +25,7 @@ from bot.screen import WindowCapture
 
 OUT = Path("data/replays")
 REFS = Path(__file__).with_name("tv_refs")
-DEV = "127.0.0.1:5555"
+DEV = "emulator-5554"  # clash_pixel; BlueStacks was 127.0.0.1:5555
 # Boxes on the 1440x2560 screen.
 TITLE = (slice(250, 350), slice(300, 1140))  # "TV Royale" (the banner under it names the channel)
 OK_BOX, OK = (slice(2250, 2400), slice(540, 900)), (721, 2323)  # a replay's result screen: its OK button
