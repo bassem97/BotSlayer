@@ -794,8 +794,12 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
   epoch on held-out games), then `evaluate` against the engine's scripted bots (`FirstAffordableOpponent`,
   `DefendOpponent`), same seeds both ways round. Both seats play the Giant starter deck (all 8 cards in the engine).
 - **Pilot** (50 games, 2 epochs, 13 s on the GPU): 2-8 against first_affordable, 0-10 against defend.
-- **Running:** 5,000 games, 20 epochs -> `runs/sim/clone_5k`, log `out/sim_clone_5k.log`, results appended to
-  `runs/sim/runs.jsonl`.
+- **`runs/sim/clone_10k`** (2026-11-27, 10,000 games, every card, partial games kept: 0 skipped, 1,729 kept
+  part-way; 7.69M rows; 20 epochs, ~4.5 h on the laptop GPU; validation NLL 0.5715 -> 0.5185, still falling at epoch
+  20). Against the engine's scripted bots, 100 games each, both seats: Giant deck 99-1 vs first_affordable and
+  99-1 vs defend; random decks 76-24 and 69-31. The scripted bots are weak and frozen: these show the copy plays,
+  not that it is strong. Log `out/sim_clone_10k.log`, results in `runs/sim/runs.jsonl`. (The 5,000-game run before it
+  was stopped: it predates the card names and partial games.)
 - **Nothing dropped that can be kept** (the user, 2026-11-27): `sim/train.py` replays with its own copy of the
   replayer that keeps a game's decisions up to a refused play (pilot: 9 of 50 games kept part-way; skips 15 -> 2);
   `--drop-partial` for the library's own. **Void, Rune Giant and Spirit Empress were never missing from the engine**: RoyaleSim plays them as `DarkMagic`,
