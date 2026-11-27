@@ -37,6 +37,11 @@ def build_env_random():
     return make_env(deck="random")
 
 
+# RoyaleAPI's keys for three cards RoyaleSim models under the client's own names, missing from royaleimitate 0.2.17's
+# replay_cards.json, so every game with one was skipped as "card not in the catalogue" (1 in 6 games). The engine plays
+# them (its tests dark_magic.rs, enchant.rs; MergeMaiden picks its form by elixir: 6+ flying, 3+ ground).
+replays.CARD_NAMES.update({"void": "DarkMagic", "rune-giant": "GiantBuffer", "spirit-empress": "MergeMaiden"})
+
 KEPT = Counter()  # games the engine refused part-way, kept up to there: why -> how many
 
 
