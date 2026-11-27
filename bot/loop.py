@@ -443,7 +443,7 @@ def main():
     ap.add_argument("--tag", help="added to the results' deck label (bot.batches --models: which learned brain)")
     ap.add_argument("--known-levels", action="store_true", help="our levels from " + str(LEVELS_FILE) + " (read this run of batches already): no Cards tab before the battle")
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
-    ap.add_argument("--device", default="emulator-5554")  # clash_pixel; BlueStacks was 127.0.0.1:5555
+    ap.add_argument("--device", default="127.0.0.1:16384")  # MuMu instance 0; BlueStacks was 127.0.0.1:5555
     ap.add_argument("--adb", default=ADB)
     ap.add_argument("--stats", action="store_true", help="print the win rate per day and all time, then exit")
     ap.add_argument("--friendly", action="store_true",

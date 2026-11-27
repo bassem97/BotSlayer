@@ -26,8 +26,8 @@ class AdbShell:
 
 
 def connect(device, adb=ADB):
-    """`adb connect` for a network device (BlueStacks' 127.0.0.1:5555 drops it when it restarts). Harmless when
-    already connected. The emulator (emulator-5554) is attached by adb itself: nothing to connect."""
+    """`adb connect` for a network device (MuMu's 127.0.0.1:16384, BlueStacks' 127.0.0.1:5555: dropped when the
+    emulator restarts). Harmless when already connected. A USB or Android Studio device (no ':') needs none."""
     if ":" not in device:
         return
     out = subprocess.run([adb, "connect", device], capture_output=True, text=True).stdout

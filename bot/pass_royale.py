@@ -102,7 +102,7 @@ def main():
     from bot.screen import WindowCapture
     from src.config import load_settings
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--device", default="emulator-5554")  # clash_pixel; BlueStacks was 127.0.0.1:5555
+    ap.add_argument("--device", default="127.0.0.1:16384")  # MuMu instance 0; BlueStacks was 127.0.0.1:5555
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     args = ap.parse_args()
     connect(args.device, ADB)

@@ -2,9 +2,9 @@
 
     python -m bot.screen      # self-check: 30 frames, frame rate, saves out/bot_screen.png
 
-By default the Android Studio emulator `clash_pixel` (1440x2560, since 2026-11-27): its window's client area is
-exactly the phone screen (the AVD has no device frame). BlueStacks still works: WindowCapture(*BLUESTACKS) captures
-its "HD-Player" child. The window may sit behind other windows but not be minimised (a minimised window draws nothing).
+By default the MuMu Player instance "BotSlayer" (1440x2560, since 2026-11-27; the Android Studio emulator crashes the
+game on start): its "MuMuNxDevice" child draws exactly the phone screen. BlueStacks still works: WindowCapture(*BLUESTACKS)
+captures its "HD-Player" child. The window may sit behind other windows but not be minimised (a minimised window draws nothing).
 """
 import ctypes
 import time
@@ -29,30 +29,30 @@ class _BitmapInfo(ctypes.Structure):
                 ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32), ("biClrImportant", ctypes.c_uint32)]
 
 
-EMULATOR = ("Android Emulator - clash_pixel:5554", None)
+MUMU = ("BotSlayer", "MuMuNxDevice")  # MuMuManager rename -v 0 -n BotSlayer
 BLUESTACKS = ("BlueStacks App Player", "HD-Player")
 MIN_WIDTH = 540  # the eyes read a 540-wide frame: a smaller window would be upscaled, blurring digits and troops
 
 
 class WindowCapture:
-    def __init__(self, title=EMULATOR[0], child=EMULATOR[1]):
+    def __init__(self, title=MUMU[0], child=MUMU[1]):
         self.main = user32.FindWindowW(None, title)
         self.hwnd = self.main and (user32.FindWindowExW(self.main, None, None, child) if child else self.main)
         if not self.hwnd:
             raise RuntimeError(f"no window '{title}'{f' with {child!r} inside' if child else ''}: is the emulator open?")
-        if not child:
-            self.fit()
+        self.fit()
 
     def fit(self):
-        """The emulator opens its window scaled to fit the monitor (411 px wide on 2560x1440): grow it until the
-        client area is MIN_WIDTH wide. It keeps the phone's shape itself, so only the width is asked for."""
+        """A window shrunk below MIN_WIDTH (the Android Studio emulator opened at 411 px on 2560x1440): grow it until
+        the game is MIN_WIDTH wide. Emulators keep the phone's shape themselves; the extra height is a 9:16 guess."""
         rect, win = wintypes.RECT(), wintypes.RECT()
         user32.GetClientRect(self.hwnd, ctypes.byref(rect))
-        if rect.right >= MIN_WIDTH:
+        grow = MIN_WIDTH + 20 - rect.right
+        if grow <= 20:
             return
         user32.GetWindowRect(self.main, ctypes.byref(win))
-        w = win.right - win.left + MIN_WIDTH + 20 - rect.right
-        user32.SetWindowPos(self.main, 0, win.left, 0, w, round(w * 16 / 9), 0x0004)  # SWP_NOZORDER; top of screen
+        user32.SetWindowPos(self.main, 0, win.left, 0, win.right - win.left + grow,
+                            win.bottom - win.top + round(grow * 16 / 9), 0x0004)  # SWP_NOZORDER; top of the screen
         time.sleep(1)  # the emulator redraws at the new size
 
     def grab(self):
