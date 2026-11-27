@@ -29,7 +29,9 @@ def build_env():
 
 
 def learner(save_dir, n_envs):
-    start = {"path": CLONE, "sha256": artifact_digest(CLONE)}
+    # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
+    # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
+    start = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
     return Learner(
         build_env,
         save_dir=save_dir,
