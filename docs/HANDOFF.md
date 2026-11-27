@@ -811,3 +811,10 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
 - Lessons to keep from the research: load the clone sampling (greedy never plays: waiting is likeliest); the real
   game lands a card ~1.1 s (22 ticks) after the tap (`command_delay_ticks`, not used yet); a frozen passive opponent
   inflates win rates; keep PPO close to the clone (`reference_kl`).
+- **PPO from the clone** (`sim/ppo.py`, started 2026-11-27 ~23:20): self-play (`opponent="self"`) on random decks,
+  reward win 1.0 + crowns 0.2 + tower HP 0.1, warm start from `runs/sim/clone_10k` with a `reference_kl` budget of 0.1
+  nats to it; 16 battles at once, ~2.4M decisions/h; target 50M (~21 h) in `runs/sim/ppo`, log `out/sim_ppo.log`.
+  Ctrl+C saves a checkpoint, the same command resumes. Measure a checkpoint any time:
+  `python -m sim.ppo --eval runs/sim/ppo` (against the clone, the scripted bots; random and Giant decks). Its own
+  "crowns" line stays near zero in self-play by design: judge it by the eval. Pilot (65k decisions): 1-3 / 2-2 against
+  the clone in 4 games, 4-0 against the scripted bots. Not yet: the real 1.1 s deploy delay, the live-screen bridge.
