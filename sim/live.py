@@ -117,6 +117,7 @@ class LiveBrain:
         self.back_row = np.array([a > 0 and self.parser.decode(a)[2] == 0
                                   for a in range(self.parser.n_actions)])
         self.policy = Learner.load_policy(actor_dir, greedy=False) if actor_dir else None  # sampled: see sim.train
+        self.lookahead = None  # sim.lookahead.Lookahead, set by SimBrain(lookahead=True)
         self.new_battle()
 
     def new_battle(self):
@@ -192,7 +193,7 @@ class LiveBrain:
                            overtime=bool(s.overtime), players=players, entities=entities, game_over=False, winner=-1)
 
     def observation(self, s):
-        state = self.battle_state(s)
+        state = self.last_state = self.battle_state(s)
         if self.fresh:
             self.builder.reset(state)
             self.fresh = False
@@ -230,6 +231,8 @@ class LiveBrain:
         """A battle frame -> the network's Play, or None to wait."""
         obs, _mask = self.observation(s)
         action = int(self.policy(obs))
+        if action and self.lookahead:  # its pick against its next best and waiting, a few seconds on in a twin
+            action = self.lookahead.choose(self.last_state, obs, action, self.their_plays)
         if action == 0:
             return None
         slot, x, y = self.parser.decode(action)
@@ -246,8 +249,12 @@ class SimBrain:
     DECISION_S = 0.5
     LABEL = "sim"
 
-    def __init__(self, actor_dir):
+    def __init__(self, actor_dir, lookahead=False):
         self.live = LiveBrain(actor_dir)
+        if lookahead:
+            from sim.lookahead import Lookahead
+
+            self.live.lookahead = Lookahead(self.live.policy)
         self.asked = -1e9
 
     def new_battle(self, t):

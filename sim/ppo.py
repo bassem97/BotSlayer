@@ -113,6 +113,13 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
         lrn._settings["rollout"] = cfg.RolloutConfig(source="process", workers=workers,
                                                      games_per_worker=n_envs // workers, shards_per_worker=2,
                                                      overlap=overlap)  # plays the next batch while it trains
+    import msgspec
+
+    # The first updates assert the PPO ratio is 1 within ratio_atol: on this GPU float32 runs as TF32, key "tf32",
+    # default 0.005. With other GPU work running, kernel choice moved it to 1.0053 and 1.0056 (2026-11-28, ppo_gy):
+    # rounding, where a real mismatch is ~0 or astronomical. 0.025 still catches those.
+    lrn._settings["ppo"] = msgspec.structs.replace(lrn._settings["ppo"],
+                                                   ratio_atol={"float32": 1e-4, "bfloat16": 2e-2, "tf32": 0.025})
     if deck:
         # One deck, as the public bots specialise: the learner's seat always holds it (both seats in mirror games),
         # the opponent's a deck drawn from the common decks of sim.decks (frozen past selves and scripted bots play it)
