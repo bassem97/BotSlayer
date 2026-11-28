@@ -936,3 +936,24 @@ had no class), and the labelled crops (`data/cards/<Card>/`, `data/datasets/card
 - **Evo / Hero:** the network plays them as base cards and never presses a hero ability (no button actions in the
   bridge or the training): prefer Evos with passive bonuses.
 - **PPO resumed to 100M** (`--steps 100000000`, same folder, terminal tab "PPO to 100M", ~10 h).
+
+### Evening (2026-11-28): deck test, back row, research, specialised PPO
+
+- **PPO 50M** (`runs/sim/ppo_w4`, final): 76-24 against the clone in the simulator, but live 1-4 and 1-4 (old / new
+  card model, Graveyard deck). Clone with both memory fixes: 1-4.
+- **`python -m sim.decks`**: every deck against every other, PPO both seats. PEKKA bridge 78% ... Hog 2.6 34%. Live it
+  didn't carry over: the user's PEKKA deck (slot 1) went 1-9.
+- **Back row (451ab1e):** half the network's opening picks were bot row 31 (behind the king tower): legal in the
+  engine, but live the tap lands on the king tower's base and the card stays selected. Masked out live. PEKKA deck
+  after: 3-7.
+- **Research (public CR bots):** nobody has published one that beats strong humans; the "Clasher" ladder account is
+  unverified (Supercell hired the tool's author). What the serious projects found works: play-time lookahead in a
+  "digital twin" engine (+71% / 0.625 -> 0.944), training with the real action delay and noisy inputs, one deck with
+  more data, hunting bridge bugs. Sources: Redaelm47/clash-royale-reinforcement-learning, itzik123/ClashRoyaleAi,
+  bean-lin/ClashAI.
+- **`sim.ppo --delay --deck --init`** (1513ce4). Running: `runs/sim/ppo_gy`, the user's Goblin Hut / Graveyard deck
+  (slot 3, now selected in the game) against the 11 decks of sim.decks, 0.5-1.5 s command delay, from the clone (a PPO
+  snapshot has no probe rows, so warm start refuses it; `royaleimitate.save_actor` writes them but resuming ppo_w4
+  is refused: env_spec_digest changed). Tab "PPO Graveyard deck", log `out/ppo_gy.log`, 30M decisions (~7 h). Test
+  its checkpoints live with `--model runs/sim/ppo_gy`.
+- **Next:** play-time lookahead (an engine twin fed the live plays), unit HP / deploy timers in the bridge.
