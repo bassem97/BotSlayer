@@ -44,7 +44,7 @@ def pin_provenance(save_dir):
     identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
 
 
-def learner(save_dir, n_envs, workers=0):
+def learner(save_dir, n_envs, workers=0, overlap=False):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
@@ -76,7 +76,8 @@ def learner(save_dir, n_envs, workers=0):
         # `workers` processes of n_envs / workers battles, each stepping one shard while the GPU infers the other.
         from royalelearn import config as cfg
         lrn._settings["rollout"] = cfg.RolloutConfig(source="process", workers=workers,
-                                                     games_per_worker=n_envs // workers, shards_per_worker=2)
+                                                     games_per_worker=n_envs // workers, shards_per_worker=2,
+                                                     overlap=overlap)  # plays the next batch while it trains
     return lrn
 
 
@@ -101,12 +102,14 @@ def main():
     ap.add_argument("--envs", type=int, default=16, help="battles played at once (CPU)")
     ap.add_argument("--workers", type=int, default=0,
                     help="battle processes (0: the library's single in-process loop, ~1 core); --envs is the total")
+    ap.add_argument("--overlap", action="store_true",
+                    help="with --workers: play the next batch while the network trains on this one (a batch behind)")
     ap.add_argument("--eval", help="a run folder or checkpoint: measure it, train nothing")
     ap.add_argument("--games", type=int, default=100)
     args = ap.parse_args()
     if args.eval:
         return measure(args.eval, args.games)
-    lrn = learner(args.save, args.envs, args.workers)
+    lrn = learner(args.save, args.envs, args.workers, args.overlap)
     lrn.learn(total_steps=args.steps)
     lrn.save(f"{args.save}/bot")
     measure(f"{args.save}/bot", args.games)
