@@ -191,12 +191,14 @@ def augment(img, rng):
     return img
 
 
-def build_cards(src="data/cards", out="data/datasets/cards", val_frac=0.2, n_aug=4, seed=0):
+def build_cards(src="data/cards", out="data/datasets/cards", val_frac=0.2, n_aug=4, seed=0, max_per_class=None):
     rng = np.random.default_rng(seed)
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     for class_dir in sorted(p for p in Path(src).iterdir() if p.is_dir() and not p.name.startswith("_")):
         files = sorted(f for f in class_dir.iterdir() if f.suffix.lower() in IMG_EXTS)
+        if max_per_class and len(files) > max_per_class:  # evenly spread over the sorted clips, so every clip stays
+            files = [files[round(i * len(files) / max_per_class)] for i in range(max_per_class)]
         if len(files) < 2:  # every class needs a train and a val image, or class indices disagree between splits
             print(f"skip {class_dir.name}: {len(files)} image(s), need 2+")
             continue
@@ -274,6 +276,7 @@ def main():
     ap.add_argument("--max-dist", type=float, default=0.4,
                     help="group-cards: lower = smaller, purer groups; higher = fewer groups, more mixing")
     ap.add_argument("--aug", type=int, default=4, help="cards: augmented copies per train image")
+    ap.add_argument("--max-per-class", type=int, help="cards: at most this many crops per card (evenly spread)")
     ap.add_argument("--config", default=SETTINGS_PATH, help="settings file for the videos' screen layout")
     ap.add_argument("--unsorted", default="data/cards/_unsorted",
                     help="label-cards/group-cards/apply-names: working folder (one per batch keeps its names.txt)")
@@ -287,7 +290,7 @@ def main():
     elif args.command == "apply-names":
         apply_names(folder=args.unsorted)
     elif args.command == "cards":
-        build_cards(n_aug=args.aug)
+        build_cards(n_aug=args.aug, max_per_class=args.max_per_class)
     elif args.command == "label-units":
         label_units(classes)
     else:

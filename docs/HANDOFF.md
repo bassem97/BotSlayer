@@ -897,3 +897,31 @@ under deck "sim" + the tag (labels before 14:40 read "sim-giant-...": that was t
 - **Still missing from the bridge:** unit HP (always max), deploy timers, the ~1.1 s tap-to-land delay.
 - **PPO run** `runs/sim/ppo_w4` (32 envs, 4 workers): 42.5M of 50M at 14:22, slowed while the card session used
   the CPU. When it ends: `python -m sim.ppo --eval runs/sim/ppo_w4`, then Null's matches with it.
+
+## Card model rebuilt: 174 classes (2026-11-28 evening)
+
+Live on Null's Royale the card model read Goblin Hut as Tornado all game (19 cards of `data/cards/_reference/cards.json`
+had no class), and the labelled crops (`data/cards/<Card>/`, `data/datasets/cards`) were gone from disk. Rebuilt:
+
+- `python -m src.training.pseudo_cards data/bot_matches data/matches data/tvroyale --every 1 --cap 8`: the old model
+  names hand/next crops of every clip (its own layout from `layouts.yaml`; `bot_*` -> `settings_bluestacks.yaml`) and
+  keeps reads >= 0.98, at most 8 per card per clip -> ~103k crops. Unsure ones go to `data/cards/_unsure/` (unused).
+- Goblin Hut: the "Tornado" crops of the three Null's videos (all Goblin Hut by eye); `bot_20261128_134849`'s are
+  held out in `data/cards/_holdout_goblin_hut/` for an honest check.
+- `python -m src.training.synth_cards "<Card>=<royaleapi key>" --n N`: crops made from RoyaleAPI art
+  (`data/cards/_reference/cards-150/`), 2/3 as the hand shows a card, 1/3 as the Battle Deck does (`bot.deck`).
+  150 for each new class; thin or missing old classes topped up to 100 (Three Musketeers, Giant Skeleton,
+  Firecracker (Evo), Clone, Phoenix, Electro Dragon, ... had no footage at all).
+- A first model on that data flagged the old model's confident mistakes, checked by eye and moved: greyed Goblin Huts
+  filed as Tornado (62), cost-5 Barbarians as Barbarian Barrel (Hero) (26), Minion Horde as Minions (20), greyed
+  Musketeers as Heal Spirit (145); junk crops to `_unsure`.
+- `dataset_builder cards --aug 2 --max-per-class 800` (new flag), `train_cards --model <previous> --epochs 20
+  --batch 32` (light, beside PPO): **val top-1 0.993**, 174 classes. Goblin Hut read on all three Null's videos,
+  0 Tornado (the held-out crops 80/80); `tests/deck_tab.jpg` still reads its 8 cards. Earlier weights:
+  `models/cards/best_round5_pre175.pt` (old 155), `best_round6_175.pt` (first rebuild).
+- **Raging Prince is left out**: RoyaleAPI's art for it is Prince's, pixel for pixel, so a class trained on it took
+  real Prince reads (12 of 14 on val). It needs real footage (or its true art) before it gets a class; its synthetic
+  crops wait in `data/cards/_raging_prince_synth/`. The other event cards (Super ..., Terry, Santa Hog Rider, Party
+  Hut/Rocket) and the rest are classes now, trained on art only: check them against footage when they show up.
+- Next round: 181 faded, misaligned Mohamed_Light crops the old model had called Arrows were moved to `_unsure`
+  after this training (Arrows val 0.71 was those, not real Arrows); retrain whenever convenient.
