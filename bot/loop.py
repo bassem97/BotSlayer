@@ -449,6 +449,8 @@ def main():
     ap.add_argument("--settings", default="src/config/settings_bluestacks.yaml")
     ap.add_argument("--device", default="127.0.0.1:16384")  # MuMu instance 0; BlueStacks was 127.0.0.1:5555
     ap.add_argument("--adb", default=ADB)
+    ap.add_argument("--window", default=None, help='the MuMu instance window to capture (default "BotSlayer"; '
+                                                    'Null\'s Royale: "NullsRoyale" with --device 127.0.0.1:16416)')
     ap.add_argument("--stats", action="store_true", help="print the win rate per day and all time, then exit")
     ap.add_argument("--friendly", action="store_true",
                     help="a friendly against a person: never tap Battle nor their invite screens; play what starts")
@@ -476,7 +478,7 @@ def main():
         set_our_levels(json.loads(LEVELS_FILE.read_text(encoding="utf-8")))
     brain, deck = make_brain(args.brain, args.deck, load_cards(), args.model)
     deck = f"{deck}-{args.tag}" if args.tag else deck
-    Loop(WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
+    Loop(WindowCapture(args.window) if args.window else WindowCapture(), eyes, brain, hands, args.matches, args.watch, Recorder(), stop, say=say,
          show=Overlay(hands) if args.watch else None, results=RESULTS, deck=f"{deck}-friendly" if args.friendly else deck, stop_file=STOP_FILE,
          friendly=args.friendly,  # friendlies apart: a person, not the server's players
          read_deck=None if known else lambda frame: read_levels(frame, eyes.detector.classify)).run()
