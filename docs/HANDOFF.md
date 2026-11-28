@@ -818,3 +818,11 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
   `python -m sim.ppo --eval runs/sim/ppo` (against the clone, the scripted bots; random and Giant decks). Its own
   "crowns" line stays near zero in self-play by design: judge it by the eval. Pilot (65k decisions): 1-3 / 2-2 against
   the clone in 4 games, 4-0 against the scripted bots. Not yet: the real 1.1 s deploy delay, the live-screen bridge.
+- **PPO with worker processes** (2026-11-28): the plain `Learner` steps every battle on one thread (0.98 of a core;
+  32 battles were no faster than 16), so `sim/ppo.py --workers N` switches on the library's process farm. The user's
+  cap: **4 workers** (`--envs 32 --workers 4`): 12 s an update against 22 s, ~1.8x; the first update takes ~8 min
+  while the workers start. Run in the app's Terminal panel (tab "PPO 4 workers") so the user can watch it:
+  `python -m sim.ppo --steps 50000000 --save runs/sim/ppo_w4 --envs 32 --workers 4 --games 100` (a run's battle
+  setup is fixed: `runs/sim/ppo`, the earlier single-process run, stopped at ~3M decisions, can't be continued with
+  workers). A started run resumes with the same command.
+

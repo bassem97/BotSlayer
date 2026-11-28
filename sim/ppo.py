@@ -44,12 +44,12 @@ def pin_provenance(save_dir):
     identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
 
 
-def learner(save_dir, n_envs):
+def learner(save_dir, n_envs, workers=0):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
     start = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
-    return Learner(
+    lrn = Learner(
         build_env,
         save_dir=save_dir,
         n_envs=n_envs,
@@ -70,6 +70,14 @@ def learner(save_dir, n_envs):
             },
         },
     )
+    if workers:
+        # Learner hard-codes one in-process source (`source="inline", workers=1`): every battle steps on one thread
+        # (measured 2026-11-28: 0.98 of a core; 32 battles were no faster than 16). The library's process farm runs
+        # `workers` processes of n_envs / workers battles, each stepping one shard while the GPU infers the other.
+        from royalelearn import config as cfg
+        lrn._settings["rollout"] = cfg.RolloutConfig(source="process", workers=workers,
+                                                     games_per_worker=n_envs // workers, shards_per_worker=2)
+    return lrn
 
 
 def measure(folder, games):
@@ -91,12 +99,14 @@ def main():
     ap.add_argument("--steps", type=int, default=50_000_000, help="the run's total decisions (resumes count)")
     ap.add_argument("--save", default="runs/sim/ppo")
     ap.add_argument("--envs", type=int, default=16, help="battles played at once (CPU)")
+    ap.add_argument("--workers", type=int, default=0,
+                    help="battle processes (0: the library's single in-process loop, ~1 core); --envs is the total")
     ap.add_argument("--eval", help="a run folder or checkpoint: measure it, train nothing")
     ap.add_argument("--games", type=int, default=100)
     args = ap.parse_args()
     if args.eval:
         return measure(args.eval, args.games)
-    lrn = learner(args.save, args.envs)
+    lrn = learner(args.save, args.envs, args.workers)
     lrn.learn(total_steps=args.steps)
     lrn.save(f"{args.save}/bot")
     measure(f"{args.save}/bot", args.games)
