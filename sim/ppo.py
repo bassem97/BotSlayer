@@ -21,6 +21,29 @@ from royalelearn import Learner
 from sim.train import build_env as build_env_giant
 from sim.train import build_env_random
 
+
+
+def _snapshot_index_reread():
+    """royalelearn 0.5.26: a process-farm evaluation worker reads the snapshot index once, at start, so the gate's
+    first battle against a snapshot saved after that dies ("no snapshot 'snap:v2' under .../snapshots"; 2026-11-28,
+    the 4-worker run at 2.5M decisions). Re-read the index on a miss. Module level, because the workers import this
+    module (it holds build_env) before playing."""
+    from royalelearn.ladder import snapshots
+
+    store = next(c for c in vars(snapshots).values() if isinstance(c, type) and hasattr(c, "_folder")
+                 and hasattr(c, "_read_index"))
+    folder = store._folder
+
+    def _folder(self, snapshot_id):
+        if snapshot_id not in self._index:
+            self._read_index()
+        return folder(self, snapshot_id)
+
+    store._folder = _folder
+
+
+_snapshot_index_reread()
+
 CLONE = "runs/sim/clone_10k"  # 10,000 human games, every card: 99-1 / 76-24 against the scripted bots
 
 
