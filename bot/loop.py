@@ -395,6 +395,9 @@ def make_brain(name, deck, cards, model):
     what and where) or "guarded" (the net, except the rules' tank killer on a tank and spell on a swarm), each under
     the Finisher (a spell on a tower it can take first). -> (brain, the deck name its results are kept under: the rule
     brains' win rate stays apart, and since the finisher, "-finish")."""
+    if name == "sim":  # the simulator-trained network alone (sim.live), no rules and no finisher: a clean test of it
+        from sim.live import SimBrain
+        return SimBrain(model), f"sim-{deck}"
     rules = BRAINS[deck](cards)
     if name == "rules":
         brain, label = rules, rules.LABEL
@@ -434,11 +437,12 @@ def main():
     ap.add_argument("--watch", action="store_true", help="show what it reads and would tap; never tap")
     ap.add_argument("--matches", type=int, default=1, help="battles to play before stopping at the menu")
     ap.add_argument("--deck", choices=BRAINS, default="giant", help="the deck set in the game (giant: the starter deck)")
-    ap.add_argument("--brain", choices=("learned", "rules", "hybrid", "guarded"), default="guarded",
+    ap.add_argument("--brain", choices=("learned", "rules", "hybrid", "guarded", "sim"), default="guarded",
                     help="guarded: the trained net, but a tank always gets the tank killer and a swarm the spell (the "
                          "default since 2026-09-30: 9-6 against learned's 8-7, with half as many plays made at full "
                          "elixir); learned: the net alone; rules: the deck's rule brain; hybrid: rules say when, the "
-                         "net what and where")
+                         "net what and where; sim: the network trained in RoyaleSim (sim.train / sim.ppo; --model its "
+                         "run folder, e.g. runs/sim/clone_10k)")
     ap.add_argument("--model", default="models/brain/best.pt", help="the learned brain (recording.train_brain)")
     ap.add_argument("--tag", help="added to the results' deck label (bot.batches --models: which learned brain)")
     ap.add_argument("--known-levels", action="store_true", help="our levels from " + str(LEVELS_FILE) + " (read this run of batches already): no Cards tab before the battle")

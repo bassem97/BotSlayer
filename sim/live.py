@@ -188,6 +188,29 @@ class LiveBrain:
         return Play(int(slot), (int(x), ROWS - 1 - int(y)))
 
 
+class SimBrain:
+    """The bot's brain interface (bot.loop: `decide(state, t)` -> Play or None, `new_battle(t)`) over LiveBrain. The
+    network was trained deciding every 0.5 s (RoyaleGym's decision_ms), the loop looks every 0.1 s: it is asked at most
+    every DECISION_S, else it would play several times as often as it learned to."""
+
+    DECISION_S = 0.5
+    LABEL = "sim"
+
+    def __init__(self, actor_dir):
+        self.live = LiveBrain(actor_dir)
+        self.asked = -1e9
+
+    def new_battle(self, t):
+        self.live.new_battle()
+        self.asked = -1e9
+
+    def decide(self, state, t):
+        if t - self.asked < self.DECISION_S:
+            return None
+        self.asked = t
+        return self.live.act(state)
+
+
 def check():
     """The bridge end to end on a made-up battle frame: hand, elixir, towers, a unit each side."""
     from bot.eyes import State
