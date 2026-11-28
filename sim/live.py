@@ -117,6 +117,7 @@ class LiveBrain:
     def new_battle(self):
         self.env.reset(seed=0)
         self.template = self.battle.battle_state
+        self.their_plays, self.their_counted = [], {}  # their deploys in order (engine card ids), per name counted
         self.fresh = True  # the builder's memory starts from the battle's first real frame (observation), not from
         # the template, whose hand is the simulator deck's: those cards would stay in own_deck all battle
 
@@ -190,6 +191,7 @@ class LiveBrain:
         if self.fresh:
             self.builder.reset(state)
             self.fresh = False
+        self._their_cards(s.their_cards or {})
         mask = self.parser.action_mask(state, 0)
         obs = self.builder.build(state, 0, mask)
         # The builder counts their elixir from cards leaving their hand, which it never sees live (their hand is
@@ -200,6 +202,23 @@ class LiveBrain:
             obs = dict(obs, vector=obs["vector"].copy())
             obs["vector"][self.builder.vector_offsets()["enemy_elixir"]] = min(10.0, s.their_elixir) / 10
         return obs, mask
+
+    def _their_cards(self, named):
+        """Their deploys as the bot names them ({name: count}, bot.elixir.TheirDeploys) into the builder's memory of
+        them: it reads their plays off their hand, which is hidden live, so enemy_cards_seen, enemy_possible_hand (the
+        8-card cycle rule) and enemy_plays would stay empty all battle. New deploys append in the order first seen."""
+        for name, n in named.items():
+            card = self.names.card(name)
+            if card == P.EMPTY_CARD:
+                card = self.names.unit(name)
+            if card == P.EMPTY_CARD:
+                continue
+            self.their_plays += [card] * (n - self.their_counted.get(name, 0))
+            self.their_counted[name] = max(n, self.their_counted.get(name, 0))
+        mem = self.builder.memory[0]
+        mem.foe_seen = np.zeros_like(mem.foe_seen)
+        mem.foe_seen[self.their_plays] = True
+        mem.foe_plays, mem.foe_recent = len(self.their_plays), list(self.their_plays)
 
     def act(self, s):
         """A battle frame -> the network's Play, or None to wait."""
@@ -253,6 +272,13 @@ def check():
     assert {e.team for e in troops} == {0, 1} and len(troops) == 2, troops
     obs, mask = brain.observation(s)
     assert mask[0] == 1 and mask.sum() > 1, "waiting and some plays must be legal at 7 elixir"
+    off = brain.builder.vector_offsets()
+    assert obs["vector"][off["enemy_cards_seen"]].sum() == 0
+    s.their_cards = {"hog": 1, "Musketeer": 2}  # detector and card names both occur
+    obs, _ = brain.observation(s)
+    seen = obs["vector"][off["enemy_cards_seen"]]
+    assert seen.sum() == 2 and seen[brain.names.card("Hog Rider")] == 1, "their deploys must reach the network"
+    assert brain.builder.memory[0].foe_plays == 3
     print(f"ok: tick {state.tick}, {len(state.entities)} entities, {int(mask.sum())} legal actions, "
           f"obs {[(k, getattr(v, 'shape', None)) for k, v in obs.items()]}")
 
