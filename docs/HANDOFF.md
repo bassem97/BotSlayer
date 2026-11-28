@@ -826,3 +826,26 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
   setup is fixed: `runs/sim/ppo`, the earlier single-process run, stopped at ~3M decisions, can't be continued with
   workers). A started run resumes with the same command.
 
+- The 4-worker run also hit a royalelearn bug at its first gate (evaluation workers read the snapshot index once at
+  start: "no snapshot 'snap:v2'"); `sim/ppo.py` re-reads it on a miss (75c423a). Resumed from 2.52M, past the 3M gate.
+
+## Next: the live bridge (design, 2026-11-28; not built)
+
+Goal: the simulator-trained network (clone or PPO) plays the real game on MuMu. RoyaleGym's
+`SpatialObsBuilder.build(state: BattleState, team, action_mask)` turns any battle state into the network's input, so
+the bridge is "live eyes -> BattleState", nothing more:
+
+- **Clock:** `State.time_left` / `overtime` -> `tick` (20 ticks a second), `elixir_rate`, `overtime`.
+- **Our player:** elixir (eyes) -> `elixir_milli`; hand + next card names -> engine card ids (card table
+  `display_name` -> `name`, plus Evo/Hero forms); our tower HP (`OUR_HP_BOXES`) -> `tower_hp`; crowns from fallen
+  towers.
+- **Their player:** hand hidden (the builder's default reveal hides it); elixir counted from their plays
+  (`bot/elixir.py` / the builder's own `MatchMemory`).
+- **Units:** the unit detector's (name, side, tile) -> `EntityState` (engine subtile coords, team, card id, flying
+  and radius and max HP from the card table at the match's level; HP unknown -> max); crown towers as entities with
+  their `tower_slot` and read HP.
+- **Action mask:** slot x tile legal when affordable and placeable (`bot.brain.legal`, pocket after a tower falls).
+- **Decision:** `Learner.load_policy(...)` sampled (never greedy) every 0.5 s; action -> (slot, tile) via the
+  `TileActionParser` layout -> `Hands.play`. The real ~1.1 s tap-to-land delay is not in training yet.
+- **First test:** offline, on recorded bot battles (`data/bot_matches/bot_*.mp4`): eyes -> state -> network, compare
+  its picks with what v39 played; then Training Camp / friendlies on MuMu.
