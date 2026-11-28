@@ -925,3 +925,14 @@ had no class), and the labelled crops (`data/cards/<Card>/`, `data/datasets/card
   Hut/Rocket) and the rest are classes now, trained on art only: check them against footage when they show up.
 - Next round: 181 faded, misaligned Mohamed_Light crops the old model had called Arrows were moved to `_unsure`
   after this training (Arrows val 0.71 was those, not real Arrows); retrain whenever convenient.
+- **Evening (user away, "make it win"):** final PPO 50M (simulator: beats the clone 76-24) live 1-4 (old card model),
+  1-4 (new 174-class card model: Goblin Hut now read and played). `python -m sim.decks` ranks decks for the network
+  in the simulator (PEKKA bridge 78% ... hog 2.6 34%); deck 1 (Bandit, Evo Battle Ram, E-Wiz, Fireball, Miner,
+  P.E.K.K.A, Evo Royal Ghost, Zap) went 1-9 live: the ranking doesn't carry over by itself.
+- **Fix 3 (451ab1e): our back row is never offered.** Row 31 (behind the king tower, engine y 0) is legal in the
+  engine but the tap lands on the king tower's base live and nothing drops (the card stays selected): half of the
+  network's opening picks, 23 of the failed plays in the 1-9 run (no failures on any other row). After: 3-7 with the
+  same deck, 5 of 258 plays failed.
+- **Evo / Hero:** the network plays them as base cards and never presses a hero ability (no button actions in the
+  bridge or the training): prefer Evos with passive bonuses.
+- **PPO resumed to 100M** (`--steps 100000000`, same folder, terminal tab "PPO to 100M", ~10 h).
