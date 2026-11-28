@@ -10,6 +10,8 @@ worse), win as the big reward with crowns and tower damage as small hints, and j
 clone itself, the scripted bots), never by its self-play score.
 """
 import argparse
+import json
+from pathlib import Path
 
 from royaleimitate.artifacts import artifact_digest
 from royalegym import (CallableOpponent, CombinedReward, CrownReward, DefendOpponent, FirstAffordableOpponent,
@@ -28,7 +30,22 @@ def build_env():
     return make_env(reward=reward, deck="random")
 
 
+def pin_provenance(save_dir):
+    """royalelearn stamps a run with `git describe` of the folder its packages sit in: our .venv is inside the
+    BotSlayer repo, so the stamp is BotSlayer's commit, and any commit made while a run trains stops it resuming
+    ("a run started with another ... setup": royalegym_git, royalelearn_git; 2026-11-28, 2M decisions in). The
+    packages never change with our commits: a run keeps the stamp it was started with (its identity.json), a new
+    one gets "botslayer"."""
+    import royalelearn.identity as identity
+
+    saved = Path(save_dir) / "identity.json"
+    stamp = json.loads(saved.read_text(encoding="utf-8")) if saved.exists() else {}
+    identity.git_describe = lambda: stamp.get("royalelearn_git", "botslayer")
+    identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
+
+
 def learner(save_dir, n_envs):
+    pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
     start = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
