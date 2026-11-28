@@ -872,3 +872,28 @@ the bridge is "live eyes -> BattleState", nothing more:
   the right bridge, Musketeer and Minions on defence). Still missing: deploy timers (`enemy_deploying`), unit HP,
   their cards seen / possible hand. Next: a live Training Camp match with `--brain sim`.
 
+
+## The simulator brain live on Null's Royale (2026-11-28 afternoon)
+
+Null's Royale (the user's private server) runs on MuMu instance 1 "NullsRoyale" (Android 12, adb 127.0.0.1:16416);
+instance 0 is gone. The bot taps Battle there itself (private server, allowed):
+`.venv\Scripts\python.exe -u -m bot.loop --matches 3 --brain sim --model runs/sim/ppo_w4 --window NullsRoyale --device 127.0.0.1:16416 --tag <label> *> out\<log>.log`
+(`--model` = a run folder: its newest checkpoint; `--friendly` to wait for a match without tapping Battle). Results go
+under deck "sim" + the tag (labels before 14:40 read "sim-giant-...": that was the default --deck, not the deck played).
+
+- **Training Camp, clone_10k:** 3-crown win in 70 s (the trainer's towers are level 3, ours 16: the levels won it).
+- **Real players, all level 16, before the fixes below:** clone 0-3 (Hog 2.6), PPO 26M 0-1 (Hog) and 0-3 (user's
+  Furnace / Graveyard / Goblin Hut / Poison deck), most lost early. It never played Goblin Hut or Poison.
+- **Fix 1 (c78e2b7): the memory started from the simulator template**, whose hand is the Giant deck: Knight, Archer,
+  Giant... stayed in own_deck all battle. Now `LiveBrain` resets the builder on the battle's first real frame. With
+  Poison, Goblin Hut, Graveyard, Knight in hand and a Hog coming, PPO went from Knight 195/400 to Goblin Hut 288/400.
+  Next 3 games: 0-3 but all full 3:00, the last 0-1.
+- **Fix 2 (d12a4b5): their cards seen** (enemy_cards_seen / enemy_possible_hand / enemy_plays) were empty all
+  battle (the builder reads enemy plays off their hidden hand). `TheirDeploys`' named cards now go into the memory.
+- **After both fixes: 3-5 against real players** (the first win: 3 crowns, +45 trophies).
+- **Card model misses 19 cards** (Goblin Hut is read as Tornado; also Barbarian Hut, Barbarians, Electro Giant, Lava
+  Hound, Minion Horde, Mirror, Sparky, event cards) and its training crops are gone from disk: a separate session is
+  rebuilding the dataset and retraining it.
+- **Still missing from the bridge:** unit HP (always max), deploy timers, the ~1.1 s tap-to-land delay.
+- **PPO run** `runs/sim/ppo_w4` (32 envs, 4 workers): 42.5M of 50M at 14:22, slowed while the card session used
+  the CPU. When it ends: `python -m sim.ppo --eval runs/sim/ppo_w4`, then Null's matches with it.

@@ -397,7 +397,7 @@ def make_brain(name, deck, cards, model):
     brains' win rate stays apart, and since the finisher, "-finish")."""
     if name == "sim":  # the simulator-trained network alone (sim.live), no rules and no finisher: a clean test of it
         from sim.live import SimBrain
-        return SimBrain(model), f"sim-{deck}"
+        return SimBrain(model), "sim"  # it plays whatever deck is set in the game: --deck doesn't apply (use --tag)
     rules = BRAINS[deck](cards)
     if name == "rules":
         brain, label = rules, rules.LABEL
