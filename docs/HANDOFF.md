@@ -829,7 +829,7 @@ open engine, then measure (and later PPO) in that engine. `sim/train.py` does it
 - The 4-worker run also hit a royalelearn bug at its first gate (evaluation workers read the snapshot index once at
   start: "no snapshot 'snap:v2'"); `sim/ppo.py` re-reads it on a miss (75c423a). Resumed from 2.52M, past the 3M gate.
 
-## Next: the live bridge (design, 2026-11-28; not built)
+## The live bridge (2026-11-28: built, `sim/live.py`; first offline test done)
 
 Goal: the simulator-trained network (clone or PPO) plays the real game on MuMu. RoyaleGym's
 `SpatialObsBuilder.build(state: BattleState, team, action_mask)` turns any battle state into the network's input, so
@@ -849,3 +849,19 @@ the bridge is "live eyes -> BattleState", nothing more:
   `TileActionParser` layout -> `Hands.play`. The real ~1.1 s tap-to-land delay is not in training yet.
 - **First test:** offline, on recorded bot battles (`data/bot_matches/bot_*.mp4`): eyes -> state -> network, compare
   its picks with what v39 played; then Training Camp / friendlies on MuMu.
+- **Built** (`sim/live.py`, `bot.loop --brain sim --model runs/sim/clone_10k`): `LiveBrain` (eyes State -> BattleState
+  -> network -> Play), `SimBrain` (the loop's brain interface, asked every 0.5 s as trained, no rules/finisher).
+  Engine frame: units 18,000 subtiles a tile, our side at the bottom; the parser's tiles have y from OUR back row,
+  flipped to bot.brain rows. Names: card table + RoyaleAPI keys + ALIASES map all 113 detector unit classes and every
+  non-event card. Building entities need a footprint (the engine's placement rules), built from footprint_tiles.
+  `python -m sim.live --check` (made-up frame), `--video <bot_*.mp4>` (a recorded battle: the network's picks beside
+  the bot's).
+- **Made-up Hog Rider on our right lane:** the clone answers Mini P.E.K.K.A / Knight at (14-17, 21-24), all plays on
+  our half.
+- **On a real recording** (`bot_20261011_005358`, v38's 26 plays): every state reads right (hand ids, elixir, clock,
+  legal plays), but the clone plays ~2% of its 0.5 s decisions, against 3-7% inside the simulator (10-28 cards a
+  seat a game): it is held back ~3x live. Suspects, in order: the observation builder's match memory never sees a
+  play happen (enemy elixir stays at its seed, our cycle unknown: `see_presses` / memory APIs), units always at full
+  HP with no deploy timers. Next: compare one simulator observation with the bridge's for the same situation, field by
+  field (`vector_offsets`), and feed the memory the plays the eyes see (red deploy clocks, our own taps).
+

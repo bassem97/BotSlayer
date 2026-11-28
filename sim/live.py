@@ -1,6 +1,7 @@
 """The simulator-trained network playing the real game: live eyes -> RoyaleSim BattleState -> network -> Play.
 
     python -m sim.live --check           # self-check: a made-up battle frame through the whole bridge
+    python -m sim.live --video data/bot_matches/bot_20261011_005358.mp4   # the network on a recorded battle
 
 RoyaleGym's observation builder turns any BattleState into the network's input, so the bridge only translates what
 bot.eyes reads (bot.eyes.State) into one, from a fresh battle's state as the template (the six crown towers with
@@ -150,10 +151,16 @@ class LiveBrain:
                 continue
             info = self.names.info[card]
             x, y = engine_xy((u.x, u.y))
-            kind = P.EntityKind.BUILDING if info.card_kind == "BUILDING" else P.EntityKind.TROOP
+            building = info.card_kind == "BUILDING"
+            kind = P.EntityKind.BUILDING if building else P.EntityKind.TROOP
+            # A building's ground box (the engine's placement rules move taps off it): its footprint_tiles square
+            # around its centre, a closed box in subtiles as the towers' are (king: 4 tiles, +-36,000).
+            half = (info.footprint_tiles or 2) * TILE // 2
+            footprint = (x - half, y - half, x + half, y + half) if building else None
             entities.append(P.EntityState(uid=uid, team=0 if u.ours else 1, kind=int(kind), card_id=card,
                                           tower_slot=-1, x=x, y=y, hp=info.hitpoints, max_hp=info.hitpoints,
-                                          radius=info.radius, flying=bool(info.flying or u.air), deploy_ticks=0))
+                                          radius=info.radius, flying=bool(info.flying or u.air), deploy_ticks=0,
+                                          footprint=footprint))
             uid += 1
         hand = [self.names.card(c) for c in (list(s.hand) + [None] * 4)[:4]]
         ours, theirs = t.players
@@ -232,9 +239,54 @@ def check():
           f"obs {[(k, getattr(v, 'shape', None)) for k, v in obs.items()]}")
 
 
+def on_video(video, model, settings="src/config/settings_bluestacks.yaml"):
+    """A recorded bot battle (data/bot_matches/bot_*.mp4, 10 fps) through the live eyes and the network, asked every
+    0.5 s; its picks beside what the bot really played (the battle's .jsonl). The network's picks are what it would
+    have done in that moment: it doesn't see them happen (the video shows the recorded bot's plays)."""
+    import json as _json
+    from pathlib import Path
+
+    import cv2
+
+    from bot.loop import live_eyes
+    from src.config import load_settings
+
+    eyes = live_eyes(load_settings(settings))
+    brain = SimBrain(model)
+    brain.new_battle(0)
+    log = Path(video).with_suffix(".jsonl")
+    played = [_json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    cap, frame_no, picks, frames = cv2.VideoCapture(str(video)), 0, [], 0
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        t = frame_no / 10
+        state = eyes.read(frame, t)
+        frame_no += 1
+        if state.screen != "battle":
+            continue
+        frames += 1
+        play = brain.decide(state, t)
+        if play:
+            card = state.hand[play.slot] if play.slot < len(state.hand) else None
+            picks.append((t, card, play.tile, state.elixir))
+    rows = sorted([(t, "net", c, tile, e) for t, c, tile, e in picks]
+                  + [(r["t"], "bot", r["card"], tuple(r["tile"]), r["elixir"]) for r in played])
+    for t, who, card, tile, elixir in rows:
+        print(f"{t:6.1f}s  {who}  {str(card):18} {str(tile):9} elixir {elixir if elixir is None else round(elixir, 1)}")
+    print(f"battle frames {frames}; the network played {len(picks)} times, the bot {len(played)}; network cards: "
+          f"{dict(__import__('collections').Counter(c for _, c, _, _ in picks))}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
-    if ap.parse_args().check:
+    ap.add_argument("--video", help="a recorded bot battle: compare the network's picks with the bot's")
+    ap.add_argument("--model", default="runs/sim/clone_10k")
+    args = ap.parse_args()
+    if args.check:
         check()
+    if args.video:
+        on_video(args.video, args.model)
     assert COLS == 18 and ROWS == 32
