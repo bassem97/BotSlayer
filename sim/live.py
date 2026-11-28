@@ -22,6 +22,7 @@ import argparse
 import json
 import re
 
+import numpy as np
 import royalegym.protocol as P
 import royalesim
 from royalegym import make_env
@@ -116,7 +117,13 @@ class LiveBrain:
     def new_battle(self):
         self.env.reset(seed=0)
         self.template = self.battle.battle_state
-        self.builder.reset(self.template)
+        self.fresh = True  # the builder's memory starts from the battle's first real frame (observation), not from
+        # the template, whose hand is the simulator deck's: those cards would stay in own_deck all battle
+
+    def check_deck(self, s):
+        """The cards the builder's memory believes are our deck (names), after one frame: for the self-test."""
+        self.observation(s)
+        return {self.names.info[int(c)].name for c in np.flatnonzero(self.builder.memory[0].own_deck)}
 
     def battle_state(self, s):
         """bot.eyes.State (a battle frame) -> BattleState."""
@@ -180,6 +187,9 @@ class LiveBrain:
 
     def observation(self, s):
         state = self.battle_state(s)
+        if self.fresh:
+            self.builder.reset(state)
+            self.fresh = False
         mask = self.parser.action_mask(state, 0)
         obs = self.builder.build(state, 0, mask)
         # The builder counts their elixir from cards leaving their hand, which it never sees live (their hand is
