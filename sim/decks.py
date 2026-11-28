@@ -22,6 +22,7 @@ DECKS = {  # engine card names (Ice Golem is IceGolemite, Furnace FirespiritHut,
     "miner control": ["Miner", "Poison", "Valkyrie", "Musketeer", "Bats", "IceSpirits", "Log", "InfernoTower"],
     "user graveyard": ["Graveyard", "Poison", "GoblinHut", "FirespiritHut", "IceWizard", "Knight", "BarbLog",
                        "Skeletons"],
+    "user pekka": ["Assassin", "BattleRam", "ElectroWizard", "Fireball", "Miner", "Pekka", "Ghost", "Zap"],  # Bandit
     "mega knight": ["MegaKnight", "Miner", "Bats", "Zap", "Fireball", "Wallbreakers", "GoblinGang", "Musketeer"],
 }
 

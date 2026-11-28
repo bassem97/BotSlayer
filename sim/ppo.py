@@ -53,6 +53,17 @@ def build_env():
     return make_env(reward=reward, deck="random")
 
 
+# The real game's tap-to-land delay, as the public bots train it (2026-11-28 research: action delay among their domain
+# randomisations): each command lands 0.5-1.5 s (10-30 ticks) after the network picks it, drawn per battle.
+DELAY_TICKS = (10, 30)
+
+
+def build_env_delay():
+    """build_env with the real game's command delay. A module-level function: the process farm imports it by name."""
+    reward = CombinedReward([(WinLossReward(), 1.0), (CrownReward(), 0.2), (TowerHPReward(), 0.1)])
+    return make_env(reward=reward, deck="random", command_delay_ticks=DELAY_TICKS)
+
+
 def pin_provenance(save_dir):
     """royalelearn stamps a run with `git describe` of the folder its packages sit in: our .venv is inside the
     BotSlayer repo, so the stamp is BotSlayer's commit, and any commit made while a run trains stops it resuming
@@ -67,13 +78,14 @@ def pin_provenance(save_dir):
     identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
 
 
-def learner(save_dir, n_envs, workers=0, overlap=False):
+def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
-    start = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
+    start = {"path": init, "sha256": artifact_digest(init), "self_test_atol": 0.05}
+    clone = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
     lrn = Learner(
-        build_env,
+        build_env_delay if delay else build_env,
         save_dir=save_dir,
         n_envs=n_envs,
         opponent="self",  # half against itself, a third against older versions, the rest scripted bots
@@ -88,7 +100,7 @@ def learner(save_dir, n_envs, workers=0, overlap=False):
         extensions={
             "warm_start": {"init": start},
             "imitation": {
-                "references": {"clone": {"kind": "snapshot", **start}},
+                "references": {"clone": {"kind": "snapshot", **clone}},  # held near the human clone, whatever init
                 "regularisers": [{"kind": "reference_kl", "name": "clone", "reference": "clone"}],  # budget 0.1 nats
             },
         },
@@ -101,7 +113,21 @@ def learner(save_dir, n_envs, workers=0, overlap=False):
         lrn._settings["rollout"] = cfg.RolloutConfig(source="process", workers=workers,
                                                      games_per_worker=n_envs // workers, shards_per_worker=2,
                                                      overlap=overlap)  # plays the next batch while it trains
+    if deck:
+        # One deck, as the public bots specialise: the learner's seat always holds it (both seats in mirror games),
+        # the opponent's a deck drawn from the common decks of sim.decks (frozen past selves and scripted bots play it)
+        from royalelearn import config as cfg
+        from sim.decks import DECKS
+
+        field = tuple(tuple(cards) for name, cards in DECKS.items() if name != deck)
+        lrn._settings["ladder"] = cfg.LadderConfig(seat_decks=cfg.SeatDecks(deck=tuple(DECKS[deck]), field=field))
     return lrn
+
+
+def newest_snapshot(run):
+    """A run's newest pool snapshot folder (actor.safetensors + spec.json): what a new run starts from."""
+    folders = [p for p in Path(run, "snapshots").iterdir() if p.is_dir()]
+    return str(max(folders, key=lambda p: p.stat().st_mtime))
 
 
 def measure(folder, games):
@@ -129,10 +155,14 @@ def main():
                     help="with --workers: play the next batch while the network trains on this one (a batch behind)")
     ap.add_argument("--eval", help="a run folder or checkpoint: measure it, train nothing")
     ap.add_argument("--games", type=int, default=100)
+    ap.add_argument("--init", default=CLONE, help="start from: an actor folder, or a run folder (its newest snapshot)")
+    ap.add_argument("--delay", action="store_true", help="train with the real game's 0.5-1.5 s tap-to-land delay")
+    ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
     args = ap.parse_args()
     if args.eval:
         return measure(args.eval, args.games)
-    lrn = learner(args.save, args.envs, args.workers, args.overlap)
+    init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
+    lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck)
     lrn.learn(total_steps=args.steps)
     lrn.save(f"{args.save}/bot")
     measure(f"{args.save}/bot", args.games)
