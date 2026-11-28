@@ -1,0 +1,217 @@
+"""The simulator-trained network playing the real game: live eyes -> RoyaleSim BattleState -> network -> Play.
+
+    python -m sim.live --check           # self-check: a made-up battle frame through the whole bridge
+
+RoyaleGym's observation builder turns any BattleState into the network's input, so the bridge only translates what
+bot.eyes reads (bot.eyes.State) into one, from a fresh battle's state as the template (the six crown towers with
+their engine positions and footprints):
+
+- clock -> tick (20 a second; overtime after the 3,600 regulation ticks), elixir rate;
+- our hand, next card, elixir, princess tower HP; their elixir (bot.elixir's count), their tower HP;
+- every unit the detector saw -> an entity at its tile (engine subtiles, 18,000 a tile; our side is the engine's
+  bottom), team, card id, and from the engine's card table: max HP (HP itself is not read: max), radius, flying,
+  troop or building;
+- the action mask is the engine's own (TileActionParser.action_mask), so the network only picks plays the game takes.
+
+The network's action -> (slot, x, y) in the engine's frame (y from our back row) -> bot.brain's tile (y from the
+enemy's back row) -> Play.
+Not modelled: unit HP, spells in flight, deploy clocks, the real ~1.1 s tap-to-land delay (not in training either).
+"""
+import argparse
+import json
+import re
+
+import royalegym.protocol as P
+import royalesim
+from royalegym import make_env
+from royaleimitate import replays as R
+
+from bot.brain import COLS, ROWS, Play, base
+
+TILE = 18_000  # engine subtiles a tile
+TICKS = 20  # a second
+REGULATION_S = 180
+# Detector classes (wty-yy's dataset) whose name isn't an engine card's: spawned units count as the card that spawns
+# them, evolutions as the card. Values are engine display names or names.
+ALIASES = {"hog": "Hog Rider", "zappy": "zappies", "rascal-boy": "Rascals", "rascal-girl": "Rascals",
+           "golemite": "Golem", "lava-pup": "Lava Hound", "phoenix-big": "Phoenix", "phoenix-small": "Phoenix",
+           "phoenix-egg": "Phoenix", "elixir-golem-big": "Elixir Golem", "elixir-golem-mid": "Elixir Golem",
+           "elixir-golem-small": "Elixir Golem", "goblin-brawler": "Goblin Demolisher", "goblin-ball": "Goblin Barrel",
+           "royal-guardian": "Royal Recruits", "axe": "Executioner", "bomb": "Bomber"}
+
+
+def _norm(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+class Names:
+    """Bot and detector names -> engine card ids, through the engine's card table (name and display name)."""
+
+    def __init__(self, engine):
+        self.info = {c.card_id: c for c in engine.cards()}
+        table = royalesim.EMBEDDED_CARDS_JSON
+        rows = (json.loads(table) if isinstance(table, str) else table)["cards"]
+        display = {r["name"]: r["display_name"] for r in rows}
+        self.ids = {}
+        for c in self.info.values():
+            for key in (c.name, display.get(c.name, c.name)):
+                self.ids.setdefault(_norm(key), c.card_id)
+        # RoyaleAPI's keys (kebab-case display names, like the detector's classes) -> engine names, the table the
+        # replays use (sim.train adds the three it lacks): Magic Archer, Mother Witch, Royal Ghost, Zappies, ...
+        by_name = {c.name: c.card_id for c in self.info.values()}
+        for key, engine_name in R.CARD_NAMES.items():
+            if engine_name in by_name:
+                self.ids.setdefault(_norm(key), by_name[engine_name])
+
+    def card(self, name):
+        """A hand card's name ("Mini P.E.K.K.A", "Knight (Evo)") -> engine id, or EMPTY_CARD."""
+        if not name:
+            return P.EMPTY_CARD
+        n = _norm(base(name))
+        return self.ids.get(n, self.ids.get(n + "s", P.EMPTY_CARD))
+
+    def unit(self, name):
+        """A detector class ("mini-pekka", "knight-evolution", "golemite") -> engine id, or EMPTY_CARD."""
+        name = ALIASES.get(name, name.removesuffix("-evolution"))
+        n = _norm(name)
+        return self.ids.get(n, self.ids.get(n + "s", P.EMPTY_CARD))
+
+
+def tick_of(time_left, overtime):
+    """Match clock (seconds left, overtime) -> engine tick; None when the clock wasn't read: the middle of the match."""
+    if time_left is None:
+        return 90 * TICKS
+    if overtime:
+        return REGULATION_S * TICKS + max(0, round((120 - time_left) * TICKS))
+    return max(0, round((REGULATION_S - time_left) * TICKS))
+
+
+def elixir_rate(time_left, overtime):
+    if overtime:
+        return 3 if time_left is not None and time_left <= 60 else 2
+    return 2 if time_left is not None and time_left <= 60 else 1
+
+
+def engine_xy(tile, team=0):
+    """bot.brain tile (x, y from the enemy's back row) -> engine subtiles of its centre (our side at the bottom)."""
+    x, y = tile
+    return round(x) * TILE + TILE // 2, (ROWS - 1 - round(y)) * TILE + TILE // 2
+
+
+class LiveBrain:
+    """One per bot run: `new_battle()` at each battle's start, then `act(state)` every decision -> Play or None."""
+
+    def __init__(self, actor_dir, deck=("Knight", "Archer", "Giant", "Minions", "Fireball", "Arrows", "MiniPekka",
+                                        "Musketeer")):
+        from royalelearn import Learner
+
+        self.env = make_env(deck=list(deck))
+        self.battle = R._battle_env(self.env)
+        self.parser, self.builder = self.battle.action_parser, self.battle.obs_builder
+        self.names = Names(self.battle.engine)
+        self.policy = Learner.load_policy(actor_dir, greedy=False) if actor_dir else None  # sampled: see sim.train
+        self.new_battle()
+
+    def new_battle(self):
+        self.env.reset(seed=0)
+        self.template = self.battle.battle_state
+        self.builder.reset(self.template)
+
+    def battle_state(self, s):
+        """bot.eyes.State (a battle frame) -> BattleState."""
+        t = self.template
+        towers = {e.team: {} for e in t.entities}
+        for e in t.entities:
+            if e.tower_slot >= 0:
+                towers[e.team][e.tower_slot] = e
+        # Their princess towers by where they stand: the screen's left one is at small engine x.
+        left, right = P.TowerSlot.LEFT, P.TowerSlot.RIGHT
+        theirs_by_side = {"enemy_left": min((towers[1][left], towers[1][right]), key=lambda e: e.x).tower_slot,
+                          "enemy_right": max((towers[1][left], towers[1][right]), key=lambda e: e.x).tower_slot}
+        ours_by_side = {"friendly_left": min((towers[0][left], towers[0][right]), key=lambda e: e.x).tower_slot,
+                        "friendly_right": max((towers[0][left], towers[0][right]), key=lambda e: e.x).tower_slot}
+        hp = {0: list(t.players[0].tower_hp), 1: list(t.players[1].tower_hp)}
+        for key, slot in ours_by_side.items():
+            if s.towers.get(key) == "destroyed":
+                hp[0][slot] = 0
+            elif key in s.our_hp:
+                hp[0][slot] = int(s.our_hp[key])
+        for key, slot in theirs_by_side.items():
+            if s.towers.get(key) == "destroyed":
+                hp[1][slot] = 0
+            elif key in s.tower_hp:
+                hp[1][slot] = int(s.tower_hp[key])
+        entities = [e.__class__(**{**{f: getattr(e, f) for f in e.__struct_fields__}, "hp": hp[e.team][e.tower_slot]})
+                    for e in t.entities if e.tower_slot >= 0 and hp[e.team][e.tower_slot] > 0]
+        uid = 1000
+        for u in s.units:
+            card = self.names.unit(u.name)
+            if card == P.EMPTY_CARD:
+                continue
+            info = self.names.info[card]
+            x, y = engine_xy((u.x, u.y))
+            kind = P.EntityKind.BUILDING if info.card_kind == "BUILDING" else P.EntityKind.TROOP
+            entities.append(P.EntityState(uid=uid, team=0 if u.ours else 1, kind=int(kind), card_id=card,
+                                          tower_slot=-1, x=x, y=y, hp=info.hitpoints, max_hp=info.hitpoints,
+                                          radius=info.radius, flying=bool(info.flying or u.air), deploy_ticks=0))
+            uid += 1
+        hand = [self.names.card(c) for c in (list(s.hand) + [None] * 4)[:4]]
+        ours, theirs = t.players
+        players = [
+            P.PlayerState(team=0, elixir_milli=round((s.elixir or 0) * 1000), hand=hand,
+                          next_card=self.names.card(s.next_card), crowns=sum(v == 0 for v in hp[1][1:]),
+                          tower_hp=hp[0], tower_max_hp=list(ours.tower_max_hp),
+                          king_active=hp[0][1] == 0 or hp[0][2] == 0),
+            P.PlayerState(team=1, elixir_milli=round((s.their_elixir if s.their_elixir is not None else 5) * 1000),
+                          hand=[P.EMPTY_CARD] * 4, next_card=P.EMPTY_CARD, crowns=sum(v == 0 for v in hp[0][1:]),
+                          tower_hp=hp[1], tower_max_hp=list(theirs.tower_max_hp),
+                          king_active=hp[1][1] == 0 or hp[1][2] == 0),
+        ]
+        return t.__class__(tick=tick_of(s.time_left, s.overtime), tick_ms=t.tick_ms, regular_ticks=t.regular_ticks,
+                           overtime_ticks=t.overtime_ticks, elixir_rate=elixir_rate(s.time_left, s.overtime),
+                           overtime=bool(s.overtime), players=players, entities=entities, game_over=False, winner=-1)
+
+    def observation(self, s):
+        state = self.battle_state(s)
+        mask = self.parser.action_mask(state, 0)
+        return self.builder.build(state, 0, mask), mask
+
+    def act(self, s):
+        """A battle frame -> the network's Play, or None to wait."""
+        obs, _mask = self.observation(s)
+        action = int(self.policy(obs))
+        if action == 0:
+            return None
+        slot, x, y = self.parser.decode(action)
+        # The parser's tiles are the engine's own frame: y from OUR back row (its mask allows Knights at y 8-13), the
+        # opposite of bot.brain's rows; x runs the same way (our left princess tower is at small engine x).
+        return Play(int(slot), (int(x), ROWS - 1 - int(y)))
+
+
+def check():
+    """The bridge end to end on a made-up battle frame: hand, elixir, towers, a unit each side."""
+    from bot.eyes import State
+    from bot.units import Unit
+
+    brain = LiveBrain(None)
+    s = State("battle", hand=["Knight", "Archers", "Giant", "Mini P.E.K.K.A"], next_card="Musketeer", elixir=7.0,
+              units=[Unit("knight", 4, 24, True, False, False), Unit("hog", 14, 18, False, False, False)],
+              towers={"enemy_left": "up", "enemy_right": "destroyed"}, tower_hp={"enemy_left": 1200},
+              our_hp={"friendly_left": 2500}, time_left=95.0, overtime=False, their_elixir=3.0)
+    state = brain.battle_state(s)
+    assert state.players[0].hand == [brain.names.card(c) for c in s.hand] and P.EMPTY_CARD not in state.players[0].hand
+    assert state.players[0].crowns == 1 and state.tick == 85 * TICKS
+    troops = [e for e in state.entities if e.tower_slot < 0]
+    assert {e.team for e in troops} == {0, 1} and len(troops) == 2, troops
+    obs, mask = brain.observation(s)
+    assert mask[0] == 1 and mask.sum() > 1, "waiting and some plays must be legal at 7 elixir"
+    print(f"ok: tick {state.tick}, {len(state.entities)} entities, {int(mask.sum())} legal actions, "
+          f"obs {[(k, getattr(v, 'shape', None)) for k, v in obs.items()]}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true")
+    if ap.parse_args().check:
+        check()
+    assert COLS == 18 and ROWS == 32
