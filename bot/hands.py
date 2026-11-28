@@ -14,6 +14,20 @@ class AdbShell:
 
     def __init__(self, device, adb=ADB):
         self.proc = subprocess.Popen([adb, "-s", device, "shell"], stdin=subprocess.PIPE, text=True)
+        self.device, self.adb = device, adb
+
+    def foreground(self):
+        """The package of the app in front (`dumpsys activity`'s first topResumedActivity), or None if unreadable."""
+        out = subprocess.run([self.adb, "-s", self.device, "shell", "dumpsys", "activity", "activities"],
+                             capture_output=True, text=True, timeout=15).stdout
+        for line in out.splitlines():
+            if "topResumedActivity=" in line and " u0 " in line:
+                return line.split(" u0 ", 1)[1].split("/", 1)[0]
+        return None
+
+    def launch(self, package):
+        """Bring an app to the front (its launcher activity), as tapping its icon would."""
+        self.run(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
 
     def run(self, cmd):
         if self.proc.poll() is not None:

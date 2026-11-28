@@ -175,6 +175,7 @@ class Loop:
         self.unknown_dir = Path(unknown_dir)
         self.in_battle, self.last_battle, self.last_play = False, float("-inf"), float("-inf")
         self.battle_start = 0.0
+        self.game_app = None  # the package in front when a battle starts: the only app the tap-through may tap
         self.button, self.button_since, self.pressed_at, self.pressed = None, 0.0, float("-inf"), None
         self.other_since, self.warned = None, False
         self.progress, self.stuck_warned = None, False  # last tap or battle frame; the STUCK warning given
@@ -218,6 +219,9 @@ class Loop:
                 if hasattr(self.brain, "new_battle"):
                     self.brain.new_battle(now)  # the learned brain's battle clock
                 self.their.new_battle(now)
+                shell = getattr(self.hands, "shell", None)
+                if self.game_app is None and hasattr(shell, "foreground"):
+                    self.game_app = shell.foreground()
                 self.say("battle started")
             self.last_battle = now
             self.battle_level = getattr(state, "their_level", None) or self.battle_level
@@ -364,6 +368,16 @@ class Loop:
                      "tapping through it") + "; I carry on at the menu or the next battle")
             self._snapshot(frame)
         if self.warned and not self.friendly and self.taps < TAPS_MAX and now - self.tapped_at >= TAP_EVERY:
+            # Never tap another app: Null's Royale once handed the screen to Google Play mid-battle (2026-11-28) and the
+            # tap-through went on in the Play Store, then on the home screen (it opened another app). The game is the
+            # app that was in front when a battle started; anything else in front -> bring the game back instead.
+            shell = getattr(self.hands, "shell", None)
+            front = shell.foreground() if self.game_app and hasattr(shell, "foreground") else None
+            if front and front != self.game_app:
+                self.tapped_at = now
+                self.say(f"{front} is in front, not the game: bringing {self.game_app} back")
+                shell.launch(self.game_app)
+                return
             point = TAP_THROUGH[self.taps % len(TAP_THROUGH)]
             self.taps, self.tapped_at = self.taps + 1, now
             if not self.watch:

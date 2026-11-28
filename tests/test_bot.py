@@ -1566,6 +1566,28 @@ def test_f12_stops_at_once():
     assert said == ["stopped (F12)"]
 
 
+def test_tap_through_never_taps_another_app():
+    """Null's handed the screen to Google Play mid-battle and the tap-through went on there (2026-11-28)."""
+    class Shell:
+        def __init__(self, front):
+            self.front, self.launched = front, []
+
+        def foreground(self):
+            return self.front
+
+        def launch(self, package):
+            self.launched.append(package)
+
+    for front, taps in (("com.android.vending", 0), ("nullsroyale.rel.free", 1)):
+        hands = FakeHands()
+        hands.shell = Shell(front)
+        loop = Loop(None, None, None, hands, say=lambda m: None)
+        loop.game_app, loop.warned, loop.other_since, loop.tapped_at = "nullsroyale.rel.free", True, 0.0, -1e9
+        loop._wait_on_unknown(None, 100.0)
+        assert len(hands.calls) == taps, (front, hands.calls)
+        assert hands.shell.launched == ([] if taps else ["nullsroyale.rel.free"])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
