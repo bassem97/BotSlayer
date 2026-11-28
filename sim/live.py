@@ -181,7 +181,15 @@ class LiveBrain:
     def observation(self, s):
         state = self.battle_state(s)
         mask = self.parser.action_mask(state, 0)
-        return self.builder.build(state, 0, mask), mask
+        obs = self.builder.build(state, 0, mask)
+        # The builder counts their elixir from cards leaving their hand, which it never sees live (their hand is
+        # hidden): it would hold them at 10 all battle, and a network told they always have 10 holds back (the
+        # recorded battle: ~2% of decisions played against 3-7% in the simulator). The bot counts their elixir from
+        # their deploy clocks (bot.elixir); that count goes in instead, on the builder's scale (elixir / 10).
+        if s.their_elixir is not None:
+            obs = dict(obs, vector=obs["vector"].copy())
+            obs["vector"][self.builder.vector_offsets()["enemy_elixir"]] = min(10.0, s.their_elixir) / 10
+        return obs, mask
 
     def act(self, s):
         """A battle frame -> the network's Play, or None to wait."""
@@ -251,11 +259,17 @@ def on_video(video, model, settings="src/config/settings_bluestacks.yaml"):
     from bot.loop import live_eyes
     from src.config import load_settings
 
+    from bot.brain import load_cards
+    from bot.elixir import OpponentElixir, TheirDeploys
+
     eyes = live_eyes(load_settings(settings))
     brain = SimBrain(model)
     brain.new_battle(0)
+    their = TheirDeploys(OpponentElixir(load_cards()))  # their elixir from their deploy clocks, as bot.loop counts it
+    their.new_battle(0)
     log = Path(video).with_suffix(".jsonl")
     played = [_json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    ours = sorted((r["t"], tuple(r["tile"])) for r in played)
     cap, frame_no, picks, frames = cv2.VideoCapture(str(video)), 0, [], 0
     while True:
         ok, frame = cap.read()
@@ -267,6 +281,10 @@ def on_video(video, model, settings="src/config/settings_bluestacks.yaml"):
         if state.screen != "battle":
             continue
         frames += 1
+        while ours and ours[0][0] <= t:  # the recorded bot's own plays: their clocks are ours, not theirs
+            their.our_play(*ours.pop(0))
+        their.look(t, state.clocks, state.units)
+        state.their_elixir, state.their_cards = round(their.count.elixir, 2), dict(their.cards)
         play = brain.decide(state, t)
         if play:
             card = state.hand[play.slot] if play.slot < len(state.hand) else None

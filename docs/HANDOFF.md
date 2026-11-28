@@ -864,4 +864,11 @@ the bridge is "live eyes -> BattleState", nothing more:
   play happen (enemy elixir stays at its seed, our cycle unknown: `see_presses` / memory APIs), units always at full
   HP with no deploy timers. Next: compare one simulator observation with the bridge's for the same situation, field by
   field (`vector_offsets`), and feed the memory the plays the eyes see (red deploy clocks, our own taps).
+- **Field-by-field diff** (a simulator moment described to the bridge as the eyes would): everything seen matched
+  (hand, units, elixir); the memory fields didn't. The builder spots a play when a card leaves a hand between frames:
+  ours works live (the bridge passes our real hand each frame), theirs never does (their hand is hidden), so it held
+  them at 10 elixir all battle. Fix: `LiveBrain.observation` writes the bot's own count (`bot.elixir`, from their
+  deploy clocks; `State.their_elixir`) into the `enemy_elixir` field. Recorded battle: 1 play -> 6 (Mini P.E.K.K.A at
+  the right bridge, Musketeer and Minions on defence). Still missing: deploy timers (`enemy_deploying`), unit HP,
+  their cards seen / possible hand. Next: a live Training Camp match with `--brain sim`.
 
