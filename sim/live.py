@@ -111,6 +111,11 @@ class LiveBrain:
         self.battle = R._battle_env(self.env)
         self.parser, self.builder = self.battle.action_parser, self.battle.obs_builder
         self.names = Names(self.battle.engine)
+        # Our back row (engine y 0, bot row 31, behind the king tower): legal in the engine, but live the tap lands on
+        # the king tower's base and the game drops nothing; the card stays selected (Null's, 2026-11-28: half the
+        # network's opening picks, each retried until the moment passed). Never offered to the network.
+        self.back_row = np.array([a > 0 and self.parser.decode(a)[2] == 0
+                                  for a in range(self.parser.n_actions)])
         self.policy = Learner.load_policy(actor_dir, greedy=False) if actor_dir else None  # sampled: see sim.train
         self.new_battle()
 
@@ -192,7 +197,8 @@ class LiveBrain:
             self.builder.reset(state)
             self.fresh = False
         self._their_cards(s.their_cards or {})
-        mask = self.parser.action_mask(state, 0)
+        mask = self.parser.action_mask(state, 0).copy()
+        mask[self.back_row] = 0
         obs = self.builder.build(state, 0, mask)
         # The builder counts their elixir from cards leaving their hand, which it never sees live (their hand is
         # hidden): it would hold them at 10 all battle, and a network told they always have 10 holds back (the
@@ -274,6 +280,7 @@ def check():
     assert mask[0] == 1 and mask.sum() > 1, "waiting and some plays must be legal at 7 elixir"
     off = brain.builder.vector_offsets()
     assert obs["vector"][off["enemy_cards_seen"]].sum() == 0
+    assert not (obs["action_mask"] * brain.back_row).any(), "the back row must never be offered live"
     s.their_cards = {"hog": 1, "Musketeer": 2}  # detector and card names both occur
     obs, _ = brain.observation(s)
     seen = obs["vector"][off["enemy_cards_seen"]]
