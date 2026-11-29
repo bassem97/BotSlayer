@@ -16,6 +16,7 @@ from bot.hands import ADB
 from bot.screen import WindowCapture
 
 PACKAGE = "nullsroyale.rel.free"
+MUMU = r"C:\Program Files\Netease\MuMuPlayer\nx_main\MuMuManager.exe"
 BATTLE = (0.50, 0.776)  # the menu's Battle button, frame-relative (measured on the 734x1305 MuMu window)
 SCREEN = (1440, 2560)
 
@@ -60,7 +61,17 @@ def main():
     args = ap.parse_args()
     env = dict(os.environ, ANDROID_HOME=os.environ.get("ANDROID_HOME", r"C:\Users\basse\AppData\Local\Android\Sdk"),
                PYTHONUNBUFFERED="1")
-    cap = WindowCapture("NullsRoyale")  # fails early if the emulator window isn't open
+    try:
+        cap = WindowCapture("NullsRoyale")
+    except RuntimeError:  # MuMu closed: start its Null's instance (1) and wait for Android to boot
+        subprocess.run([MUMU, "control", "-v", "1", "launch"], capture_output=True, timeout=60)
+        for _ in range(60):
+            time.sleep(3)
+            subprocess.run([ADB, "connect", args.serial], capture_output=True, timeout=30)
+            if adb(args.serial, "shell", "getprop", "sys.boot_completed").strip() == "1":
+                break
+        time.sleep(5)
+        cap = WindowCapture("NullsRoyale")
     with open(args.log, "a", encoding="utf-8") as log:
         for n in range(1, args.matches + 1):
             if not relaunch(args.serial, cap):
@@ -72,7 +83,7 @@ def main():
                                    stdout=log, stderr=subprocess.STDOUT, env=env)
             time.sleep(10)  # model load + handshake
             tap_battle(args.serial)
-            for _ in range(20):  # the battle should start within a minute; tap again while the menu still shows
+            for _ in range(60):  # tap again while the menu still shows (a fresh MuMu boot ignored a minute of taps)
                 time.sleep(3)
                 if not on_menu(cap):
                     break
