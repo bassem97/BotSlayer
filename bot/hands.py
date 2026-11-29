@@ -19,8 +19,8 @@ class AdbShell:
     def foreground(self):
         """The package of the app in front (`dumpsys activity`'s first topResumedActivity), or None if unreadable."""
         out = subprocess.run([self.adb, "-s", self.device, "shell", "dumpsys", "activity", "activities"],
-                             capture_output=True, text=True, timeout=15).stdout
-        for line in out.splitlines():
+                             capture_output=True, encoding="utf-8", errors="replace", timeout=15).stdout
+        for line in (out or "").splitlines():  # utf-8: Windows' cp1252 fails on dumpsys bytes, leaving stdout None
             if "topResumedActivity=" in line and " u0 " in line:
                 return line.split(" u0 ", 1)[1].split("/", 1)[0]
         return None
