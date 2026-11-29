@@ -78,12 +78,12 @@ def pin_provenance(save_dir):
     identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
 
 
-def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None):
+def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None, reference=CLONE):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
     start = {"path": init, "sha256": artifact_digest(init), "self_test_atol": 0.05}
-    clone = {"path": CLONE, "sha256": artifact_digest(CLONE), "self_test_atol": 0.05}
+    clone = {"path": reference, "sha256": artifact_digest(reference), "self_test_atol": 0.05}
     lrn = Learner(
         build_env_delay if delay else build_env,
         save_dir=save_dir,
@@ -166,6 +166,8 @@ def main():
                                      "--init: snapshots carry no probe rows), train nothing")
     ap.add_argument("--save-bot", help="save the --save run's newest checkpoint as a Learner.save bot folder here "
                                        "(RoyaleBot's --bot), train nothing")
+    ap.add_argument("--reference", default=CLONE,
+                    help="the clone the KL budget holds the policy near (a deck's own clone with --deck)")
     ap.add_argument("--init", default=CLONE, help="start from: an actor folder, or a run folder (its newest snapshot)")
     ap.add_argument("--delay", action="store_true", help="train with the real game's 0.5-1.5 s tap-to-land delay")
     ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
@@ -173,7 +175,7 @@ def main():
     if args.eval:
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
-    lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck)
+    lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck, args.reference)
     if args.export:  # resume (trains nothing: the target is already passed) and save the newest checkpoint
         from royaleimitate import save_actor  # the actor-artifact format warm_start reads (Learner.save's isn't)
 

@@ -25,12 +25,30 @@ def adb(serial, *args, timeout=60):
                           timeout=timeout).stdout
 
 
-def relaunch(serial):
-    adb(serial, "shell", "am", "force-stop", PACKAGE)
-    adb(serial, "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
-    time.sleep(30)  # loading; the crash dialog shows on the menu
-    adb(serial, "shell", "input", "keyevent", "4")  # Back: close the crash dialog without sending it
-    time.sleep(3)
+def on_menu(cap):
+    """The menu's yellow Battle button is showing (measured 0.78 of its box yellow; dialogs and loading darken it)."""
+    f = cap.grab()
+    h, w = f.shape[:2]
+    box = f[int(0.74 * h):int(0.82 * h), int(0.36 * w):int(0.64 * w)].reshape(-1, 3).astype(int)
+    return ((box[:, 2] > 200) & (box[:, 1] > 150) & (box[:, 0] < 90)).mean() > 0.5
+
+
+def relaunch(serial, cap):
+    """Restart the app until its menu shows (the post-crash start can hang at 100% loading): -> True on the menu."""
+    for _ in range(3):
+        adb(serial, "shell", "am", "force-stop", PACKAGE)
+        adb(serial, "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+        for _ in range(30):
+            time.sleep(3)
+            adb(serial, "shell", "input", "keyevent", "4")  # Back: closes the crash dialog without sending it
+            time.sleep(1)
+            if on_menu(cap):
+                return True
+    return False
+
+
+def tap_battle(serial):
+    adb(serial, "shell", "input", "tap", str(round(BATTLE[0] * SCREEN[0])), str(round(BATTLE[1] * SCREEN[1])))
 
 
 def main():
@@ -42,21 +60,38 @@ def main():
     args = ap.parse_args()
     env = dict(os.environ, ANDROID_HOME=os.environ.get("ANDROID_HOME", r"C:\Users\basse\AppData\Local\Android\Sdk"),
                PYTHONUNBUFFERED="1")
-    WindowCapture("NullsRoyale")  # fails early if the emulator window isn't open
+    cap = WindowCapture("NullsRoyale")  # fails early if the emulator window isn't open
     with open(args.log, "a", encoding="utf-8") as log:
         for n in range(1, args.matches + 1):
-            relaunch(args.serial)
+            if not relaunch(args.serial, cap):
+                print(f"match {n}: the menu never showed after 3 restarts; stopping", flush=True)
+                return 1
             log.write(f"\n=== match {n} {time.strftime('%H:%M:%S')}\n")
             log.flush()
             bot = subprocess.Popen([sys.executable, "-m", "sim.rb_play", "--bot", args.bot, "--serial", args.serial],
                                    stdout=log, stderr=subprocess.STDOUT, env=env)
-            time.sleep(8)  # model load + handshake
-            adb(args.serial, "shell", "input", "tap", str(round(BATTLE[0] * SCREEN[0])), str(round(BATTLE[1] * SCREEN[1])))
-            try:
-                bot.wait(timeout=8 * 60)  # matchmaking + 3 min + overtime; the link closes when the app crashes
-            except subprocess.TimeoutExpired:
+            time.sleep(10)  # model load + handshake
+            tap_battle(args.serial)
+            for _ in range(20):  # the battle should start within a minute; tap again while the menu still shows
+                time.sleep(3)
+                if not on_menu(cap):
+                    break
+                tap_battle(args.serial)
+            # royalebot-play keeps waiting for the next battle after "battle over" while the app crashes and its own
+            # restart can hang at 100% loading: the round ends at that line (or when the link closes, or after 8 min).
+            start, result = time.time(), "no result"
+            while time.time() - start < 8 * 60 and bot.poll() is None:
+                time.sleep(3)
+                with open(args.log, encoding="utf-8", errors="replace") as f:
+                    lines = f.read().split(f"=== match {n} ")[-1].splitlines()
+                over = [line for line in lines if line.startswith("battle over")]
+                if over:
+                    result = over[-1]
+                    time.sleep(3)
+                    break
+            if bot.poll() is None:
                 bot.kill()
-            print(f"match {n} done", flush=True)
+            print(f"match {n}: {result}", flush=True)
 
 
 if __name__ == "__main__":
