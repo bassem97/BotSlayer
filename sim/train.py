@@ -122,6 +122,9 @@ def main():
     ap.add_argument("--games", type=int, default=100, help="simulator games per scripted opponent")
     ap.add_argument("--out", default=str(RUNS / "clone"))
     ap.add_argument("--eval-only", help="an actor folder: measure it, train nothing")
+    ap.add_argument("--deck", help="only games where a player used this deck of sim.decks.DECKS (e.g. 'user graveyard'): "
+                                   "the guide's recipe, clone the deck you'll play, then PPO on top")
+    ap.add_argument("--overlap", type=int, default=6, help="with --deck: cards of the 8 a player's deck must share")
     ap.add_argument("--drop-partial", action="store_true",
                     help="royaleimitate's own replay: a game the engine refuses part-way is dropped whole")
     args = ap.parse_args()
@@ -129,9 +132,16 @@ def main():
         return measure(args.eval_only, args.games)
     if not args.drop_partial:
         replays._replay = replay_keeping_partial
+    keep, tag = None, ""
+    if args.deck:
+        from sim.decks import DECKS
+
+        mine = set(DECKS[args.deck])
+        keep = lambda match: any(len(mine & set(deck)) >= args.overlap for deck in match.decks)  # noqa: E731
+        tag = f"_{args.deck.replace(' ', '-')}{args.overlap}"
     lrn = learner()
-    demos = from_replays(lrn, RUNS / f"demos_{args.matches}{'' if args.drop_partial else '_partial'}",
-                         matches=args.matches, data_dir=DATA)
+    demos = from_replays(lrn, RUNS / f"demos_{args.matches}{tag}{'' if args.drop_partial else '_partial'}",
+                         matches=args.matches, data_dir=DATA, keep=keep)
     print(f"kept part-way: {dict(KEPT) or 'none'} (counted as written above)", flush=True)
     digest = clone(lrn, demos, args.out, epochs=args.epochs)
     results = measure(args.out, args.games)

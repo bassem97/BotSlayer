@@ -164,6 +164,8 @@ def main():
     ap.add_argument("--games", type=int, default=100)
     ap.add_argument("--export", help="save the --save run's newest checkpoint as an actor folder here (a new run's "
                                      "--init: snapshots carry no probe rows), train nothing")
+    ap.add_argument("--save-bot", help="save the --save run's newest checkpoint as a Learner.save bot folder here "
+                                       "(RoyaleBot's --bot), train nothing")
     ap.add_argument("--init", default=CLONE, help="start from: an actor folder, or a run folder (its newest snapshot)")
     ap.add_argument("--delay", action="store_true", help="train with the real game's 0.5-1.5 s tap-to-land delay")
     ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
@@ -177,6 +179,9 @@ def main():
 
         lrn.learn(total_steps=1)
         return save_actor(lrn, args.export)
+    if args.save_bot:  # the same, as Learner.save's bot folder: what royalebot-play --bot loads
+        lrn.learn(total_steps=1)
+        return lrn.save(args.save_bot)
     lrn.learn(total_steps=args.steps)
     lrn.save(f"{args.save}/bot")
     measure(f"{args.save}/bot", args.games)
