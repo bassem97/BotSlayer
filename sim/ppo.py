@@ -162,6 +162,8 @@ def main():
                     help="with --workers: play the next batch while the network trains on this one (a batch behind)")
     ap.add_argument("--eval", help="a run folder or checkpoint: measure it, train nothing")
     ap.add_argument("--games", type=int, default=100)
+    ap.add_argument("--export", help="save the --save run's newest checkpoint as an actor folder here (a new run's "
+                                     "--init: snapshots carry no probe rows), train nothing")
     ap.add_argument("--init", default=CLONE, help="start from: an actor folder, or a run folder (its newest snapshot)")
     ap.add_argument("--delay", action="store_true", help="train with the real game's 0.5-1.5 s tap-to-land delay")
     ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
@@ -170,6 +172,11 @@ def main():
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
     lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck)
+    if args.export:  # resume (trains nothing: the target is already passed) and save the newest checkpoint
+        from royaleimitate import save_actor  # the actor-artifact format warm_start reads (Learner.save's isn't)
+
+        lrn.learn(total_steps=1)
+        return save_actor(lrn, args.export)
     lrn.learn(total_steps=args.steps)
     lrn.save(f"{args.save}/bot")
     measure(f"{args.save}/bot", args.games)
