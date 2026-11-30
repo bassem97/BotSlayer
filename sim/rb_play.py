@@ -15,11 +15,13 @@ _unit_card = bridge.Bridge._unit_card
 _unknown = set()
 # Evo / Hero forms (Knight_EV1, IceWizardHero, IceWizardHeroFloatingCube, IceGolemiteHero) -> the base card the network
 # trained on; a few evos spawn under the parent's id (Furnace_EV1 -> its Fire Spirits).
-EVO_BASE = {"Furnace": "FirespiritHut"}
+EVO_BASE = {"Furnace": "FirespiritHut", "FireSpirits": "FirespiritHut", "Skeleton": "Skeletons"}
+# Hero abilities' extra units (the Ice Wizard's cube, the Tombstone's dummies and monsters) are no card: left out
+NOT_A_CARD = ("FloatingCube", "dummy", "_Monster")
 
 
 def base_name(name):
-    if "FloatingCube" in name:  # the Hero Ice Wizard's cube is no Ice Wizard: left out (the ability isn't trained)
+    if not name or any(cut in name for cut in NOT_A_CARD):
         return None
     for cut in ("_EV1", "_EV2", "Hero"):
         if cut in name:
@@ -28,13 +30,16 @@ def base_name(name):
 
 
 def unit_card_base(self, live_card_id):
+    """The live table has no names for Evo / Hero card ids (13000000 Knight_EV1, 203000023 IceWizardHero): fall back
+    to the unit's own name, which entity_or_skip leaves on the bridge (2026-11-30: before this every Evo and Hero, ours
+    and theirs, was invisible to the network for 10 matches)."""
     try:
         return _unit_card(self, live_card_id)
     except bridge.BridgeError:
-        name = self.live.name_of(int(live_card_id))
-        base = base_name(name) if name else None
-        if base in self.card_id:
-            return self.card_id[base]
+        for name in (self.live.name_of(int(live_card_id)), getattr(self, "_unit_name", None)):
+            base = base_name(name)
+            if base in self.card_id:
+                return self.card_id[base]
         raise
 
 
@@ -42,6 +47,7 @@ bridge.Bridge._unit_card = unit_card_base
 
 
 def entity_or_skip(self, u):
+    self._unit_name = getattr(u, "name", None)
     try:
         return _entity(self, u)
     except bridge.BridgeError as e:
@@ -54,5 +60,13 @@ def entity_or_skip(self, u):
 
 bridge.Bridge._entity = entity_or_skip
 
+def check():
+    for name, base in (("Knight_EV1", "Knight"), ("IceWizardHero", "IceWizard"), ("Furnace_EV1", "FirespiritHut"),
+                       ("FireSpirits", "FirespiritHut"), ("IceWizardHeroFloatingCube", None),
+                       ("TombstoneHero_visual_dummy", None), ("MegaKnight_EV1", "MegaKnight"), ("Skeleton_EV1", "Skeletons"), (None, None)):
+        assert base_name(name) == base, (name, base_name(name))
+
+
 if __name__ == "__main__":
+    check()
     sys.exit(main())
