@@ -183,6 +183,23 @@ def measure(folder, games):
                   flush=True)
 
 
+def versus(new, old, games, deck, evolved):
+    """The promotion test the Regime bots pass before they play (new version vs the one in use): both play `deck`
+    (with its Evo forms) in mirror battles, with the real game's tap delay. Run folders load their newest checkpoint."""
+    from functools import partial
+
+    from sim.decks import DECKS
+
+    a, b = Learner.load_policy(new, greedy=False), Learner.load_policy(old, greedy=False)
+    reward = CombinedReward([(WinLossReward(), 1.0), (CrownReward(), 0.2), (TowerHPReward(), 0.1)])
+    env = partial(make_env, reward=reward, deck=DECKS[deck], evolved=evolved, command_delay_ticks=DELAY_TICKS)
+    r = evaluate(CallableOpponent(lambda obs, mask: a(obs)), CallableOpponent(lambda obs, mask: b(obs)), env,
+                 games=games, names=("new", "old"))
+    print(f"{deck} mirror, {new} vs {old}: {r.wins}-{r.losses}-{r.draws} (crown margin {r.mean_crown_margin:+.2f})",
+          flush=True)
+    return r
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--steps", type=int, default=50_000_000, help="the run's total decisions (resumes count)")
@@ -194,6 +211,7 @@ def main():
                     help="with --workers: play the next batch while the network trains on this one (a batch behind)")
     ap.add_argument("--eval", help="a run folder or checkpoint: measure it, train nothing")
     ap.add_argument("--games", type=int, default=100)
+    ap.add_argument("--against", help="with --eval and --deck: head to head against this run/bot folder (promotion)")
     ap.add_argument("--export", help="save the --save run's newest checkpoint as an actor folder here (a new run's "
                                      "--init: snapshots carry no probe rows), train nothing")
     ap.add_argument("--save-bot", help="save the --save run's newest checkpoint as a Learner.save bot folder here "
@@ -206,6 +224,8 @@ def main():
     ap.add_argument("--evolved", default="", help="with --deck: cards played in Evo form, comma-separated "
                                                    "(e.g. 'Knight,FirespiritHut')")
     args = ap.parse_args()
+    if args.eval and args.against:
+        return versus(args.eval, args.against, args.games, args.deck, tuple(n for n in args.evolved.split(",") if n))
     if args.eval:
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
