@@ -26,6 +26,16 @@ DECKS = {  # engine card names (Ice Golem is IceGolemite, Furnace FirespiritHut,
     "mega knight": ["MegaKnight", "Miner", "Bats", "Zap", "Fireball", "Wallbreakers", "GoblinGang", "Musketeer"],
 }
 
+# The Evo forms opponents bring (each live player has two Evo slots; Null's opponents play Evo Mega Knight, Evo
+# Electro Giant, Evo Pekka...): two of each deck's evolvable cards (engine evo_cycle > 0), win condition first.
+FIELD_EVOS = {
+    "hog 2.6": ["Cannon", "Skeletons"], "log bait": ["GoblinBarrel", "Knight"], "giant": ["Knight", "Musketeer"],
+    "golem": ["BabyDragon", "ElectroDragon"], "x-bow": ["Tesla", "Knight"], "lava": ["InfernoDragon", "Zap"],
+    "royal giant": ["RoyalGiant", "Hunter"], "pekka bridge": ["Pekka", "BattleRam"],
+    "miner control": ["Valkyrie", "Musketeer"], "user graveyard": ["Knight", "FirespiritHut"],
+    "user pekka": ["Pekka", "BattleRam"], "mega knight": ["MegaKnight", "Wallbreakers"],
+}
+
 
 def play(bot, blue, red, seed):
     """One battle, the network on both seats -> the winning seat (0 blue, 1 red) or -1 for a draw."""

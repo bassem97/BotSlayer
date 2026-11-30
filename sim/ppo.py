@@ -71,26 +71,38 @@ class EvoDeckCurriculum(DeckCurriculumStateMutator):
     """The ladder's deck deal, with `evolved` cards played in their Evo form wherever a seat holds them (the RoyaleGym
     bots train their deck as dealt live: "Skeletons (evolved)"; make_env's own forms are lost when the ladder swaps in
     its deal). Ours on Null's: Evo Knight, Evo Furnace (FirespiritHut). Heroes stay base: a Hero adds ability buttons
-    to the action space, which RoyaleBot 0.1.4 can't press."""
+    to the action space, which RoyaleBot 0.1.4 can't press. `field_evolved`, [[deck, evos], ...]: the Evo forms
+    an opponent seat holding that deck plays (live opponents bring theirs); a seat holding our deck plays `evolved`."""
 
-    def __init__(self, deck, *, evolved=(), **kw):
-        self.evolved = tuple(evolved)
+    def __init__(self, deck, *, evolved=(), field_evolved=(), **kw):
+        self.evolved, self.field_evolved = tuple(evolved), [[list(d), list(e)] for d, e in field_evolved]
         super().__init__(deck, **kw)
 
     def config(self):
-        return {**super().config(), "evolved": list(self.evolved)}
+        return {**super().config(), "evolved": list(self.evolved), "field_evolved": self.field_evolved}
 
     def set_curriculum(self, **changes):
         evolved = changes.pop("evolved", self.evolved)
+        field = changes.pop("field_evolved", self.field_evolved)
         super().set_curriculum(**changes)
-        self.evolved = tuple(evolved)
+        self.evolved, self.field_evolved = tuple(evolved), [[list(d), list(e)] for d, e in field]
+
+    def evos_of(self, names):
+        """The Evo cards of a seat holding the deck `names` (a set): ours, a field deck's, or none."""
+        if names == set(self.deck):
+            return set(self.evolved)
+        return next((set(e) for d, e in self.field_evolved if set(d) == names), set())
 
     def build(self, rng, cards):
         import msgspec
 
         setup = super().build(rng, cards)
-        evo = {c.card_id for c in cards if c.name in self.evolved}
-        return msgspec.structs.replace(setup, forms=[[int(i in evo) for i in d] for d in setup.decks])
+        name = {c.card_id: c.name for c in cards}
+        forms = []
+        for d in setup.decks:
+            evo = self.evos_of({name[i] for i in d})
+            forms.append([int(name[i] in evo) for i in d])
+        return msgspec.structs.replace(setup, forms=forms)
 
 
 def pin_provenance(save_dir):
@@ -108,7 +120,7 @@ def pin_provenance(save_dir):
 
 
 def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None, reference=CLONE,
-            evolved=()):
+            evolved=(), field_evos=False):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
@@ -159,10 +171,13 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
         # One deck, as the public bots specialise: the learner's seat always holds it (both seats in mirror games),
         # the opponent's a deck drawn from the common decks of sim.decks (frozen past selves and scripted bots play it)
         from royalelearn import config as cfg
-        from sim.decks import DECKS
+        from sim.decks import DECKS, FIELD_EVOS
 
         field = tuple(tuple(cards) for name, cards in DECKS.items() if name != deck)
-        evo = {"cls": f"{EvoDeckCurriculum.__module__}.EvoDeckCurriculum", "kwargs": {"evolved": list(evolved)}} if evolved else {}
+        kwargs = {"evolved": list(evolved)}
+        if field_evos:
+            kwargs["field_evolved"] = [[DECKS[n], FIELD_EVOS[n]] for n in DECKS if n != deck]
+        evo = {"cls": f"{EvoDeckCurriculum.__module__}.EvoDeckCurriculum", "kwargs": kwargs} if evolved or field_evos else {}
         lrn._settings["ladder"] = cfg.LadderConfig(seat_decks=cfg.SeatDecks(deck=tuple(DECKS[deck]), field=field,
                                                                             **evo))
     return lrn
@@ -228,6 +243,8 @@ def main():
     ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
     ap.add_argument("--evolved", default="", help="with --deck: cards played in Evo form, comma-separated "
                                                    "(e.g. 'Knight,FirespiritHut')")
+    ap.add_argument("--field-evos", action="store_true",
+                    help="with --deck: opponents play their decks with Evo forms (sim.decks.FIELD_EVOS)")
     args = ap.parse_args()
     if args.eval and args.against:
         return versus(args.eval, args.against, args.games, args.deck, tuple(n for n in args.evolved.split(",") if n))
@@ -235,7 +252,7 @@ def main():
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
     lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck, args.reference,
-                  tuple(n for n in args.evolved.split(",") if n))
+                  tuple(n for n in args.evolved.split(",") if n), args.field_evos)
     if args.export:  # resume (trains nothing: the target is already passed) and save the newest checkpoint
         from royaleimitate import save_actor  # the actor-artifact format warm_start reads (Learner.save's isn't)
 
