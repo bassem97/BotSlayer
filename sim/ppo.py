@@ -64,6 +64,35 @@ def build_env_delay():
     return make_env(reward=reward, deck="random", command_delay_ticks=DELAY_TICKS)
 
 
+from royalegym.state_mutator import DeckCurriculumStateMutator  # noqa: E402
+
+
+class EvoDeckCurriculum(DeckCurriculumStateMutator):
+    """The ladder's deck deal, with `evolved` cards played in their Evo form wherever a seat holds them (the RoyaleGym
+    bots train their deck as dealt live: "Skeletons (evolved)"; make_env's own forms are lost when the ladder swaps in
+    its deal). Ours on Null's: Evo Knight, Evo Furnace (FirespiritHut). Heroes stay base: a Hero adds ability buttons
+    to the action space, which RoyaleBot 0.1.4 can't press."""
+
+    def __init__(self, deck, *, evolved=(), **kw):
+        self.evolved = tuple(evolved)
+        super().__init__(deck, **kw)
+
+    def config(self):
+        return {**super().config(), "evolved": list(self.evolved)}
+
+    def set_curriculum(self, **changes):
+        evolved = changes.pop("evolved", self.evolved)
+        super().set_curriculum(**changes)
+        self.evolved = tuple(evolved)
+
+    def build(self, rng, cards):
+        import msgspec
+
+        setup = super().build(rng, cards)
+        evo = {c.card_id for c in cards if c.name in self.evolved}
+        return msgspec.structs.replace(setup, forms=[[int(i in evo) for i in d] for d in setup.decks])
+
+
 def pin_provenance(save_dir):
     """royalelearn stamps a run with `git describe` of the folder its packages sit in: our .venv is inside the
     BotSlayer repo, so the stamp is BotSlayer's commit, and any commit made while a run trains stops it resuming
@@ -78,7 +107,8 @@ def pin_provenance(save_dir):
     identity._describe_repo = lambda _path: stamp.get("royalegym_git", "botslayer")
 
 
-def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None, reference=CLONE):
+def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None, reference=CLONE,
+            evolved=()):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
@@ -127,7 +157,9 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
         from sim.decks import DECKS
 
         field = tuple(tuple(cards) for name, cards in DECKS.items() if name != deck)
-        lrn._settings["ladder"] = cfg.LadderConfig(seat_decks=cfg.SeatDecks(deck=tuple(DECKS[deck]), field=field))
+        evo = {"cls": f"{EvoDeckCurriculum.__module__}.EvoDeckCurriculum", "kwargs": {"evolved": list(evolved)}} if evolved else {}
+        lrn._settings["ladder"] = cfg.LadderConfig(seat_decks=cfg.SeatDecks(deck=tuple(DECKS[deck]), field=field,
+                                                                            **evo))
     return lrn
 
 
@@ -171,11 +203,14 @@ def main():
     ap.add_argument("--init", default=CLONE, help="start from: an actor folder, or a run folder (its newest snapshot)")
     ap.add_argument("--delay", action="store_true", help="train with the real game's 0.5-1.5 s tap-to-land delay")
     ap.add_argument("--deck", help="specialise on one deck of sim.decks.DECKS (e.g. 'user pekka') against the rest")
+    ap.add_argument("--evolved", default="", help="with --deck: cards played in Evo form, comma-separated "
+                                                   "(e.g. 'Knight,FirespiritHut')")
     args = ap.parse_args()
     if args.eval:
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
-    lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck, args.reference)
+    lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck, args.reference,
+                  tuple(n for n in args.evolved.split(",") if n))
     if args.export:  # resume (trains nothing: the target is already passed) and save the newest checkpoint
         from royaleimitate import save_actor  # the actor-artifact format warm_start reads (Learner.save's isn't)
 

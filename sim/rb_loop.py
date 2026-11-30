@@ -29,6 +29,8 @@ def adb(serial, *args, timeout=60):
 def on_menu(cap):
     """The menu's yellow Battle button is showing (measured 0.78 of its box yellow; dialogs and loading darken it)."""
     f = cap.grab()
+    if f is None:  # a grab can come back empty (2026-11-30, after match 2): not the menu, the caller looks again
+        return False
     h, w = f.shape[:2]
     box = f[int(0.74 * h):int(0.82 * h), int(0.36 * w):int(0.64 * w)].reshape(-1, 3).astype(int)
     return ((box[:, 2] > 200) & (box[:, 1] > 150) & (box[:, 0] < 90)).mean() > 0.5
