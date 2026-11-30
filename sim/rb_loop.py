@@ -51,7 +51,10 @@ def relaunch(serial, cap):
 
 
 def tap_battle(serial):
-    adb(serial, "shell", "input", "tap", str(round(BATTLE[0] * SCREEN[0])), str(round(BATTLE[1] * SCREEN[1])))
+    # the screen size comes from the device: ClashAI's setup switched the instance to 900x2000 (2026-11-30)
+    size = adb(serial, "shell", "wm", "size").split()[-1]
+    w, h = (int(v) for v in size.split("x")) if "x" in size else SCREEN
+    adb(serial, "shell", "input", "tap", str(round(BATTLE[0] * w)), str(round(BATTLE[1] * h)))
 
 
 def main():
