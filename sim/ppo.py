@@ -142,7 +142,12 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
         from royalelearn import config as cfg
         lrn._settings["rollout"] = cfg.RolloutConfig(source="process", workers=workers,
                                                      games_per_worker=n_envs // workers, shards_per_worker=2,
-                                                     overlap=overlap)  # plays the next batch while it trains
+                                                     overlap=overlap,  # plays the next batch while it trains
+                                                     # A promotion gate is ~2,200 battles that two CPU workers played
+                                                     # at a decision a time: 2+ hours of silence (2026-11-30: taken
+                                                     # for a hang 21 times). On the GPU, a worker's battles in lockstep
+                                                     # (both left out of the run identity: a resume accepts them).
+                                                     eval_device="cuda", eval_lockstep=True)
     import msgspec
 
     # The first updates assert the PPO ratio is 1 within ratio_atol: on this GPU float32 runs as TF32, key "tf32",
