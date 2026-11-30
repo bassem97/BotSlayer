@@ -957,3 +957,16 @@ had no class), and the labelled crops (`data/cards/<Card>/`, `data/datasets/card
   is refused: env_spec_digest changed). Tab "PPO Graveyard deck", log `out/ppo_gy.log`, 30M decisions (~7 h). Test
   its checkpoints live with `--model runs/sim/ppo_gy`.
 - **Next:** play-time lookahead (an engine twin fed the live plays), unit HP / deploy timers in the bridge.
+
+## 2026-11-30: the RoyaleGym recipe on Null's (RoyaleBot)
+
+- **One deck, as dealt live:** `sim.ppo --deck "user graveyard" --evolved Knight,FirespiritHut --delay` (EvoDeckCurriculum
+  deals the Evo forms; the Hero Ice Wizard trains as a plain Ice Wizard: RoyaleBot 0.1.4 can't press hero buttons).
+  Run `runs/sim/ppo_gyevo`, from ppo_gy99's checkpoint (`runs/sim/ppo_gy99/actor`), under
+  `sim.watchdog --idle 10800` (terminal c13).
+- **Promotion gates:** royalelearn's gate (~2,200 battles) took hours on CPU and looked like a hang; now on the GPU in
+  lockstep, 4.6 min. A promoted snapshot becomes a RoyaleBot folder by copying a bot folder and swapping in the
+  snapshot's `actor.safetensors` (same 33 tensors), no resume needed: `runs/sim/ppo_gyevo/bot_v1`.
+- **`sim.ppo --eval NEW --against OLD --deck D --evolved ...`:** head to head, mirror, with the tap delay.
+- **Live on Null's (10 matches each, `sim.rb_loop`):** ppo_gy99 3-7 (without, then with the Evo/Hero mapping in
+  `sim.rb_play`); bot_v1 (gate 60.3% vs ppo_gy99, sim 59-41) **5-5**.
