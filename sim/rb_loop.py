@@ -66,9 +66,10 @@ def main():
     args = ap.parse_args()
     env = dict(os.environ, ANDROID_HOME=os.environ.get("ANDROID_HOME", r"C:\Users\basse\AppData\Local\Android\Sdk"),
                PYTHONUNBUFFERED="1")
-    try:
-        cap = WindowCapture("NullsRoyale")
-    except RuntimeError:  # MuMu closed: start its Null's instance (1) and wait for Android to boot
+    # MuMu's Null's instance (1) not running: start it and wait for Android to boot (its window can outlive the
+    # instance: 2026-12-01 the capture found it, then the first grab said it had closed)
+    info = subprocess.run([MUMU, "info", "-v", "1"], capture_output=True, encoding="utf-8", timeout=60).stdout
+    if '"is_android_started": true' not in info:
         subprocess.run([MUMU, "control", "-v", "1", "launch"], capture_output=True, timeout=60)
         for _ in range(60):
             time.sleep(3)
@@ -76,7 +77,7 @@ def main():
             if adb(args.serial, "shell", "getprop", "sys.boot_completed").strip() == "1":
                 break
         time.sleep(5)
-        cap = WindowCapture("NullsRoyale")
+    cap = WindowCapture("NullsRoyale")
     with open(args.log, "a", encoding="utf-8") as log:
         for n in range(1, args.matches + 1):
             if not relaunch(args.serial, cap):
