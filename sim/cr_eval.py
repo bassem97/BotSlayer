@@ -164,6 +164,7 @@ if __name__ == "__main__":
     ap.add_argument("--out")
     ap.add_argument("--only", help="comma list of opponents (default: all)")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--seed", type=int, default=SEED, help="another seed set: the noise check only, never a comparison")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if args.check:
@@ -174,8 +175,8 @@ if __name__ == "__main__":
             rivals["best"] = args.best
         if args.only:
             rivals = {k: rivals[k] for k in args.only.split(",")}
-        res = {"bot": {"path": args.bot, "sha256": sha(args.bot)}, "games": GAMES, "seed": SEED,
-               "when": time.strftime("%Y-%m-%d %H:%M"), "opponents": run(args.bot, rivals, GAMES, SEED, args.device)}
+        res = {"bot": {"path": args.bot, "sha256": sha(args.bot)}, "games": GAMES, "seed": args.seed,
+               "when": time.strftime("%Y-%m-%d %H:%M"), "opponents": run(args.bot, rivals, GAMES, args.seed, args.device)}
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
             Path(args.out).write_text(json.dumps(res, indent=1))
