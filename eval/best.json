@@ -1,11 +1,12 @@
 {
  "bot": {
   "path": "runs/cr/candidates/c1_selfplay_u300.pt",
-  "sha256": "f0b67da5714103de32b84fa2e4788b01be4fc41b6565f20b88ae665b7cda5587"
+  "sha256": "f0b67da5714103de32b84fa2e4788b01be4fc41b6565f20b88ae665b7cda5587",
+  "aim": true
  },
  "games": 1000,
  "seed": 20000,
- "when": "2026-12-02 13:09",
+ "when": "2026-12-02 13:25",
  "opponents": {
   "random": {
    "games": 1000,
@@ -24,51 +25,70 @@
   },
   "greedy": {
    "games": 1000,
-   "wins": 985,
-   "draws": 0,
-   "losses": 15,
+   "wins": 980,
+   "draws": 2,
+   "losses": 18,
    "cut_by_clock": 0,
    "illegal_actions": 0,
-   "score": 0.985,
+   "score": 0.981,
    "ci95": [
-    0.9775,
-    0.9925
+    0.9726,
+    0.9894
    ],
-   "even_seat_score": 0.98,
-   "odd_seat_score": 0.99
+   "even_seat_score": 0.977,
+   "odd_seat_score": 0.985
   },
   "cycle": {
    "games": 1000,
-   "wins": 995,
+   "wins": 998,
    "draws": 0,
-   "losses": 5,
+   "losses": 2,
    "cut_by_clock": 0,
    "illegal_actions": 0,
-   "score": 0.995,
+   "score": 0.998,
    "ci95": [
-    0.9906,
-    0.9994
+    0.9952,
+    1.0008
    ],
-   "even_seat_score": 0.996,
-   "odd_seat_score": 0.994
+   "even_seat_score": 0.998,
+   "odd_seat_score": 0.998
   },
   "frozen": {
    "games": 1000,
-   "wins": 787,
-   "draws": 0,
-   "losses": 213,
+   "wins": 813,
+   "draws": 1,
+   "losses": 186,
    "cut_by_clock": 0,
    "illegal_actions": 0,
-   "score": 0.787,
+   "score": 0.8135,
    "ci95": [
-    0.7616,
-    0.8124
+    0.7894,
+    0.8376
    ],
-   "even_seat_score": 0.8,
-   "odd_seat_score": 0.774,
+   "even_seat_score": 0.821,
+   "odd_seat_score": 0.806,
    "rival": {
     "path": "backups/baseline-2026-12-02/cr/bc_allgy/best.pt",
     "sha256": "3b9db453269225aa1a783bc8c5aa1be651ee3f0632e7fac1279fc9b96b6b1b48"
+   }
+  },
+  "best": {
+   "games": 1000,
+   "wins": 561,
+   "draws": 1,
+   "losses": 438,
+   "cut_by_clock": 0,
+   "illegal_actions": 0,
+   "score": 0.5615,
+   "ci95": [
+    0.5307,
+    0.5923
+   ],
+   "even_seat_score": 0.555,
+   "odd_seat_score": 0.568,
+   "rival": {
+    "path": "runs/cr/candidates/c1_selfplay_u300.pt",
+    "sha256": "f0b67da5714103de32b84fa2e4788b01be4fc41b6565f20b88ae665b7cda5587"
    }
   }
  }
