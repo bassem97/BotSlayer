@@ -99,6 +99,70 @@ class Look:
         return best
 
 
+class Fork:
+    """The lookahead for a whole vector of battles at once (sim.cr_eval): the battles are forked as their seats know
+    them (VectorBattle.fork_from: the enemy's unseen hand dealt again, random numbers of their own), not replayed, and
+    every fork of every battle plays on in one batch. As Look: each candidate in `samples` forks, the network plays
+    both seats for `horizon` decisions, a fork's score its result or the network's value of our seat's position."""
+
+    def __init__(self, model, obs_ints, device, *, k=6, horizon=24, samples=4, lookers=40, threads=12):
+        from crforge_env import VectorBattle
+
+        self.model, self.obs_ints, self.device = model, obs_ints, device
+        self.k, self.horizon, self.samples, self.lookers = k, horizon, samples, lookers
+        self.S = VectorBattle(lookers * k * samples, threads, install=C.INSTALL, tables=C.TABLES)
+        self.s, self.forks = self.S.schema, 0
+
+    def choose(self, v, envs, seats, logits, first):
+        """envs: the battles of `v` whose pick `first` is a play; seats: our seat in each; logits: our masked ones
+        (len(envs), actions). -> the action to play in each: `first` unless another candidate's forks end better."""
+        out = np.array(first)
+        for at in range(0, len(envs), self.lookers):  # ponytail: a chunk a scratch vector; a bigger vector if it is slow
+            part = slice(at, at + self.lookers)
+            out[part] = self._chunk(v, envs[part], seats[part], logits[part], out[part])
+        return out
+
+    def _chunk(self, v, envs, seats, logits, first):
+        S, s, K = self.S, self.s, self.k * self.samples
+        cands = np.zeros((len(envs), K), dtype=np.int64)
+        for j, i in enumerate(envs):
+            legal = torch.nonzero(logits[j] > -1e8).squeeze(1)
+            top = legal[torch.argsort(-logits[j][legal])][: self.k - 2].tolist()
+            c = list(dict.fromkeys([int(first[j])] + top + [s.wait]))[: self.k]
+            cands[j] = (c + [c[0]] * (self.k - len(c))) * self.samples
+            seeds = [self.forks + x for x in range(K)]
+            self.forks += K
+            S.fork_from(v, int(i), int(seats[j]), list(range(j * K, (j + 1) * K)), shuffles=seeds, seeds=seeds)
+        used = np.arange(len(envs) * K)
+        ours = np.repeat(seats, K)
+        score = np.full(len(used), np.nan)
+
+        def net(side):
+            m = S.masks[used, side].astype(bool)
+            m[:, s.first_ability:] = False
+            with torch.no_grad():
+                return self.model(torch.from_numpy(S.observations[used, side, : self.obs_ints]).to(self.device),
+                                  torch.from_numpy(m).to(self.device))
+
+        for step in range(self.horizon):
+            S.actions[:] = s.wait
+            for side in (0, 1):
+                S.actions[used, side] = torch.distributions.Categorical(logits=net(side)[0]).sample().cpu().numpy()
+            if step == 0:
+                S.actions[used, ours] = cands.reshape(-1)
+            S.step()
+            for i in np.flatnonzero(S.dones[used].astype(bool) & np.isnan(score)):
+                w = int(S.infos[i, s.info["winner"]])
+                score[i] = 2.0 if w == ours[i] else -2.0 if w in (0, 1) else 0.0
+            if not np.isnan(score).any():
+                break
+        if np.isnan(score).any():
+            value = np.where(ours == 0, net(0)[1].cpu().numpy(), net(1)[1].cpu().numpy())
+            score = np.where(np.isnan(score), value, score)
+        best = score.reshape(len(envs), self.samples, self.k).mean(1).argmax(1)  # ties: the network's own pick, first
+        return cands[np.arange(len(envs)), best]
+
+
 def duel(args):
     """Our deck (seat 0) with lookahead against the field decks (seat 1), both the same network; --plain for the
     control without lookahead on the same battles."""
