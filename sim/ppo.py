@@ -64,6 +64,18 @@ def build_env_delay():
     return make_env(reward=reward, deck="random", command_delay_ticks=DELAY_TICKS)
 
 
+def build_env_delay_evo():
+    """build_env_delay that also shows the bot its own Evo charge (SpatialObsBuilder(evolutions=True), as the RoyaleGym
+    quickstart sets for evolutions): own_hand_evolved, own_next_evolved. Without it the network can't tell that the
+    next Knight comes out evolved. Live, sim.rb_play counts our plays into PlayerState.evo (RoyaleBot 0.1.4 leaves it
+    empty)."""
+    from royalegym import SpatialObsBuilder
+
+    reward = CombinedReward([(WinLossReward(), 1.0), (CrownReward(), 0.2), (TowerHPReward(), 0.1)])
+    return make_env(reward=reward, deck="random", command_delay_ticks=DELAY_TICKS,
+                    obs_builder=SpatialObsBuilder(evolutions=True))
+
+
 from royalegym.state_mutator import DeckCurriculumStateMutator  # noqa: E402
 
 
@@ -120,14 +132,14 @@ def pin_provenance(save_dir):
 
 
 def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False, deck=None, reference=CLONE,
-            evolved=(), field_evos=False):
+            evolved=(), field_evos=False, evo_obs=False, kl_budget=None, weights=None):
     pin_provenance(save_dir)
     # self_test_atol: the GPU picks its kernels by timing, so a reload's log-probs can differ from the recorded ones by
     # ~0.01 (seen 2026-11-27: 0.0113 on one probe row; the pilot an hour before passed at the default 1e-5)
     start = {"path": init, "sha256": artifact_digest(init), "self_test_atol": 0.05}
     clone = {"path": reference, "sha256": artifact_digest(reference), "self_test_atol": 0.05}
     lrn = Learner(
-        build_env_delay if delay else build_env,
+        build_env_delay_evo if evo_obs else build_env_delay if delay else build_env,
         save_dir=save_dir,
         n_envs=n_envs,
         opponent="self",  # half against itself, a third against older versions, the rest scripted bots
@@ -143,7 +155,9 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
             "warm_start": {"init": start},
             "imitation": {
                 "references": {"clone": {"kind": "snapshot", **clone}},  # held near the human clone, whatever init
-                "regularisers": [{"kind": "reference_kl", "name": "clone", "reference": "clone"}],  # budget 0.1 nats
+                # budget 0.1 nats unless kl_budget (left out of the config when unset: a run's config is its identity)
+                "regularisers": [{"kind": "reference_kl", "name": "clone", "reference": "clone",
+                                  **({"budget": {"kind": "constant", "value": kl_budget}} if kl_budget else {})}],
             },
         },
     )
@@ -171,12 +185,15 @@ def learner(save_dir, n_envs, workers=0, overlap=False, init=CLONE, delay=False,
         # One deck, as the public bots specialise: the learner's seat always holds it (both seats in mirror games),
         # the opponent's a deck drawn from the common decks of sim.decks (frozen past selves and scripted bots play it)
         from royalelearn import config as cfg
-        from sim.decks import DECKS, FIELD_EVOS
+        from sim.decks import DECKS, EXTRA_DECKS, FIELD_EVOS
 
-        field = tuple(tuple(cards) for name, cards in DECKS.items() if name != deck)
+        # weights {deck: n}: the field holds that deck n times (drawn n times as often); EXTRA_DECKS join only so
+        names = [n for n in DECKS if n != deck] + [n for n in EXTRA_DECKS if n in (weights or {})]
+        every = {**DECKS, **EXTRA_DECKS}
+        field = tuple(tuple(every[n]) for n in names for _ in range((weights or {}).get(n, 1)))
         kwargs = {"evolved": list(evolved)}
         if field_evos:
-            kwargs["field_evolved"] = [[DECKS[n], FIELD_EVOS[n]] for n in DECKS if n != deck]
+            kwargs["field_evolved"] = [[every[n], FIELD_EVOS[n]] for n in names]
         evo = {"cls": f"{EvoDeckCurriculum.__module__}.EvoDeckCurriculum", "kwargs": kwargs} if evolved or field_evos else {}
         lrn._settings["ladder"] = cfg.LadderConfig(seat_decks=cfg.SeatDecks(deck=tuple(DECKS[deck]), field=field,
                                                                             **evo))
@@ -245,14 +262,22 @@ def main():
                                                    "(e.g. 'Knight,FirespiritHut')")
     ap.add_argument("--field-evos", action="store_true",
                     help="with --deck: opponents play their decks with Evo forms (sim.decks.FIELD_EVOS)")
+    ap.add_argument("--evo-obs", action="store_true",
+                    help="with the tap delay, show the bot its own Evo charge (a new observation: a new run folder)")
+    ap.add_argument("--kl-budget", type=float,
+                    help="how far (nats a choice) the policy may drift from the clone; default the library's 0.1")
+    ap.add_argument("--weight", default="",
+                    help="with --deck: field decks drawn more often, 'name=n,...' (sim.decks.EXTRA_DECKS join here)")
     args = ap.parse_args()
+    weights = {k.strip(): int(v) for k, v in (w.split("=") for w in args.weight.split(",") if w)}
     if args.eval and args.against:
         return versus(args.eval, args.against, args.games, args.deck, tuple(n for n in args.evolved.split(",") if n))
     if args.eval:
         return measure(args.eval, args.games)
     init = newest_snapshot(args.init) if Path(args.init, "snapshots").is_dir() else args.init
     lrn = learner(args.save, args.envs, args.workers, args.overlap, init, args.delay, args.deck, args.reference,
-                  tuple(n for n in args.evolved.split(",") if n), args.field_evos)
+                  tuple(n for n in args.evolved.split(",") if n), args.field_evos, args.evo_obs, args.kl_budget,
+                  weights or None)
     if args.export:  # resume (trains nothing: the target is already passed) and save the newest checkpoint
         from royaleimitate import save_actor  # the actor-artifact format warm_start reads (Learner.save's isn't)
 

@@ -8,3 +8,4 @@ out/
 weights/
 *.torchscript
 graphify-out/
+backups/*/cr/

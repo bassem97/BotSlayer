@@ -1,0 +1,168 @@
+"""Play-time lookahead for the crforge bot: before a play, the battle as it stands is started again in K battles of a
+scratch vector (VectorBattle.start_from_replays, on its threads), each takes one candidate -- the network's top plays
+and waiting -- and the network plays both seats on from there, all K in one batch, for `horizon` decisions. The
+candidate whose battle ends best wins: the result when it ends, else the network's own value of our seat's position.
+The live twin (sim.cr_live) is written as a replay for it (replay_of); a vector battle writes its own.
+
+    python -m sim.cr_look --bot runs/cr/gy16/best.pt --games 32      # lookahead vs the plain bot, crforge
+"""
+import argparse
+import time
+
+import numpy as np
+import torch
+
+import sim.cr_live as C
+
+ARENA = "Arena1"  # any arenas row: a written replay names one; the battle does not read it
+
+
+def replay_of(twin):
+    """The live twin's battle as a replay document (VectorEnv.replayJson's recipe, through the LiveBattle's env)."""
+    import jpype
+
+    def private(obj, name):
+        f = obj.getClass().getDeclaredField(name)
+        f.setAccessible(True)
+        return f.get(obj)
+
+    def call(obj, name):
+        m = obj.getClass().getDeclaredMethod(name)
+        m.setAccessible(True)
+        return m.invoke(obj)
+
+    env = private(twin.lb, "env")
+    w = jpype.JClass("org.crforge.core.battle.replay.ScenarioWriter")(call(env, "tables"))
+    battle = env.battle()
+    plan = w.plan(battle, call(env, "deckLevels"), call(env, "arenas"))
+    doc = w.write(plan, battle.getBattle().getTick())
+    return str(jpype.JClass("com.fasterxml.jackson.databind.ObjectMapper")().writeValueAsString(doc))
+
+
+class Look:
+    def __init__(self, model, obs_ints, *, k=6, horizon=24, threads=12, samples=4):
+        from crforge_env import VectorBattle
+
+        self.model, self.obs_ints, self.k, self.horizon, self.samples = model, obs_ints, k, horizon, samples
+        self.S = VectorBattle(k * samples, threads, install=C.INSTALL, tables=C.TABLES)
+        self.s = self.S.schema
+        self.last = None
+
+    def forward(self, obs, mask):
+        with torch.no_grad():
+            return self.model(torch.from_numpy(obs[:, : self.obs_ints].copy()),
+                              torch.from_numpy(mask.astype(bool)))
+
+    def choose(self, replay, tick, seat, obs, mask, first):
+        """The action to play: `first` (the network's pick) unless another candidate does better a few seconds on.
+        `tick`: the decision now (a multiple of 5), the replay's end."""
+        t0 = time.perf_counter()
+        logits, _ = self.forward(obs[None], mask[None])
+        lg = logits[0].numpy()
+        legal = np.flatnonzero(mask)
+        top = [int(a) for a in legal[np.argsort(-lg[legal])]]
+        cands = list(dict.fromkeys([first] + top[: self.k - 2] + [self.s.wait]))[: self.k]
+        cands += [cands[0]] * (self.k - len(cands))
+        cands = cands * self.samples  # each candidate in `samples` battles: the play-on is sampled, as the bot plays
+        S, k = self.S, self.k * self.samples
+        # a replay starts before its end, which is now: one decision back, then that decision waited through
+        S.start_from_replays(list(range(k)), [replay] * k, [tick - 5] * k)
+        S.actions[:] = self.s.wait
+        S.step()
+        score = np.full(k, np.nan)
+        for step in range(self.horizon):
+            for side in (0, 1):
+                o, m = S.observations[:, side], S.masks[:, side]
+                m = m.copy()
+                m[:, self.s.first_ability:] = 0
+                lgt, _ = self.forward(o, m)
+                # sampled: the network waits most decisions, so its likeliest action is nearly always the wait and a
+                # greedy play-on is two players standing still (2026-12-02)
+                S.actions[:, side] = torch.distributions.Categorical(logits=lgt).sample().numpy()
+            if step == 0:
+                S.actions[:, seat] = cands
+            S.step()
+            done = S.dones.astype(bool) & np.isnan(score)
+            for i in np.flatnonzero(done):
+                w = int(S.infos[i, self.s.info["winner"]])
+                score[i] = 2.0 if w == seat else -2.0 if w in (0, 1) else 0.0
+            if not np.isnan(score).any():
+                break
+        open_ = np.isnan(score)
+        if open_.any():
+            _, v = self.forward(S.observations[:, seat], S.masks[:, seat])
+            score[open_] = v.numpy()[open_]
+        score = score.reshape(self.samples, self.k).mean(0)
+        cands = cands[: self.k]
+        best = cands[int(np.argmax(score))]  # ties keep the network's own pick: it is listed first
+        self.last = (time.perf_counter() - t0, cands, score)
+        return best
+
+
+def duel(args):
+    """Our deck (seat 0) with lookahead against the field decks (seat 1), both the same network; --plain for the
+    control without lookahead on the same battles."""
+    from crforge_env import LadderConfig, VectorBattle
+
+    from sim.cr_ppo import EVERY, OURS, ex, field, setup, slots
+
+    from sim.cr_net import load
+
+    torch.set_num_threads(4)
+    names = field(args.games)
+    G = VectorBattle(args.games, 4, install=C.INSTALL, tables=C.TABLES, config=LadderConfig(arena=ARENA))
+    s = G.schema
+    model, ck = load(args.bot, s, G.vocabulary_size)
+    obs_ints = s.header_ints + ck.get("entities", 64) * s.entity_ints
+    look = None if args.plain else Look(model, obs_ints, k=args.k, horizon=args.horizon, samples=args.samples)
+    if args.mirror:  # both seats our deck: seat 0's extras (--aim, the lookahead) against the bare network
+        names = [OURS] * args.games
+    G.reset([5000 + i for i in range(args.games)], [list(EVERY[OURS])] * args.games, [list(EVERY[d]) for d in names],
+            slots0=[slots(OURS, EVERY[OURS])] * args.games, slots1=[slots(d, EVERY[d]) for d in names],
+            setup0=setup(), setup1=setup())
+    result = np.full(args.games, np.nan)
+    vocab = C.Twin().names if args.aim else None
+    spent = []
+    while np.isnan(result).any():
+        acts = []
+        for side in (0, 1):
+            m = G.masks[:, side].copy()
+            m[:, s.first_ability:] = 0
+            if args.aim and side == 0:
+                m = m.astype(bool)
+                for i in range(args.games):
+                    C.aim(s, vocab, G.observations[i, 0], m[i])
+            with torch.no_grad():
+                lg, _ = model(torch.from_numpy(G.observations[:, side, :obs_ints].copy()), torch.from_numpy(m.astype(bool)))
+            acts.append(torch.distributions.Categorical(logits=lg).sample().numpy())
+        if look:
+            for i in np.flatnonzero(np.isnan(result) & (acts[0] != s.wait)):
+                tick = int(G.infos[i, s.info["tick"]])
+                if tick % 5 or tick < 10:
+                    continue
+                m = G.masks[i, 0].copy()
+                m[s.first_ability:] = 0
+                acts[0][i] = look.choose(G.replay_json(i), tick, 0, G.observations[i, 0], m.astype(bool), int(acts[0][i]))
+                spent.append(look.last[0])
+        G.actions[:, 0], G.actions[:, 1] = acts
+        G.step()
+        for i in np.flatnonzero(G.dones.astype(bool) & np.isnan(result)):
+            w = int(G.infos[i, s.info["winner"]])
+            result[i] = 1.0 if w == 0 else 0.5 if w == s.winner_draw else 0.0
+    per = {d: result[[j for j, x in enumerate(names) if x == d]].mean() for d in dict.fromkeys(names)}
+    ms = f", {1000 * np.mean(spent):.0f} ms a lookahead (p95 {1000 * np.percentile(spent, 95):.0f})" if spent else ""
+    print(f"{'plain' if args.plain else 'lookahead'}: {result.sum():g}/{args.games} ({result.mean():.0%}){ms}")
+    print("  " + ", ".join(f"{d} {x:.0%}" for d, x in per.items() if d in ("pekka bridge", "user pekka", "bridge spam")))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bot", required=True)
+    ap.add_argument("--games", type=int, default=32)
+    ap.add_argument("--k", type=int, default=6)
+    ap.add_argument("--horizon", type=int, default=24, help="decisions (4 a second)")
+    ap.add_argument("--samples", type=int, default=4, help="battles a candidate")
+    ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--aim", action="store_true", help="seat 0's spells only where they reach an enemy (sim.cr_live.aim)")
+    ap.add_argument("--mirror", action="store_true", help="seat 1 plays our deck too")
+    duel(ap.parse_args())

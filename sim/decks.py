@@ -34,6 +34,15 @@ FIELD_EVOS = {
     "royal giant": ["RoyalGiant", "Hunter"], "pekka bridge": ["Pekka", "BattleRam"],
     "miner control": ["Valkyrie", "Musketeer"], "user graveyard": ["Knight", "FirespiritHut"],
     "user pekka": ["Pekka", "BattleRam"], "mega knight": ["MegaKnight", "Wallbreakers"],
+    "bridge spam": ["BattleRam", "RageBarbarian"],
+}
+
+# Field decks only a run that names them (sim.ppo --weight) plays against: DECKS builds every run's field, and a new
+# deck there would change a running run's config (its identity: the resume is refused).
+EXTRA_DECKS = {  # the 2026-12 bridge spam meta: Lumberjack is RageBarbarian, Bandit Assassin, Heal Spirit Heal; the
+    # Hero Electro Wizard plays plain (a Hero adds ability buttons to the action space)
+    "bridge spam": ["GiantSkeleton", "BattleRam", "RageBarbarian", "Heal", "Assassin", "Arrows", "FirespiritHut",
+                    "ElectroWizard"],
 }
 
 

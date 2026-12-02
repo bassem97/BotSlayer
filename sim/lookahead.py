@@ -116,7 +116,21 @@ class Lookahead:
         return best
 
 
-def duel(model, games, seed0=0):
+def setup_env(against):
+    """The battle env: random decks, or (`against` a field deck name) our Graveyard deck with its Evos against that
+    deck with its own, both seats with the live tap delay -- the RoyaleBot setup."""
+    if not against:
+        return lambda: make_env(deck="random")
+    from sim.decks import DECKS, EXTRA_DECKS, FIELD_EVOS
+    from sim.ppo import DELAY_TICKS as LIVE_DELAY, EvoDeckCurriculum
+
+    every = {**DECKS, **EXTRA_DECKS}
+    return lambda: make_env(command_delay_ticks=LIVE_DELAY, state_mutator=EvoDeckCurriculum(
+        every["user graveyard"], evolved=["Knight", "FirespiritHut"], seat="blue", pool=[every[against]],
+        field_evolved=[[every[against], FIELD_EVOS.get(against, [])]]))
+
+
+def duel(model, games, seed0=0, make=setup_env(None)):
     """The network with lookahead (blue) against the same network without (red), random decks; their deck known to
     the lookahead only as the cards they have played, as live."""
     from royalelearn import Learner
@@ -126,7 +140,7 @@ def duel(model, games, seed0=0):
     wins = losses = draws = 0
     spent, asked = 0.0, 0
     for g in range(games):
-        env = make_env(deck="random")
+        env = make()
         obs, _ = env.reset(seed=seed0 + g)
         battle = R._battle_env(env)
         their, last_hand = [], list(battle.battle_state.players[1].hand)
@@ -148,14 +162,14 @@ def duel(model, games, seed0=0):
     return wins, losses, draws
 
 
-def plain(model, games, seed0=0):
+def plain(model, games, seed0=0, make=setup_env(None)):
     """The control for duel(): the same battles with the network alone on both seats (the seat and seeds' own bias)."""
     from royalelearn import Learner
 
     bot = Learner.load_policy(model, greedy=False)
     result = [0, 0, 0]
     for g in range(games):
-        env = make_env(deck="random")
+        env = make()
         obs, _ = env.reset(seed=seed0 + g)
         while env.agents:
             obs, *_ = env.step({a: int(bot(obs[a])) for a in env.agents})
@@ -169,11 +183,16 @@ def main():
     ap.add_argument("--games", type=int, default=20)
     ap.add_argument("--seed0", type=int, default=0, help="first battle seed (blue wins ~58% of seeds 0-59 by itself)")
     ap.add_argument("--plain", action="store_true", help="the control: the network without lookahead on both seats")
+    ap.add_argument("--against", default="", help="a field deck: our Graveyard deck (Evos, tap delay) against it")
     args = ap.parse_args()
+    import torch
+
+    torch.set_num_threads(2)
+    make = setup_env(args.against)
     if args.plain:
-        print("plain vs plain: %d-%d-%d" % plain(args.model, args.games, args.seed0))
+        print("plain vs plain: %d-%d-%d" % plain(args.model, args.games, args.seed0, make))
     else:
-        print("lookahead vs plain: %d-%d-%d" % duel(args.model, args.games, args.seed0))
+        print("lookahead vs plain: %d-%d-%d" % duel(args.model, args.games, args.seed0, make))
 
 
 if __name__ == "__main__":

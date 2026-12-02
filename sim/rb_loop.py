@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 
+import numpy as np
+
 from bot.hands import ADB
 from bot.screen import WindowCapture
 
@@ -26,14 +28,26 @@ def adb(serial, *args, timeout=60):
                           timeout=timeout).stdout
 
 
-def on_menu(cap):
-    """The menu's yellow Battle button is showing (measured 0.78 of its box yellow; dialogs and loading darken it)."""
-    f = cap.grab()
-    if f is None:  # a grab can come back empty (2026-11-30, after match 2): not the menu, the caller looks again
-        return False
+def battle_button(f):
+    """The menu's yellow Battle button as (x, y) frame fractions, or None (a dialog, the exit popup or loading darkens
+    it). Searched for, not fixed: the instance's 900x2000 screen (2026-11-30) moved it from 0.776 to 0.825 of the height,
+    the fixed box missed it and the loop pressed Back on the menu forever (Null's "exit?" popup, 2026-12-01)."""
     h, w = f.shape[:2]
-    box = f[int(0.74 * h):int(0.82 * h), int(0.36 * w):int(0.64 * w)].reshape(-1, 3).astype(int)
-    return ((box[:, 2] > 200) & (box[:, 1] > 150) & (box[:, 0] < 90)).mean() > 0.5
+    y0, x0 = int(0.6 * h), int(0.3 * w)
+    box = f[y0:int(0.95 * h), x0:int(0.7 * w)].astype(int)
+    ys, xs = np.nonzero((box[..., 2] > 200) & (box[..., 1] > 150) & (box[..., 0] < 90))
+    if len(ys) < 0.06 * box.shape[0] * box.shape[1]:  # the button is ~15% of this box; the timer's gold rim ~1%
+        return None
+    ya, yb, xa, xb = *np.percentile(ys, [5, 95]), *np.percentile(xs, [5, 95])
+    if len(ys) < 0.6 * (yb - ya + 1) * (xb - xa + 1):  # one solid block, not yellow scattered over a battle's hand
+        return None
+    return (x0 + np.median(xs)) / w, (y0 + np.median(ys)) / h
+
+
+def on_menu(cap):
+    """The menu's Battle button is showing -> its (x, y) frame fractions, else None."""
+    f = cap.grab()
+    return None if f is None else battle_button(f)  # a grab can come back empty (2026-11-30): the caller looks again
 
 
 def relaunch(serial, cap):
@@ -43,18 +57,18 @@ def relaunch(serial, cap):
         adb(serial, "shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
         for _ in range(30):
             time.sleep(3)
+            if on_menu(cap):  # look before Back: Back on the menu opens Null's "exit?" popup
+                return True
             adb(serial, "shell", "input", "keyevent", "4")  # Back: closes the crash dialog without sending it
             time.sleep(1)
-            if on_menu(cap):
-                return True
     return False
 
 
-def tap_battle(serial):
+def tap_battle(serial, at=BATTLE):
     # the screen size comes from the device: ClashAI's setup switched the instance to 900x2000 (2026-11-30)
     size = adb(serial, "shell", "wm", "size").split()[-1]
     w, h = (int(v) for v in size.split("x")) if "x" in size else SCREEN
-    adb(serial, "shell", "input", "tap", str(round(BATTLE[0] * w)), str(round(BATTLE[1] * h)))
+    adb(serial, "shell", "input", "tap", str(round(at[0] * w)), str(round(at[1] * h)))
 
 
 def main():
@@ -63,6 +77,9 @@ def main():
     ap.add_argument("--serial", default="127.0.0.1:16416")
     ap.add_argument("--matches", type=int, default=5)
     ap.add_argument("--log", default="out/royalebot_loop.log")
+    ap.add_argument("--look", action="store_true", help="sim.rb_play --look: each play checked in a twin battle")
+    ap.add_argument("--cr", action="store_true", help="a crforge bot (sim.cr_play; --bot a .pt checkpoint)")
+    ap.add_argument("--dump", default="", help="sim.rb_play --dump: each match's raw frames to <this>_<n>.jsonl")
     args = ap.parse_args()
     env = dict(os.environ, ANDROID_HOME=os.environ.get("ANDROID_HOME", r"C:\Users\basse\AppData\Local\Android\Sdk"),
                PYTHONUNBUFFERED="1")
@@ -85,15 +102,16 @@ def main():
                 return 1
             log.write(f"\n=== match {n} {time.strftime('%H:%M:%S')}\n")
             log.flush()
-            bot = subprocess.Popen([sys.executable, "-m", "sim.rb_play", "--bot", args.bot, "--serial", args.serial],
+            bot = subprocess.Popen([sys.executable, "-m", "sim.cr_play" if args.cr else "sim.rb_play", "--bot", args.bot, "--serial", args.serial]
+                                   + ["--look"] * args.look + (["--dump", f"{args.dump}_{n}.jsonl"] if args.dump else []),
                                    stdout=log, stderr=subprocess.STDOUT, env=env)
             time.sleep(10)  # model load + handshake
-            tap_battle(args.serial)
-            for _ in range(60):  # tap again while the menu still shows (a fresh MuMu boot ignored a minute of taps)
-                time.sleep(3)
-                if not on_menu(cap):
+            for _ in range(60):  # tap while the menu still shows (a fresh MuMu boot ignored a minute of taps)
+                at = on_menu(cap)
+                if not at:
                     break
-                tap_battle(args.serial)
+                tap_battle(args.serial, at)
+                time.sleep(3)
             # royalebot-play keeps waiting for the next battle after "battle over" while the app crashes and its own
             # restart can hang at 100% loading: the round ends at that line (or when the link closes, or after 8 min).
             start, result = time.time(), "no result"
@@ -106,6 +124,11 @@ def main():
                     result = over[-1]
                     time.sleep(3)
                     break
+            if result == "no result":  # what the screen showed when no battle came (3 of 10 on 2026-12-02, unexplained)
+                shot = f"{args.log[:-4]}_noresult_{n}.png"
+                with open(shot, "wb") as png:
+                    subprocess.run([ADB, "-s", args.serial, "exec-out", "screencap", "-p"], stdout=png, timeout=60)
+                print(f"match {n}: screen saved to {shot}", flush=True)
             if bot.poll() is None:
                 bot.kill()
             print(f"match {n}: {result}", flush=True)
