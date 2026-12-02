@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuse pushes to main / master: changes go in through a pull request.
+# Install in your clone:  cp .githooks/pre-push .git/hooks/pre-push
+# (not core.hooksPath: that would switch off the other hooks in .git/hooks, e.g. graphify's)
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+        refs/heads/main|refs/heads/master)
+            echo "pre-push: direct pushes to ${remote_ref#refs/heads/} are not allowed." >&2
+            echo "Push a branch and open a pull request:  git push -u origin <branch>  then  gh pr create" >&2
+            exit 1 ;;
+    esac
+done
+exit 0
