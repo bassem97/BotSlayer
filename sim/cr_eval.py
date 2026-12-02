@@ -6,8 +6,8 @@
 - frozen   the network the work started from, on our deck too (backups/baseline-2026-12-02/cr/bc_allgy/best.pt),
 - best     (--best) the current best, on our deck too: the head-to-head of a candidate.
 
-GAMES battles an opponent, our seat 0 in the even battles and 1 in the odd ones, battle i of an opponent always seed
-SEED + i and the same field deck; both networks sample, as they play, and press no ability (the live link has none).
+GAMES battles an opponent, our seat 0 in the even battles and 1 in the odd ones, each field deck met from both seats,
+battle i of an opponent always seed SEED + i and the same field deck; both networks sample, as they play, and press no ability (the live link has none).
 A win is 1, a draw or a battle the clock cut 0.5; the interval is the mean's 95% one (1.96 sd / sqrt n).
 The setup is not to change once eval/baseline.json exists: every later number is compared with it.
 
@@ -59,7 +59,8 @@ def match(v, model, rival, games, seed, device, mirror, obs_ints):
     deck (mirror) -- over `games` battles. -> scores (1 / 0.5 / 0), battles the clock cut, illegal actions sent."""
     s, n = v.schema, v.count
     ours, at = list(EVERY[OURS]), np.arange(n)
-    names = [OURS] * games if mirror else field(games)
+    # battles 2k and 2k + 1 are one field deck from our two seats (dealt one a battle, 9 decks of 12 met one seat only)
+    names = [OURS] * games if mirror else [d for d in field((games + 1) // 2) for _ in (0, 1)][:games]
     types = v.card_types()
     greedy = __import__("crforge_env").ScriptedBot()
     greedy.bind(v)
