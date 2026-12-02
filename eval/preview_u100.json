@@ -1,0 +1,30 @@
+{
+ "bot": {
+  "path": "runs/cr/gyboard/league/u000100.pt",
+  "sha256": "42329b2ac80f82fd9f19fc224cf064b81a7dc7f5834326e7d36d9d730f22c209"
+ },
+ "games": 1000,
+ "seed": 20000,
+ "when": "2026-12-02 12:14",
+ "opponents": {
+  "frozen": {
+   "games": 1000,
+   "wins": 801,
+   "draws": 0,
+   "losses": 199,
+   "cut_by_clock": 0,
+   "illegal_actions": 0,
+   "score": 0.801,
+   "ci95": [
+    0.7762,
+    0.8258
+   ],
+   "even_seat_score": 0.804,
+   "odd_seat_score": 0.798,
+   "rival": {
+    "path": "backups/baseline-2026-12-02/cr/bc_allgy/best.pt",
+    "sha256": "3b9db453269225aa1a783bc8c5aa1be651ee3f0632e7fac1279fc9b96b6b1b48"
+   }
+  }
+ }
+}
