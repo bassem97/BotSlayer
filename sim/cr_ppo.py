@@ -142,9 +142,9 @@ def train(args):
                         "metadata": v.metadata, "arch": arch}, save_init)
         print(f"started from {args.init}", flush=True)
     human = None
-    if args.init and args.human_kl > 0:
+    if (args.human or args.init) and args.human_kl > 0:
         human = new()
-        human.load_state_dict(torch.load(args.init, map_location=device, weights_only=False)["model"])
+        human.load_state_dict(torch.load(args.human or args.init, map_location=device, weights_only=False)["model"])
         human.eval()
     best = new()
     best.load_state_dict(torch.load(out / "best.pt", map_location=device, weights_only=False)["model"] if (out / "best.pt").exists()
@@ -294,6 +294,7 @@ def main():
     p.add_argument("--init", help="a checkpoint whose network a fresh run starts from (sim.cr_bc's best.pt)")
     p.add_argument("--arch", default="mlp", help="sim.cr_net shape of a run started from nothing")
     p.add_argument("--human-kl", type=float, default=0.0, help="with --init: weight of the KL to that network")
+    p.add_argument("--human", help="the network of --human-kl when it is not --init's (a run begun from a later one)")
     p.add_argument("--envs", type=int, default=256)
     p.add_argument("--threads", type=int, default=12)
     p.add_argument("--steps", type=int, default=128)
