@@ -24,6 +24,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+import sim.cr_live as C
+
 from sim.cr_ppo import EVERY, INSTALL, OURS, TABLES, field, sample, setup, slots
 
 GAMES, ENVS, SEED = 1000, 250, 20_000
@@ -54,14 +56,15 @@ def cycle_action(s, types, obs, mask, state):
     return int(1 + k * tiles + legal[d.argmin()])
 
 
-def match(v, model, rival, games, seed, device, mirror, obs_ints):
+def match(v, model, rival, games, seed, device, mirror, obs_ints, aim=False, rival_aim=False):
     """`model` on our deck against `rival` -- "random" / "greedy" / "cycle" on the field decks, or a network on our
-    deck (mirror) -- over `games` battles. -> scores (1 / 0.5 / 0), battles the clock cut, illegal actions sent."""
+    deck (mirror) -- over `games` battles. -> scores (1 / 0.5 / 0), battles the clock cut, illegal actions sent.
+    aim: `model`'s spells only where they reach an enemy (sim.cr_live.aim, as the live bot plays); rival_aim: a network rival's too."""
     s, n = v.schema, v.count
     ours, at = list(EVERY[OURS]), np.arange(n)
     # battles 2k and 2k + 1 are one field deck from our two seats (dealt one a battle, 9 decks of 12 met one seat only)
     names = [OURS] * games if mirror else [d for d in field((games + 1) // 2) for _ in (0, 1)][:games]
-    types = v.card_types()
+    types, names_of = v.card_types(), v.metadata["vocabulary"]["names"]
     greedy = __import__("crforge_env").ScriptedBot()
     greedy.bind(v)
     scores, cut, illegal = [], 0, 0
@@ -83,17 +86,19 @@ def match(v, model, rival, games, seed, device, mirror, obs_ints):
         while np.isnan(result).any():
             on = np.flatnonzero(np.isnan(result))
 
-            def net(m, side):
+            def net(m, side, aim=False):
                 k = v.masks[at, side].astype(bool)
                 k[:, s.first_ability:] = False
+                for i in on if aim else ():
+                    C.aim(s, names_of, v.observations[i, side[i]], k[i])
                 with torch.no_grad():
                     lg, _ = m(torch.from_numpy(v.observations[at, side, :obs_ints]).to(device), torch.from_numpy(k).to(device))
                 return sample(lg).cpu().numpy()
 
-            a = net(model, seat)
+            a = net(model, seat, aim)
             b = np.zeros(n, dtype=np.int64)
             if not isinstance(rival, str):
-                b = net(rival, 1 - seat)
+                b = net(rival, 1 - seat, rival_aim)
             else:
                 for i in on:
                     o, k = v.observations[i, 1 - seat[i]], v.masks[i, 1 - seat[i]].astype(bool)
@@ -115,7 +120,7 @@ def match(v, model, rival, games, seed, device, mirror, obs_ints):
     return scores, int(cut), illegal
 
 
-def run(bot, rivals, games, seed, device, envs=ENVS, threads=12):
+def run(bot, rivals, games, seed, device, envs=ENVS, threads=12, aim=False, best_aim=False):
     """rivals: {name: "random" | "greedy" | "cycle" | a checkpoint's path}. -> {name: the numbers}."""
     from crforge_env import VectorBattle
 
@@ -129,7 +134,8 @@ def run(bot, rivals, games, seed, device, envs=ENVS, threads=12):
     for name, rival in rivals.items():
         t0 = time.time()
         other = rival if rival in SCRIPTED else load(rival, s, v.vocabulary_size, device)[0]
-        scores, cut, illegal = match(v, model, other, games, seed, device, rival not in SCRIPTED, obs_ints)
+        scores, cut, illegal = match(v, model, other, games, seed, device, rival not in SCRIPTED, obs_ints, aim,
+                                     best_aim and name == "best")
         mean, lo, hi = interval(scores)
         out[name] = {"games": len(scores), "wins": scores.count(1.0), "draws": scores.count(0.5),
                      "losses": scores.count(0.0), "cut_by_clock": cut, "illegal_actions": illegal,
@@ -165,6 +171,8 @@ if __name__ == "__main__":
     ap.add_argument("--only", help="comma list of opponents (default: all)")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--seed", type=int, default=SEED, help="another seed set: the noise check only, never a comparison")
+    ap.add_argument("--aim", action="store_true", help="--bot's spells only where they reach an enemy (sim.cr_live.aim)")
+    ap.add_argument("--best-aim", action="store_true", help="--best's spells too (the best since candidate 5 plays with it)")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if args.check:
@@ -175,8 +183,8 @@ if __name__ == "__main__":
             rivals["best"] = args.best
         if args.only:
             rivals = {k: rivals[k] for k in args.only.split(",")}
-        res = {"bot": {"path": args.bot, "sha256": sha(args.bot)}, "games": GAMES, "seed": args.seed,
-               "when": time.strftime("%Y-%m-%d %H:%M"), "opponents": run(args.bot, rivals, GAMES, args.seed, args.device)}
+        res = {"bot": {"path": args.bot, "sha256": sha(args.bot), "aim": args.aim}, "games": GAMES, "seed": args.seed,
+               "when": time.strftime("%Y-%m-%d %H:%M"), "opponents": run(args.bot, rivals, GAMES, args.seed, args.device, aim=args.aim, best_aim=args.best_aim)}
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
             Path(args.out).write_text(json.dumps(res, indent=1))
