@@ -3,7 +3,8 @@ Evo Furnace, Hero Ice Wizard) against the field decks with their Evos, Pekka bri
 
 The network, the reward (result + tower balance) and the update are crforge's examples/ppo.py, imported as they are.
 What is ours: the decks, the opponents (self-play, a league of our past versions on the field seat, crforge's
-ScriptedBot), and the promotion gate (a version is kept as `best` only when it beats the best on our matchups).
+ScriptedBot, --field-bot: a network of other people's play on the field seat), and the promotion gate (a version is
+kept as `best` only when it beats the best on our matchups).
 
     python -m sim.cr_ppo --out runs/cr/gy --hours 24
 """
@@ -161,11 +162,18 @@ def train(args):
     group[rng.permutation(n)[: int(n * args.league)]] = "league"
     rest = np.flatnonzero(group == "self")
     group[rest[: int(n * args.scripted)]] = "scripted"
+    if args.field_bot:  # spread over the field decks, as the league's battles are
+        group[rng.permutation(np.flatnonzero(group == "self"))[: int(n * args.field)]] = "field"
     env_at = np.concatenate([np.arange(n), np.flatnonzero(group == "self")])
     seat_at = np.concatenate([np.zeros(n, int), np.ones(int((group == "self").sum()), int)])
     league_at, scripted_at = np.flatnonzero(group == "league"), np.flatnonzero(group == "scripted")
     rival = new()
     rival.eval()
+    others = [(league_at, rival)]
+    if args.field_bot:
+        from sim.cr_net import load
+
+        others.append((np.flatnonzero(group == "field"), load(args.field_bot, s, v.vocabulary_size, device)[0]))
 
     def pick_rival():
         snaps = sorted((out / "league").glob("*.pt"))
@@ -183,6 +191,10 @@ def train(args):
     b_act = torch.zeros((steps, seats), dtype=torch.long, device=device)
     b_logp, b_val, b_rew, b_done, b_valid = (torch.zeros((steps, seats), device=device) for _ in range(5))
     resetting = np.zeros(n, dtype=bool)
+    # --delay, --lock: our seat as the live link lets it play. A play is given `delay` decisions after it was decided
+    # and nothing is decided for `lock` decisions after it (live a play has left the hand 30 to 40 ticks after its
+    # frame, out/_delay.py, 20 of them the game's own delay, which crforge has); the other seat plays at once.
+    late, busy, ours_at = [], np.zeros(n, dtype=int), np.arange(n)
     start = time.time()
     pick_rival()
 
@@ -195,24 +207,41 @@ def train(args):
         won = lost = 0
         for t in range(steps):
             o, m, raw = read()
+            if args.lock:
+                held = torch.from_numpy(np.flatnonzero(busy > 0)).to(device)
+                m[held] = False
+                m[held, s.wait] = True
             with torch.no_grad():
                 logits, values = model(o, m)
                 dist = Categorical(logits=logits)
                 a = dist.sample()
-                if len(league_at):
-                    lo = torch.from_numpy(v.observations[league_at, 1, :obs_ints]).to(device)
-                    lm = torch.from_numpy(v.masks[league_at, 1].astype(bool)).to(device)
-                    v.actions[league_at, 1] = sample(rival(lo, lm)[0]).cpu().numpy()
+                for at, net in others:
+                    if len(at):
+                        lo = torch.from_numpy(v.observations[at, 1, :obs_ints]).to(device)
+                        lm = torch.from_numpy(v.masks[at, 1].astype(bool)).to(device)
+                        v.actions[at, 1] = sample(net(lo, lm)[0]).cpu().numpy()
             b_obs[t], b_masks[t], b_act[t] = o, m, a
             b_logp[t], b_val[t] = dist.log_prob(a), values
             b_valid[t] = torch.from_numpy(~resetting[env_at]).to(device)
             before = ex.tower_balance(s, raw)
-            v.actions[env_at, seat_at] = a.cpu().numpy()
+            act = a.cpu().numpy()
+            if args.delay or args.lock:
+                mine = act[:n].copy()
+                mine[resetting] = s.wait
+                busy = np.maximum(np.where(mine != s.wait, args.lock, busy) - 1, 0)
+                late.append(mine)
+                land = late.pop(0) if len(late) > args.delay else np.full(n, s.wait)
+                land[~v.masks[ours_at, 0].astype(bool)[ours_at, land]] = s.wait  # no longer legal when it lands
+                act[:n] = land
+            v.actions[env_at, seat_at] = act
             for i in scripted_at:
                 if not resetting[i]:
                     v.actions[i, 1] = scripted(v.observations[i, 1], v.masks[i, 1], srng[i])
             v.step()
             done = v.dones.astype(bool)
+            busy[done] = 0  # a battle over: its play on the way is dropped
+            for q in late:
+                q[done] = s.wait
             cut = (done & (v.infos[:, s.info["winner"]] == s.winner_none))[env_at]
             after = ex.tower_balance(s, v.observations[env_at, seat_at, : s.header_ints])
             r = v.rewards[env_at, seat_at] + args.shaping * (after - before) * ~cut
@@ -259,7 +288,7 @@ def train(args):
                 opt.step()
 
         sec = time.time() - start
-        print(f"update {update:5d}  decisions {decisions:11,d}  {decisions / max(sec, 1):6.0f}/s  vs league+scripted "
+        print(f"update {update:5d}  decisions {decisions:11,d}  {decisions / max(sec, 1):6.0f}/s  vs the others "
               f"won {won} lost {lost}  value {vl.item():.3f}  entropy {ent.item():.3f}" +
               (f"  kl to human {kl.item():.3f}" if human is not None else ""), flush=True)
         if update % args.league_every == 0:
@@ -316,7 +345,18 @@ def main():
     p.add_argument("--max-grad-norm", type=float, default=0.5)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--device", default="cuda")
-    train(p.parse_args())
+    p.add_argument("--decks", help="more field decks, a JSON {name: 8 cards} (sim/live_decks.json: the 145 met on Null's)")
+    p.add_argument("--delay", type=int, default=0, help="our seat's plays are given this many decisions late (live: 2)")
+    p.add_argument("--lock", type=int, default=0, help="our seat decides nothing for this many decisions after a play (live: 7)")
+    p.add_argument("--field-bot", help="a network playing the field seat in --field of the battles (runs/cr/bc_all/best.pt: "
+                   "the imitation of every deck's replays, so the field decks as people play them)")
+    p.add_argument("--field", type=float, default=0.4, help="share of battles against --field-bot")
+    args = p.parse_args()
+    if args.decks:  # ponytail: their cards plain (no Evo or Hero slots); the forms the frames show them in, if it matters
+        import json
+
+        EVERY.update(json.loads(Path(args.decks).read_text()))
+    train(args)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,36 @@
+{
+ "bot": {
+  "path": "runs/cr/candidates/c8_hand_u300.pt",
+  "sha256": "063bc45b10a48ce5155b3c2c983287f8357960dd90e4c224d214b5f1df2bbfc5",
+  "aim": true,
+  "look": false,
+  "horizon": 24,
+  "decks": "sim/live_decks.json",
+  "lag": "1,2,3",
+  "best_lag": false
+ },
+ "games": 1000,
+ "seed": 20000,
+ "when": "2026-12-03 10:50",
+ "opponents": {
+  "fieldnet": {
+   "games": 1000,
+   "wins": 722,
+   "draws": 0,
+   "losses": 278,
+   "cut_by_clock": 0,
+   "illegal_actions": 0,
+   "score": 0.722,
+   "ci95": [
+    0.6942,
+    0.7498
+   ],
+   "even_seat_score": 0.676,
+   "odd_seat_score": 0.768,
+   "rival": {
+    "path": "backups/baseline-2026-12-02/cr/bc_allgy/best.pt",
+    "sha256": "3b9db453269225aa1a783bc8c5aa1be651ee3f0632e7fac1279fc9b96b6b1b48"
+   }
+  }
+ }
+}
