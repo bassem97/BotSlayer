@@ -1,0 +1,1452 @@
+{
+"live 000": [
+"AngryBarbarians",
+"ArcherQueen",
+"AxeMan",
+"Barbarians",
+"MovingCannon",
+"Phoenix",
+"RageBarbarian",
+"Witch"
+],
+"live 001": [
+"AngryBarbarians",
+"Assassin",
+"ElectroDragon",
+"GoblinHut",
+"Golem",
+"IceWizard",
+"Miner",
+"Poison"
+],
+"live 002": [
+"AngryBarbarians",
+"BarbLog",
+"BattleRam",
+"GiantSkeleton",
+"MiniSparkys",
+"Vines",
+"WitchMother",
+"Wizard"
+],
+"live 003": [
+"AngryBarbarians",
+"Berserker",
+"ElectroDragon",
+"GoblinCage",
+"Pekka",
+"Poison",
+"RoyalDelivery",
+"Wizard"
+],
+"live 004": [
+"AngryBarbarians",
+"Bomber",
+"Cannon",
+"DarkWitch",
+"Golem",
+"MiniPekka",
+"Phoenix",
+"Zap"
+],
+"live 005": [
+"AngryBarbarians",
+"Bowler",
+"MegaKnight",
+"MergeMaiden",
+"Pekka",
+"RoyalRecruits",
+"ThreeMusketeers",
+"ZapMachine"
+],
+"live 006": [
+"AngryBarbarians",
+"ElectroWizard",
+"Giant",
+"MiniPekka",
+"Minions",
+"Rage",
+"Zap",
+"ZapMachine"
+],
+"live 007": [
+"AngryBarbarians",
+"ElixirGolem",
+"GoblinGang",
+"HogRider",
+"MegaMinion",
+"RageBarbarian",
+"SkeletonWarriors",
+"SpearGoblins"
+],
+"live 008": [
+"Archer",
+"Arrows",
+"Bowler",
+"Rascals",
+"Ronin",
+"SkeletonWarriors",
+"Tesla",
+"Xbow"
+],
+"live 009": [
+"Archer",
+"Arrows",
+"Knight",
+"MiniPekka",
+"Tesla",
+"Tornado",
+"Valkyrie",
+"Wizard"
+],
+"live 010": [
+"Archer",
+"BarbLog",
+"BombTower",
+"ElectroSpirit",
+"Goblinstein",
+"Lightning",
+"RoyalHogs",
+"Skeletons"
+],
+"live 011": [
+"Archer",
+"Bats",
+"Berserker",
+"DarkPrince",
+"ElectroSpirit",
+"Princess",
+"SpearGoblins",
+"Wallbreakers"
+],
+"live 012": [
+"Archer",
+"Bats",
+"DarkPrince",
+"ElectroSpirit",
+"Princess",
+"SpearGoblins",
+"SuspiciousBush",
+"Wallbreakers"
+],
+"live 013": [
+"Archer",
+"Bats",
+"GoblinHut",
+"Log",
+"MinionGiant",
+"Poison",
+"Skeletons",
+"Valkyrie"
+],
+"live 014": [
+"Archer",
+"ElectroSpirit",
+"Fireball",
+"Knight",
+"Log",
+"Skeletons",
+"Tesla",
+"Xbow"
+],
+"live 015": [
+"Archer",
+"FireSpirits",
+"GoblinDrill",
+"Knight",
+"Poison",
+"Skeletons",
+"Snowball",
+"Tesla"
+],
+"live 016": [
+"Archer",
+"Firecracker",
+"GoblinBarrel",
+"Knight",
+"RoyalGiant",
+"Skeletons",
+"Valkyrie",
+"Witch"
+],
+"live 017": [
+"Archer",
+"Goblins",
+"Miner",
+"Mirror",
+"SkeletonArmy",
+"SpearGoblins",
+"Wallbreakers",
+"Zap"
+],
+"live 018": [
+"ArcherQueen",
+"Bats",
+"HogRider",
+"IceSpirits",
+"Log",
+"RageBarbarian",
+"RoyalDelivery",
+"Valkyrie"
+],
+"live 019": [
+"ArcherQueen",
+"Cannon",
+"Earthquake",
+"GoblinGang",
+"IceSpirits",
+"RoyalDelivery",
+"RoyalHogs",
+"Skeletons"
+],
+"live 020": [
+"ArcherQueen",
+"Cannon",
+"Earthquake",
+"IceSpirits",
+"Log",
+"RoyalDelivery",
+"RoyalHogs",
+"Skeletons"
+],
+"live 021": [
+"Arrows",
+"Assassin",
+"BattleRam",
+"ElectroWizard",
+"FirespiritHut",
+"GiantSkeleton",
+"Heal",
+"RageBarbarian"
+],
+"live 022": [
+"Arrows",
+"Assassin",
+"BattleRam",
+"Ghost",
+"GoldenKnight",
+"MiniSparkys",
+"Ronin",
+"WitchMother"
+],
+"live 023": [
+"Arrows",
+"AxeMan",
+"Balloon",
+"BombTower",
+"DarkPrince",
+"GoblinGang",
+"Goblinstein",
+"Knight"
+],
+"live 024": [
+"Arrows",
+"BabyDragon",
+"Balloon",
+"GoblinGang",
+"Golem",
+"InfernoDragon",
+"RoyalDelivery",
+"SkeletonWarriors"
+],
+"live 025": [
+"Arrows",
+"BabyDragon",
+"Bowler",
+"IceWizard",
+"Log",
+"Poison",
+"SkeletonWarriors",
+"SuspiciousBush"
+],
+"live 026": [
+"Arrows",
+"BarbLog",
+"DartBarrell",
+"Fireball",
+"GoblinCage",
+"HogRider",
+"MiniSparkys",
+"RoyalRecruits"
+],
+"live 027": [
+"Arrows",
+"BarbLog",
+"DartBarrell",
+"GoblinCage",
+"GoldenKnight",
+"MiniSparkys",
+"RoyalHogs",
+"RoyalRecruits"
+],
+"live 028": [
+"Arrows",
+"Bats",
+"DarkWitch",
+"Fireball",
+"Golem",
+"MiniSparkys",
+"SkeletonArmy",
+"SkeletonKing"
+],
+"live 029": [
+"Arrows",
+"BattleRam",
+"ElectroWizard",
+"FirespiritHut",
+"GiantSkeleton",
+"Heal",
+"RageBarbarian",
+"Ronin"
+],
+"live 030": [
+"Arrows",
+"BlowdartGoblin",
+"Firecracker",
+"GoblinBarrel",
+"Goblins",
+"MiniPekka",
+"MinionHorde",
+"Mirror"
+],
+"live 031": [
+"Arrows",
+"Bowler",
+"Giant",
+"Graveyard",
+"Minions",
+"SkeletonWarriors",
+"Snowball",
+"Witch"
+],
+"live 032": [
+"Arrows",
+"Clone",
+"GiantSkeleton",
+"GoblinBarrel",
+"MinionHorde",
+"SkeletonArmy",
+"Tesla",
+"ZapMachine"
+],
+"live 033": [
+"Arrows",
+"DarkWitch",
+"ElectroDragon",
+"Giant",
+"InfernoDragon",
+"Pekka",
+"RamRider",
+"Ronin"
+],
+"live 034": [
+"Arrows",
+"DarkWitch",
+"ElixirGolem",
+"Fireball",
+"Golem",
+"InfernoDragon",
+"SkeletonArmy",
+"Witch"
+],
+"live 035": [
+"Arrows",
+"DarkWitch",
+"ElixirGolem",
+"Golem",
+"InfernoDragon",
+"MiniPekka",
+"Rage",
+"Witch"
+],
+"live 036": [
+"Arrows",
+"DarkWitch",
+"ElixirGolem",
+"Golem",
+"InfernoDragon",
+"Rage",
+"SkeletonArmy",
+"SkeletonKing"
+],
+"live 037": [
+"Arrows",
+"ElectroWizard",
+"Fireball",
+"Freeze",
+"GoblinBarrel",
+"MegaKnight",
+"MiniPekka",
+"Tombstone"
+],
+"live 038": [
+"Arrows",
+"ElixirGolem",
+"Firecracker",
+"MegaKnight",
+"MiniPekka",
+"Minions",
+"Witch",
+"Wizard"
+],
+"live 039": [
+"Assassin",
+"AxeMan",
+"BarbLog",
+"Fireball",
+"Mirror",
+"SkeletonArmy",
+"Valkyrie",
+"Wizard"
+],
+"live 040": [
+"Assassin",
+"BarbLog",
+"BattleRam",
+"Poison",
+"RageBarbarian",
+"Rascals",
+"Tesla",
+"Valkyrie"
+],
+"live 041": [
+"Assassin",
+"BattleRam",
+"ElectroWizard",
+"EliteArcher",
+"Fireball",
+"Ghost",
+"Knight",
+"Ronin"
+],
+"live 042": [
+"Assassin",
+"BattleRam",
+"ElectroWizard",
+"EliteArcher",
+"Fireball",
+"Knight",
+"Log",
+"Pekka"
+],
+"live 043": [
+"Assassin",
+"BattleRam",
+"Ghost",
+"IceWizard",
+"MegaKnight",
+"MergeMaiden",
+"Poison",
+"Zap"
+],
+"live 044": [
+"Assassin",
+"Cannon",
+"ElectroWizard",
+"EliteArcher",
+"GoblinBarrel",
+"HogRider",
+"Log",
+"MiniPekka"
+],
+"live 045": [
+"Assassin",
+"Cannon",
+"EliteArcher",
+"GoblinBarrel",
+"Golem",
+"IceWizard",
+"Log",
+"SkeletonWarriors"
+],
+"live 046": [
+"Assassin",
+"DarkPrince",
+"Firecracker",
+"Hunter",
+"MegaKnight",
+"MiniSparkys",
+"SkeletonArmy",
+"Valkyrie"
+],
+"live 047": [
+"Assassin",
+"DarkPrince",
+"GoblinCurse",
+"Hunter",
+"InfernoDragon",
+"MegaKnight",
+"SkeletonArmy",
+"Valkyrie"
+],
+"live 048": [
+"Assassin",
+"Firecracker",
+"Freeze",
+"HogRider",
+"IceGolemite",
+"InfernoDragon",
+"MegaKnight",
+"Minions"
+],
+"live 049": [
+"AxeMan",
+"BlowdartGoblin",
+"Cannon",
+"Knight",
+"Log",
+"Miner",
+"Valkyrie",
+"Wallbreakers"
+],
+"live 050": [
+"AxeMan",
+"Bowler",
+"Cannon",
+"DarkPrince",
+"ElectroWizard",
+"GoldenKnight",
+"SkeletonArmy",
+"ZapMachine"
+],
+"live 051": [
+"AxeMan",
+"Bowler",
+"GoblinBarrel",
+"Log",
+"MegaKnight",
+"Mirror",
+"Ronin",
+"Snowball"
+],
+"live 052": [
+"AxeMan",
+"Clone",
+"ElixirGolem",
+"HogRider",
+"MegaKnight",
+"MegaMinion",
+"Ronin",
+"ZapMachine"
+],
+"live 053": [
+"AxeMan",
+"ElectroGiant",
+"ElectroSpirit",
+"IceSpirits",
+"IceWizard",
+"Skeletons",
+"Snowball",
+"Zap"
+],
+"live 054": [
+"AxeMan",
+"Fireball",
+"GoblinBarrel",
+"LittlePrince",
+"MegaKnight",
+"Prince",
+"Ronin",
+"RoyalDelivery"
+],
+"live 055": [
+"AxeMan",
+"Ghost",
+"GoblinBarrel",
+"InfernoDragon",
+"Mirror",
+"Princess",
+"SkeletonArmy",
+"ZapMachine"
+],
+"live 056": [
+"AxeMan",
+"GoldenKnight",
+"Heal",
+"Log",
+"Poison",
+"SpearGoblins",
+"Tesla",
+"Valkyrie"
+],
+"live 057": [
+"BabyDragon",
+"Balloon",
+"BarbLog",
+"GoblinCage",
+"MegaMinion",
+"RageBarbarian",
+"SkeletonWarriors",
+"Zap"
+],
+"live 058": [
+"BabyDragon",
+"Balloon",
+"BombTower",
+"GoblinHut",
+"Minions",
+"Rocket",
+"SkeletonArmy",
+"Witch"
+],
+"live 059": [
+"BabyDragon",
+"BarbLog",
+"ElectroGiant",
+"GoblinHut",
+"Lightning",
+"MiniPekka",
+"Tornado",
+"Wizard"
+],
+"live 060": [
+"BabyDragon",
+"Bowler",
+"Cannon",
+"ElectroGiant",
+"ElectroWizard",
+"InfernoDragon",
+"Lightning",
+"Tornado"
+],
+"live 061": [
+"BabyDragon",
+"Cannon",
+"ElectroGiant",
+"ElectroWizard",
+"ElixirGolem",
+"FireSpirits",
+"IceSpirits",
+"Log"
+],
+"live 062": [
+"BabyDragon",
+"DarkPrince",
+"DarkWitch",
+"ElectroDragon",
+"Golem",
+"InfernoDragon",
+"SkeletonKing",
+"Tornado"
+],
+"live 063": [
+"BabyDragon",
+"DarkPrince",
+"Ghost",
+"IceWizard",
+"Log",
+"Miner",
+"Ronin",
+"Valkyrie"
+],
+"live 064": [
+"BabyDragon",
+"GoblinDemolisher",
+"MiniPekka",
+"SkeletonWarriors",
+"Tornado",
+"Witch",
+"WitchMother",
+"Wizard"
+],
+"live 065": [
+"BabyDragon",
+"MegaKnight",
+"MiniPekka",
+"RoyalRecruits",
+"SkeletonArmy",
+"Witch",
+"Wizard",
+"ZapMachine"
+],
+"live 066": [
+"Balloon",
+"BarbLog",
+"Bats",
+"Goblins",
+"IceSpirits",
+"Princess",
+"RageBarbarian",
+"Snowball"
+],
+"live 067": [
+"Balloon",
+"BarbarianHut",
+"GoblinBarrel",
+"GoblinGang",
+"MegaKnight",
+"Rocket",
+"Valkyrie",
+"Witch"
+],
+"live 068": [
+"Balloon",
+"Barbarians",
+"Bats",
+"ElixirGolem",
+"Giant",
+"HogRider",
+"Musketeer",
+"WitchMother"
+],
+"live 069": [
+"Balloon",
+"Cannon",
+"IceSpirits",
+"Knight",
+"Log",
+"MegaKnight",
+"Rage",
+"Wizard"
+],
+"live 070": [
+"Balloon",
+"ElectroWizard",
+"GoblinBarrel",
+"InfernoDragon",
+"RamRider",
+"SkeletonArmy",
+"Valkyrie",
+"Wizard"
+],
+"live 071": [
+"BarbLog",
+"Bats",
+"Berserker",
+"Cannon",
+"GoblinBarrel",
+"IceGolemite",
+"IceSpirits",
+"Princess"
+],
+"live 072": [
+"BarbLog",
+"Bats",
+"BombTower",
+"GoblinGang",
+"Goblinstein",
+"IceWizard",
+"MovingCannon",
+"SkeletonBalloon"
+],
+"live 073": [
+"BarbLog",
+"BattleRam",
+"Ghost",
+"GiantSkeleton",
+"MiniSparkys",
+"Vines",
+"WitchMother",
+"Wizard"
+],
+"live 074": [
+"BarbLog",
+"BombTower",
+"FirespiritHut",
+"Graveyard",
+"IceWizard",
+"Knight",
+"Poison",
+"Skeletons"
+],
+"live 075": [
+"BarbLog",
+"Bowler",
+"Fireball",
+"GoblinDrill",
+"GoblinHut",
+"Knight",
+"Mirror",
+"Valkyrie"
+],
+"live 076": [
+"BarbLog",
+"DarkPrince",
+"Poison",
+"Skeletons",
+"Tesla",
+"Valkyrie",
+"Witch",
+"Wizard"
+],
+"live 077": [
+"BarbLog",
+"Fireball",
+"Firecracker",
+"GoblinBarrel",
+"IceGolemite",
+"IceWizard",
+"Knight",
+"Tesla"
+],
+"live 078": [
+"BarbLog",
+"Fireball",
+"GoblinGang",
+"IceWizard",
+"Mortar",
+"MovingCannon",
+"Rascals",
+"SkeletonBalloon"
+],
+"live 079": [
+"BarbLog",
+"Fireball",
+"Hunter",
+"IceSpirits",
+"Knight",
+"MinionGiant",
+"Princess",
+"Skeletons"
+],
+"live 080": [
+"Bats",
+"BlowdartGoblin",
+"BombTower",
+"Knight",
+"Miner",
+"Snowball",
+"SpearGoblins",
+"Wallbreakers"
+],
+"live 081": [
+"Bats",
+"Clone",
+"Elixir Collector",
+"Fireball",
+"IceSpirits",
+"RoyalHogs",
+"RoyalRecruits",
+"WitchMother"
+],
+"live 082": [
+"Bats",
+"Fireball",
+"IceWizard",
+"MiniPekka",
+"RoyalGiant",
+"Tesla",
+"Valkyrie",
+"WitchMother"
+],
+"live 083": [
+"Bats",
+"HogRider",
+"MiniPekka",
+"Minions",
+"SkeletonArmy",
+"Skeletons",
+"Witch",
+"WitchMother"
+],
+"live 084": [
+"BattleHealer",
+"Berserker",
+"Clone",
+"ElectroDragon",
+"ElixirGolem",
+"InfernoDragon",
+"RageBarbarian",
+"Tornado"
+],
+"live 085": [
+"BattleRam",
+"BlowdartGoblin",
+"Cannon",
+"DarkPrince",
+"GoblinGang",
+"GoldenKnight",
+"MegaKnight",
+"SkeletonWarriors"
+],
+"live 086": [
+"BattleRam",
+"DarkPrince",
+"ElectroWizard",
+"MegaMinion",
+"Pekka",
+"Poison",
+"Princess",
+"Zap"
+],
+"live 087": [
+"BattleRam",
+"FireSpirits",
+"GoblinGang",
+"HogRider",
+"MiniSparkys",
+"MinionHorde",
+"Wizard",
+"Zap"
+],
+"live 088": [
+"BattleRam",
+"Ghost",
+"GoblinCurse",
+"IceWizard",
+"MiniSparkys",
+"Valkyrie",
+"WitchMother",
+"Wizard"
+],
+"live 089": [
+"Berserker",
+"BlowdartGoblin",
+"Cannon",
+"ElectroSpirit",
+"GoblinBarrel",
+"Log",
+"Rocket",
+"Skeletons"
+],
+"live 090": [
+"Berserker",
+"BossBandit",
+"Firecracker",
+"GoblinHut",
+"MegaKnight",
+"MiniPekka",
+"Musketeer",
+"WitchMother"
+],
+"live 091": [
+"Berserker",
+"Bowler",
+"Fireball",
+"FirespiritHut",
+"IceSpirits",
+"Knight",
+"Log",
+"Skeletons"
+],
+"live 092": [
+"Berserker",
+"Cannon",
+"Fireball",
+"Log",
+"Musketeer",
+"RoyalDelivery",
+"RoyalHogs",
+"Skeletons"
+],
+"live 093": [
+"Berserker",
+"ElectroGiant",
+"EliteArcher",
+"Ghost",
+"IceWizard",
+"Log",
+"Ronin",
+"WitchMother"
+],
+"live 094": [
+"Berserker",
+"ElectroSpirit",
+"GoblinDrill",
+"IceWizard",
+"Knight",
+"Log",
+"Poison",
+"Tesla"
+],
+"live 095": [
+"BlowdartGoblin",
+"Cannon",
+"GoblinBarrel",
+"GoblinGang",
+"Log",
+"Princess",
+"Rocket",
+"Valkyrie"
+],
+"live 096": [
+"BlowdartGoblin",
+"Cannon",
+"HogRider",
+"IceSpirits",
+"Knight",
+"Rocket",
+"SpearGoblins",
+"Valkyrie"
+],
+"live 097": [
+"BlowdartGoblin",
+"DarkPrince",
+"Firecracker",
+"IceSpirits",
+"Log",
+"MegaKnight",
+"MiniPekka",
+"SkeletonArmy"
+],
+"live 098": [
+"BlowdartGoblin",
+"ElectroGiant",
+"Fireball",
+"GoblinGang",
+"MightyMiner",
+"Minions",
+"SkeletonBalloon",
+"SuspiciousBush"
+],
+"live 099": [
+"BlowdartGoblin",
+"ElectroGiant",
+"GoblinMachine",
+"Goblins",
+"IceWizard",
+"MegaKnight",
+"Skeletons",
+"Zap"
+],
+"live 100": [
+"BlowdartGoblin",
+"FireSpirits",
+"GoblinBarrel",
+"GoldenKnight",
+"IceSpirits",
+"Log",
+"Poison",
+"Skeletons"
+],
+"live 101": [
+"BlowdartGoblin",
+"GoblinBarrel",
+"GoblinGang",
+"IceSpirits",
+"Knight",
+"Log",
+"MiniPekka",
+"Princess"
+],
+"live 102": [
+"BlowdartGoblin",
+"GoblinBarrel",
+"HogRider",
+"Log",
+"MiniPekka",
+"Ronin",
+"RoyalDelivery",
+"Skeletons"
+],
+"live 103": [
+"BlowdartGoblin",
+"HogRider",
+"IceGolemite",
+"Log",
+"MiniPekka",
+"Musketeer",
+"Rocket",
+"Ronin"
+],
+"live 104": [
+"BlowdartGoblin",
+"IceSpirits",
+"Knight",
+"Log",
+"Mortar",
+"Rocket",
+"Skeletons",
+"Tornado"
+],
+"live 105": [
+"Bowler",
+"Cannon",
+"ElectroGiant",
+"Log",
+"MegaKnight",
+"Mirror",
+"Ronin",
+"Wizard"
+],
+"live 106": [
+"Bowler",
+"ElectroDragon",
+"ElectroWizard",
+"EliteArcher",
+"Fireball",
+"Firecracker",
+"Log",
+"Ronin"
+],
+"live 107": [
+"Bowler",
+"ElectroGiant",
+"ElectroSpirit",
+"GoblinGang",
+"IceGolemite",
+"IceSpirits",
+"Miner",
+"Witch"
+],
+"live 108": [
+"Bowler",
+"GoblinBarrel",
+"IceWizard",
+"MegaKnight",
+"MergeMaiden",
+"MightyMiner",
+"Mirror",
+"WitchMother"
+],
+"live 109": [
+"Cannon",
+"DarkPrince",
+"ElixirGolem",
+"GoblinCurse",
+"MegaMinion",
+"Mirror",
+"Musketeer",
+"Skeletons"
+],
+"live 110": [
+"Cannon",
+"Earthquake",
+"ElectroSpirit",
+"Firecracker",
+"HogRider",
+"Log",
+"MightyMiner",
+"Skeletons"
+],
+"live 111": [
+"Cannon",
+"Fireball",
+"HogRider",
+"IceGolemite",
+"IceSpirits",
+"Log",
+"Musketeer",
+"Skeletons"
+],
+"live 112": [
+"Cannon",
+"FirespiritHut",
+"GoblinDrill",
+"IceSpirits",
+"Mirror",
+"Skeletons",
+"Snowball",
+"Valkyrie"
+],
+"live 113": [
+"Cannon",
+"GoblinBarrel",
+"HogRider",
+"Musketeer",
+"RoyalHogs",
+"SkeletonArmy",
+"Valkyrie",
+"Witch"
+],
+"live 114": [
+"Cannon",
+"GoblinBarrel",
+"IceSpirits",
+"Log",
+"MightyMiner",
+"Princess",
+"Rocket",
+"Skeletons"
+],
+"live 115": [
+"Cannon",
+"GoblinBarrel",
+"IceWizard",
+"Knight",
+"Log",
+"Princess",
+"SkeletonArmy",
+"Skeletons"
+],
+"live 116": [
+"Cannon",
+"HogRider",
+"IceSpirits",
+"Knight",
+"Log",
+"MiniPekka",
+"Musketeer",
+"Skeletons"
+],
+"live 117": [
+"Clone",
+"ElixirGolem",
+"Log",
+"Mirror",
+"SkeletonArmy",
+"Tombstone",
+"Tornado",
+"Valkyrie"
+],
+"live 118": [
+"Clone",
+"GoblinBarrel",
+"IceWizard",
+"Log",
+"Mirror",
+"Musketeer",
+"SkeletonArmy",
+"Tornado"
+],
+"live 119": [
+"Clone",
+"GoblinDrill",
+"IceSpirits",
+"Knight",
+"Log",
+"Miner",
+"Mirror",
+"Princess"
+],
+"live 120": [
+"DarkPrince",
+"Giant",
+"Log",
+"MegaMinion",
+"Musketeer",
+"Rage",
+"Ronin",
+"Zap"
+],
+"live 121": [
+"ElectroDragon",
+"ElectroGiant",
+"ElectroWizard",
+"Lightning",
+"MergeMaiden",
+"Tesla",
+"Zap",
+"ZapMachine"
+],
+"live 122": [
+"ElectroGiant",
+"GoblinGang",
+"GoldenKnight",
+"MinionHorde",
+"RoyalHogs",
+"ThreeMusketeers",
+"Witch",
+"Wizard"
+],
+"live 123": [
+"ElectroGiant",
+"Lightning",
+"Log",
+"MiniPekka",
+"Ronin",
+"Tesla",
+"Valkyrie",
+"Witch"
+],
+"live 124": [
+"ElectroSpirit",
+"ElectroWizard",
+"GoblinGang",
+"MegaKnight",
+"MightyMiner",
+"MiniPekka",
+"Mirror",
+"ThreeMusketeers"
+],
+"live 125": [
+"ElectroSpirit",
+"Ghost",
+"GoblinHut",
+"IceWizard",
+"Lightning",
+"MiniPekka",
+"RoyalHogs",
+"Skeletons"
+],
+"live 126": [
+"ElectroWizard",
+"ElixirGolem",
+"GoblinCurse",
+"Log",
+"MegaKnight",
+"Pekka",
+"Ronin",
+"ZapMachine"
+],
+"live 127": [
+"ElectroWizard",
+"Fireball",
+"Firecracker",
+"HogRider",
+"InfernoTower",
+"Knight",
+"Log",
+"MegaKnight"
+],
+"live 128": [
+"ElectroWizard",
+"GoblinBarrel",
+"GoblinGang",
+"LittlePrince",
+"MegaKnight",
+"MinionHorde",
+"SkeletonWarriors",
+"WitchMother"
+],
+"live 129": [
+"Elixir Collector",
+"Heal",
+"IceSpirits",
+"Mirror",
+"Pekka",
+"Rage",
+"Skeletons",
+"Vines"
+],
+"live 130": [
+"ElixirGolem",
+"FirespiritHut",
+"IceWizard",
+"InfernoDragon",
+"MegaKnight",
+"Princess",
+"SkeletonArmy",
+"SuspiciousBush"
+],
+"live 131": [
+"ElixirGolem",
+"Giant",
+"GoblinGiant",
+"Goblins",
+"Hunter",
+"Knight",
+"RageBarbarian",
+"SkeletonArmy"
+],
+"live 132": [
+"FireSpirits",
+"GoblinDemolisher",
+"GoblinDrill",
+"Goblins",
+"Knight",
+"Poison",
+"Snowball",
+"Tesla"
+],
+"live 133": [
+"Fireball",
+"HogRider",
+"IceSpirits",
+"IceWizard",
+"Knight",
+"Log",
+"Skeletons",
+"Tesla"
+],
+"live 134": [
+"Fireball",
+"HogRider",
+"IceSpirits",
+"Log",
+"Musketeer",
+"Skeletons",
+"Tesla",
+"Valkyrie"
+],
+"live 135": [
+"Fireball",
+"HogRider",
+"IceWizard",
+"Log",
+"Mirror",
+"Prince",
+"Skeletons",
+"Tombstone"
+],
+"live 136": [
+"Fireball",
+"IceWizard",
+"Knight",
+"Log",
+"MiniPekka",
+"SkeletonBalloon",
+"SkeletonDragons",
+"Witch"
+],
+"live 137": [
+"Firecracker",
+"GoblinBarrel",
+"HogRider",
+"Knight",
+"Log",
+"MegaKnight",
+"Musketeer",
+"SkeletonArmy"
+],
+"live 138": [
+"Firecracker",
+"HogRider",
+"Knight",
+"Prince",
+"RoyalHogs",
+"SkeletonArmy",
+"SkeletonBalloon",
+"Witch"
+],
+"live 139": [
+"Firecracker",
+"IceGolemite",
+"IceSpirits",
+"InfernoTower",
+"MegaMinion",
+"Princess",
+"Rocket",
+"Tornado"
+],
+"live 140": [
+"Freeze",
+"Miner",
+"Mirror",
+"SkeletonArmy",
+"SkeletonKing",
+"Skeletons",
+"Tombstone",
+"WitchMother"
+],
+"live 141": [
+"Ghost",
+"GoblinCurse",
+"HogRider",
+"MegaKnight",
+"Musketeer",
+"Princess",
+"SkeletonDragons",
+"Valkyrie"
+],
+"live 142": [
+"GoblinBarrel",
+"GoblinDemolisher",
+"Miner",
+"Mirror",
+"SkeletonBalloon",
+"SkeletonDragons",
+"SkeletonKing",
+"Xbow"
+],
+"live 143": [
+"IceSpirits",
+"IceWizard",
+"Knight",
+"Log",
+"Rocket",
+"Skeletons",
+"Tesla",
+"Tornado"
+],
+"live 144": [
+"IceWizard",
+"Log",
+"Poison",
+"Rocket",
+"Skeletons",
+"Tesla",
+"Tornado",
+"Valkyrie"
+]
+}

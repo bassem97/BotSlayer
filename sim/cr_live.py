@@ -64,12 +64,17 @@ class Twin:
                                                                                  J("org.crforge.env.Schema").MASK_VERSION,
                                                                                  "Arena1"))  # a replay names one
         self.jpype = jpype
+        self._fork, self._bar = None, None  # fork_into's handles
+        self.elixir = None  # the game's, each side, in the simulator's ten-thousandths (Follower.feed)
         self.plays = []  # (give tick, side, card, x, y)
         self.slots = [[0] * 8, [0] * 8]
         self.order = None  # each side's 8 cards in the order the game dealt them
         self.seed, self.decks, self.desync = 1, None, 0
         self.ids = {n: i for i, n in enumerate(self.names)}
-        self.log = []  # (tick, {(side, x, y): (hp, max hp)}): the game's own towers, set in the twin as it passes
+        # (tick, {(side, x, y): (hp, max hp)}, [(uid, side, name, x, y, hp, max hp)]): the game's own towers and
+        # troops, set in the twin as it passes
+        self.log = []
+        self.unsynced, self.unplaceable = False, set()
 
     # -- the deal ---------------------------------------------------------------------------------------------------
     def _reset(self, decks):
@@ -79,6 +84,7 @@ class Twin:
         self.n = 0
         self.given = set()
         self.li, self.towers_j = 0, None
+        self.odd, self.listed = (set(), set()), set()  # _set_troops: not matched at the last frame; kinds listed
 
     def dealt(self, side):
         """Deck indices in dealt order: the hand slots, then the queue."""
@@ -160,6 +166,7 @@ class Twin:
             self.n += 1
             while self.li < len(self.log) and self.log[self.li][0] <= self.n:
                 self._set_towers(self.log[self.li][1])
+                self._set_troops(self.log[self.li][2])
                 self.li += 1
 
     def _set_towers(self, real):
@@ -184,6 +191,108 @@ class Twin:
                 h.setHitPoints(int(hp[0]) + SPARE)
             else:
                 h.setHitPoints(0)
+
+    def _set_troops(self, units):
+        """The twin's troops follow the game's too. Left alone they were the game's in 1 frame of 4 (out/_sync.py, 6
+        recorded matches: 17% of the game's troops not in the twin and a third as many only in it, our Ice Wizard
+        alive here in half the frames it was dead there), and a fork's forecast of the towers' damage 5 seconds on was
+        worse than saying 'none' (off by 642 hit points against 441; followed: 192, the troops the game's in 3 frames
+        of 4). One in both takes the game's hit points and point; one the game has had for two frames and the twin has
+        not is placed; one the twin has had for two frames and the game has not, of a kind the game lists, dies.
+        units: (uid, side, name, x, y, hp, max hp)."""
+        if self.unsynced:
+            return
+        try:
+            b = self.lb.battle()
+            w = b.getWorld()
+            left = {}
+            for m in w.present():
+                h = m.getHitPoints() if str(m.getClass().getSimpleName()) == "CharacterEntity" else None
+                if h is not None and h.alive():
+                    left.setdefault((int(m.side()), base(str(m.getData().name()))), []).append(m)
+            new, lost = set(), set()
+            for uid, side, name, x, y, hp, top in units:
+                key = (side, base(name))
+                self.listed.add(key)
+                c = left.get(key)
+                if c:
+                    m = min(c, key=lambda m: abs(int(m.x()) - x) + abs(int(m.y()) - y))
+                    c.remove(m)
+                    h, v = m.getHitPoints(), m.getView()
+                    if top > 0:
+                        h.setMaximum(int(top))
+                        h.setHitPoints(int(hp))
+                    v.setX(int(x))
+                    v.setY(int(y))
+                    continue
+                new.add(uid)
+                if uid in self.odd[0] and name not in self.unplaceable:
+                    for row in dict.fromkeys((name, base(name))):  # the Hero Ice Wizard is its card's to make (its
+                        try:                                       # riders): the plain one stands in
+                            b.deploy(int(self.lb.tick()), w.getRecords().unit(row), LEVEL, int(side), int(x), int(y),
+                                     f"s{uid}_{self.n}")
+                            break
+                        except Exception:
+                            pass
+                    else:
+                        self.unplaceable.add(name)
+            for key, c in left.items():
+                for m in c:
+                    i = int(m.getId())
+                    lost.add(i)
+                    if i in self.odd[1] and key in self.listed:
+                        m.getHitPoints().setHitPoints(0)
+            self.odd = (new, lost)
+        except Exception as err:  # the twin as it was before, rather than a bot that stops
+            self.unsynced = True
+            print(f"twin: its troops no longer follow the game's: {str(err).splitlines()[0][:200]}", flush=True)
+
+    def fork_into(self, S, seat, targets, seeds):
+        """Copies of the twin's battle as it stands, as `seat` knows it, into the battles `targets` of the vector S
+        (VectorBattle.fork_from: the enemy's unseen hand dealt again, random numbers of their own, both by `seeds`),
+        their towers at the game's hit points. The twin's own hold SPARE over the game's (_set_towers), which a copy
+        that is to play on must not; and the twin written as a replay (sim.cr_look.replay_of) carried neither: its
+        towers were the simulator's, fell before the game's, and the lookahead had a battle already over to start from
+        (live 2026-12-03: two matches left in their last seconds)."""
+        if self._fork is None:  # the twin's vector lends its one place to the live battle's environment
+            def private(obj, name):
+                f = obj.getClass().getDeclaredField(name)
+                f.setAccessible(True)
+                return f.get(obj)
+
+            self._fork = private(self.v._env, "envs"), private(self.lb, "env")
+        envs, env = self._fork
+        envs[0] = env
+        held = []
+        # the game's elixir, both sides: the twin's own was over 1 off the enemy's in 35% of frames and ours in 7%
+        # (out/_twin_drift.py, 3 recorded matches). Only in the copies: a play the twin is still to give pays from its own
+        sides = [self.lb.battle().getMatch().side(i) for i in (0, 1)]
+        if self._bar is None:
+            self._bar = sides[0].getClass().getDeclaredField("elixir")
+            self._bar.setAccessible(True)
+        bars = [int(x.getElixir()) for x in sides]
+        for x, e in zip(sides, self.elixir or bars):
+            self._bar.setInt(x, int(e))
+        for x in self.towers_j or ():
+            h = x.getHitPoints()
+            hp, top = int(h.getHitPoints()), int(h.getMaximum())
+            if h.alive() and top > SPARE:
+                held.append((h, hp, top))
+                h.setHitPoints(max(hp - SPARE, 1))
+                h.setMaximum(top - SPARE)
+        try:
+            try:
+                S.fork_from(self.v, 0, seat, targets, shuffles=seeds, seeds=seeds)
+            except Exception:  # an enemy play that ran since the twin's last decision still counts as waiting there
+                # and a seat's fork cannot withdraw it (1 lookahead in 18 over two recorded matches): the battle as
+                # it is, the enemy's hand the link's own
+                S.fork_from(self.v, 0, -1, targets, seeds=seeds)
+        finally:
+            for x, e in zip(sides, bars):
+                self._bar.setInt(x, e)
+            for h, hp, top in held:
+                h.setMaximum(top)
+                h.setHitPoints(hp)
 
     def add(self, tick_ran, side, card, x, y):
         self.plays.append((max(0, tick_ran - DELAY), side, card, x, y))
@@ -273,6 +382,18 @@ def see(twin, obs, frame, seat, before, gap):
     return obs
 
 
+def lead(s, obs, decisions):
+    """The observation with every unit moved on as it moved last (its dx, dy a decision) for `decisions` decisions:
+    the board about when a play decided now is given (live 10 ticks late, out/_delay.py). ponytail: a straight line,
+    no turning at a bridge or stopping at a target; the twin played on, if this is too rough."""
+    e, E = s.entity, s.entity_ints
+    obs = obs.copy()
+    rows = obs[s.header_ints:].reshape(-1, E)
+    rows[:, e["x"]] = np.clip(rows[:, e["x"]] + decisions * rows[:, e["dx"]], 0, W - 1)
+    rows[:, e["y"]] = np.clip(rows[:, e["y"]] + decisions * rows[:, e["dy"]], 0, H - 1)
+    return obs
+
+
 REACH = 3500  # the circle of a Poison or a Graveyard, about; world units
 
 
@@ -342,8 +463,11 @@ class Follower:
                             t.set_flag(side, a, max(forms))
         self.seen |= seen_of(f)
         self.prev = f
+        t.elixir = [p["elixir_milli"] * 10 for p in f["players"]]
         t.log.append((f["tick"], {(u["team"], u["x"], u["y"]): (u["hp"], u["max_hp"])
-                                  for u in f["units"] if u["kind"] in (2, 3)}))
+                                  for u in f["units"] if u["kind"] in (2, 3)},
+                      [(u["uid"], u["team"], u["name"], u["x"], u["y"], u["hp"], u["max_hp"]) for u in f["units"]
+                       if u["kind"] not in (2, 3) and u["hp"] > 0 and (u["name"] or "") in t.ids]))
         if rebuild:
             t.rebuild(f["tick"] + 1)
         else:

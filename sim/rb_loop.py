@@ -44,6 +44,17 @@ def battle_button(f):
     return (x0 + np.median(xs)) / w, (y0 + np.median(ys)) / h
 
 
+OK = (0.50, 0.968)  # the trophy road's OK button, frame-relative
+
+
+def ok_button(f):
+    """The trophy road's blue OK button fills the bottom middle (80% of this box blue on it, 0 to 3% on the menu and
+    while searching: out/live_c8sync_1_noresult_*.png)."""
+    h, w = f.shape[:2]
+    box = f[int(0.945 * h):int(0.99 * h), int(0.39 * w):int(0.61 * w)].astype(int)  # BGR, as battle_button's
+    return ((box[..., 0] > 200) & (box[..., 2] < 110) & (box[..., 1] > 110) & (box[..., 1] < 200)).mean() > 0.5
+
+
 def on_menu(cap):
     """The menu's Battle button is showing -> its (x, y) frame fractions, else None."""
     f = cap.grab()
@@ -119,6 +130,15 @@ def main():
                 time.sleep(3)
                 with open(args.log, encoding="utf-8", errors="replace") as f:
                     lines = f.read().split(f"=== match {n} ")[-1].splitlines()
+                if not any(line.startswith("t=") for line in lines):  # no play yet: still before the battle
+                    # 2026-12-03, 3 of 11 matches lost 8 minutes each: after a win the game opens the trophy road by
+                    # itself over the menu (a blue OK at the bottom), the taps above stopped and nothing closed it
+                    shot = cap.grab()
+                    at = None if shot is None else battle_button(shot)
+                    if at:
+                        tap_battle(args.serial, at)
+                    elif shot is not None and ok_button(shot):
+                        tap_battle(args.serial, OK)
                 over = [line for line in lines if line.startswith("battle over")]
                 if over:
                     result = over[-1]
